@@ -459,19 +459,17 @@ const CARD_HEX = {red:'#d63a32',orange:'#ee8a1e',yellow:'#f1cd2b',green:'#3a9d4a
 const ORDER = ['red','orange','yellow','green','blue','purple','black','white','loco'];
 const PREFIX = 'amberline-v1-';
 const PEER_OPTS = (()=>{ const m=location.search.match(/peerhost=([\w.-]+):(\d+)/); return m ? {host:m[1],port:+m[2],path:'/',secure:false} : {}; })();
-// Relay (TURN) for networks that block direct connections. Fill in from a free metered.ca Open Relay account.
-const TURN = { app: '__TURN_APP__', key: '__TURN_KEY__' };
-async function getIce(){
-  if(!TURN.key || TURN.key.startsWith('__')) return ICE;
-  try {
-    const ctl = new AbortController(); setTimeout(()=>ctl.abort(), 5000);
-    const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(TURN.key)}`, {signal:ctl.signal});
-    const list = await r.json();
-    if(Array.isArray(list) && list.length) return { iceServers: [...ICE.iceServers, ...list] };
-  } catch(e){ console.warn('TURN fetch failed', e); }
-  return ICE;
-}
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+// Relay (TURN) for networks that block direct connections (Metered, workspace "choppy").
+async function getIce(){ return ICE; }
+const TURN_USER = '833765800c9dcffa21b3f3b6', TURN_PASS = 'Chw2GuF37gcCIcAs';
+const ICE = { iceServers: [
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'turn:global.relay.metered.ca:80', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turn:global.relay.metered.ca:443', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+], ...(/[?&]relay\b/.test(location.search) ? { iceTransportPolicy: 'relay' } : {}) };
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 
 let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
@@ -568,7 +566,7 @@ async function clientJoin(code, name){
   NET.joinTimer = setTimeout(()=>{
     if(V) return;
     if(NET.stage===0) joinFail('Could not reach the matchmaking server. Check your internet, turn off adblock/VPN for this page, and try again.');
-    else if(NET.stage===1) joinFail('Found game '+code+' but could not connect to the host. Your networks are blocking a direct connection (common on mobile data and work Wi-Fi). Try a different network, or ask the host to enable the relay.');
+    else if(NET.stage===1) joinFail('Found game '+code+' but could not connect to the host. Your networks are blocking a direct connection (common on mobile data and work Wi-Fi). Try again, or try a different network.');
     else joinFail('Connected, but the host did not answer. Ask the host to reload and resume the game.');
   }, 20000);
   NET.peer.on('open', ()=>{ NET.stage=1; joinStatus('Step 2/3: found the server, connecting to host '+code+'…'); connectToHost(name, token); });
