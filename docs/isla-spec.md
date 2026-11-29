@@ -133,10 +133,12 @@ The original per-type counts aren't public. Start with this, then tune by bot si
 | Mountain mount | 18 | | Final word (Ovetos) | 3 |
 | Sand mount | 18 | | Hex (Juju) | 4 |
 | Jungle mount | 18 | | Press on (Sangaia) | 3 |
-| Boat | 14 | | Bonus (+3, by symbol) | 8 |
+| Boat | 14 | | Bonus (+3, by symbol) | 6 |
 | Small flyer | 6 | | Detour (Bongo) | 3 |
-| Airship | 2 | | 9 event cards | 1 each = 9 |
+| Airship | 4 ✋ | | 9 event cards | 1 each = 9 |
 | Translator (Shaman) | 4 | | **Total** | **112** |
+
+✋ = from Pāvels's memory: 3–4 airships in the deck, and a couple of them actually got used per game. So they're rare but not mythical. (Bonus reduced 8→6 to keep the total at 112.)
 
 *Pāvels: if you remember the deck feeling different (e.g. more boats, fewer bonuses), say so and we'll change it.*
 
@@ -175,7 +177,7 @@ Our 22: write them for our map using these kinds. Aim for max values **16–24**
 ## Open questions for Pāvels (from memory, during playtest)
 1. After resolving a drawn event card, did you get a replacement draw?
 2. Could you overpay a bid when exact payment wasn't possible?
-3. Roughly how often did airships/flyers show up? Many or rare?
+3. ~~How often did airships show up?~~ Answered: 3–4 in the deck, a couple used per game (§6).
 4. Did treasure cards have symbols for Bonus matching, or did a bonus work with any treasure?
 
 ## Sources
