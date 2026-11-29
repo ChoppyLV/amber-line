@@ -41,17 +41,19 @@ for (let i = 0; i < 200; i++) {
 }
 
 // ---- simulated games ----
-let games = 0, stuck = 0, errors = 0, turnsTot = 0, sevens = 0;
+let games = 0, stuck = 0, errors = 0, turnsTot = 0, sevens = 0, trades = 0;
 for (let n = 0; n < 400; n++) {
   const N = 3 + (n % 2);
   const g = newStarted(N);
   let steps = 0;
   while (g.phase !== 'over' && steps < 20000) {
     steps++;
-    const p = g.discard ? g.players.find(q => g.discard[q.id]) : g.players[g.turn];
+    const p = g.players.find(q => q.id === Bot.actor(g));
     const a = Bot.next(g, p.id);
+    if (!a) { errors++; console.log('bot had no move', p.id); break; }
     try { E.act(g, p.id, a); } catch (e) { errors++; if (errors < 8) console.log('ERR', e.message, JSON.stringify(a)); break; }
     if (a.type === 'roll' && g.dice[0] + g.dice[1] === 7) sevens++;
+    if (a.type === 'confirmTrade') trades++;
     if (a.type === 'endTurn') turnsTot++;
     if (steps % 50 === 0) invariants(g, 'game' + n);
   }
@@ -65,8 +67,9 @@ for (let n = 0; n < 400; n++) {
 // No extra VP sources yet (dev cards come in M4), so dumb bots can still box themselves in now and then.
 check('games mostly finish', stuck <= 20, stuck);
 check('sevens happened', sevens > 100, sevens);
+check('player trades happened', trades > 100, trades);
 check('no bot errors', errors === 0, errors);
-console.log({ games, stuck, errors, sevens, avgTurns: (turnsTot / Math.max(1, games)).toFixed(0) });
+console.log({ games, stuck, errors, sevens, trades, avgTurns: (turnsTot / Math.max(1, games)).toFixed(0) });
 
 // ---- targeted rules ----
 { // setup: snake order, second hamlet pays out, trail must touch the new hamlet
@@ -204,6 +207,45 @@ console.log({ games, stuck, errors, sevens, avgTurns: (turnsTot / Math.max(1, ga
   p.res.stone = 2; g.bank.stone -= 2;
   E.act(g, p.id, { type: 'bankTrade', give: 'stone', get: 'barley' });
   check('2:1 trade', p.res.stone === 0 && p.res.barley === 1);
+}
+{ // player-to-player trading
+  const g = newStarted(4);
+  g.phase = 'play'; g.setup = null; g.turn = 0;
+  const [a, b, c, d] = g.players;
+  const give = (p, res) => E.RES.forEach(r => { g.bank[r] += p.res[r]; p.res[r] = 0; const n = res[r] || 0; p.res[r] = n; g.bank[r] -= n; });
+  give(a, { timber: 3 }); give(b, { stone: 2 }); give(c, { stone: 1 }); give(d, {});
+  const throws = (fn) => { try { fn(); return false; } catch (e) { return true; } };
+  check('offer needs roll first', throws(() => E.act(g, a.id, { type: 'offerTrade', give: { timber: 2 }, want: { stone: 2 } })));
+  g.rolled = true;
+  check('only current player offers', throws(() => E.act(g, b.id, { type: 'offerTrade', give: { stone: 1 }, want: { timber: 1 } })));
+  check('cannot offer cards you lack', throws(() => E.act(g, a.id, { type: 'offerTrade', give: { timber: 4 }, want: { stone: 2 } })));
+  check('cannot give and want same', throws(() => E.act(g, a.id, { type: 'offerTrade', give: { timber: 1 }, want: { timber: 1 } })));
+  check('empty side rejected', throws(() => E.act(g, a.id, { type: 'offerTrade', give: { timber: 2 }, want: {} })));
+  check('negative counts ignored', throws(() => E.act(g, a.id, { type: 'offerTrade', give: { timber: 2, clay: -3 }, want: { clay: -1 } })));
+  E.act(g, a.id, { type: 'offerTrade', give: { timber: 2 }, want: { stone: 2 } });
+  check('offer is public', !!E.view(g, d.id).offer);
+  check('offerer cannot reply', throws(() => E.act(g, a.id, { type: 'replyTrade', accept: true })));
+  check('cannot accept without the cards', throws(() => E.act(g, c.id, { type: 'replyTrade', accept: true })));
+  E.act(g, c.id, { type: 'replyTrade', accept: false });
+  check('cannot confirm with a decliner', throws(() => E.act(g, a.id, { type: 'confirmTrade', with: c.id })));
+  check('stale offer id rejected', throws(() => E.act(g, b.id, { type: 'replyTrade', id: -5, accept: true })));
+  E.act(g, b.id, { type: 'replyTrade', id: g.offer.id, accept: true });
+  check('others cannot confirm', throws(() => E.act(g, b.id, { type: 'confirmTrade', with: b.id })));
+  E.act(g, a.id, { type: 'confirmTrade', with: b.id });
+  check('trade swapped', a.res.timber === 1 && a.res.stone === 2 && b.res.timber === 2 && b.res.stone === 0 && g.offer === null);
+  invariants(g, 'trade');
+  // accepter spends the cards before confirm -> confirm fails
+  E.act(g, a.id, { type: 'offerTrade', give: { stone: 1 }, want: { timber: 1 } });
+  E.act(g, b.id, { type: 'replyTrade', accept: true });
+  b.res.timber = 0; g.bank.timber += 2;
+  check('confirm re-checks accepter cards', throws(() => E.act(g, a.id, { type: 'confirmTrade', with: b.id })) && !g.offer.replies[b.id]);
+  // cancel, and end of turn clears offers
+  E.act(g, a.id, { type: 'cancelTrade' });
+  check('cancel', g.offer === null);
+  E.act(g, a.id, { type: 'offerTrade', give: { stone: 1 }, want: { clay: 1 } });
+  E.act(g, a.id, { type: 'endTurn' });
+  check('end turn clears offer', g.offer === null && g.turnOffers === 0);
+  check('no reply without offer', throws(() => E.act(g, c.id, { type: 'replyTrade', accept: false })));
 }
 { // view hides other hands
   const g = newStarted(3);

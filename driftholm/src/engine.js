@@ -76,7 +76,7 @@ const Engine = (function () {
 
   function newGame() {
     return { phase: 'lobby', players: [], board: null, buildings: {}, trails: {}, bank: null,
-      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, log: [], seq: 0, winner: null, results: null };
+      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, offer: null, turnOffers: 0, log: [], seq: 0, winner: null, results: null };
   }
   function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
 
@@ -303,6 +303,46 @@ const Engine = (function () {
         log(g, msg + '.');
         break;
       }
+      // ---- player-to-player trading: the current player offers to everyone, others accept or decline,
+      //      the offerer completes the trade with one accepter. No counter-offers.
+      case 'offerTrade': {
+        requireMain(g, p);
+        const give = cleanRes(a.give), want = cleanRes(a.want);
+        if (!total(give) || !total(want)) throw new Error('Offer at least one card and ask for at least one');
+        if (RES.some(r => give[r] && want[r])) throw new Error('You cannot give and ask for the same resource');
+        if (!canPay(p, give)) throw new Error('You do not have those cards');
+        g.offer = { id: g.seq + 1, from: p.id, give, want, replies: {} };
+        g.turnOffers++;
+        log(g, `${p.name} offers ${resText(give)} for ${resText(want)}.`);
+        break;
+      }
+      case 'replyTrade': {
+        const o = g.offer;
+        if (!o || (a.id !== undefined && a.id !== o.id)) throw new Error('That offer is gone');
+        if (o.from === p.id) throw new Error('You cannot answer your own offer');
+        if (a.accept && !canPay(p, o.want)) throw new Error('You do not have the cards asked for');
+        o.replies[p.id] = a.accept ? 'accept' : 'decline';
+        break;
+      }
+      case 'cancelTrade': {
+        if (!g.offer || g.offer.from !== p.id) throw new Error('No offer to cancel');
+        g.offer = null;
+        log(g, `${p.name} withdrew the offer.`);
+        break;
+      }
+      case 'confirmTrade': {
+        requireMain(g, p);
+        const o = g.offer;
+        if (!o || o.from !== p.id) throw new Error('No offer to complete');
+        if (o.replies[a.with] !== 'accept') throw new Error('That player has not accepted');
+        const q = player(g, a.with);
+        if (!canPay(p, o.give)) throw new Error('You no longer have the cards you offered');
+        if (!canPay(q, o.want)) { delete o.replies[q.id]; throw new Error(`${q.name} no longer has the cards`); }
+        RES.forEach(r => { p.res[r] += o.want[r] - o.give[r]; q.res[r] += o.give[r] - o.want[r]; });
+        g.offer = null;
+        log(g, `${p.name} traded ${resText(o.give)} to ${q.name} for ${resText(o.want)}.`);
+        break;
+      }
       case 'bankTrade': {
         requireMain(g, p);
         const give = a.give, get = a.get;
@@ -316,7 +356,7 @@ const Engine = (function () {
       }
       case 'endTurn': {
         requireMain(g, p);
-        g.rolled = false; g.dice = null;
+        g.rolled = false; g.dice = null; g.offer = null; g.turnOffers = 0;
         g.turn = (g.turn + 1) % g.players.length;
         log(g, `${current(g).name}'s turn.`);
         break;
@@ -327,6 +367,8 @@ const Engine = (function () {
     g.seq++;
   }
 
+  function cleanRes(o) { const out = {}; RES.forEach(r => out[r] = Math.max(0, Math.min(19, (o && o[r]) | 0))); return out; }
+  function resText(o) { return RES.filter(r => o[r]).map(r => o[r] + ' ' + r).join(' + '); }
   // players (other than pid) with a building on hex h and at least one card (works on state or view)
   function robVictims(g, pid, h) {
     const ids = new Set();
@@ -345,7 +387,7 @@ const Engine = (function () {
   function view(g, pid) {
     const over = g.phase === 'over';
     return {
-      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob,
+      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob, offer: g.offer,
       board: g.board, buildings: g.buildings, trails: g.trails, bank: g.bank,
       log: g.log.slice(-40), winner: g.winner, results: g.results, me: pid,
       players: g.players.map(p => {

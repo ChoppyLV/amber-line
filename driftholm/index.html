@@ -120,6 +120,12 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 .raid{pointer-events:none}
 .step{display:flex;align-items:center;gap:6px;margin:4px 0}
 .step button{padding:4px 10px}
+#offerSec{background:#2e3f22;border-bottom:2px solid var(--accent)!important}
+.offerline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:2px;background:#0004;border-radius:8px;padding:2px 6px}
+.replies{display:flex;flex-direction:column;gap:4px;margin:6px 0 8px;font-size:13px}
+.replies .acc{color:#8fe39a}.replies .dec{color:#ef8a7c}.replies .wait{color:var(--muted)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .step .cnt{width:24px;text-align:center;font:700 18px Georgia,serif}
 
 @media (max-width:860px){
@@ -164,6 +170,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
   <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-560 -500 1120 1000"></svg></div>
   <div id="side">
     <section><h3>Players</h3><div id="players"></div></section>
+    <section id="offerSec" class="hidden"><h3>Trade offer</h3><div id="offer"></div></section>
     <section><h3>Actions</h3><div id="actions"></div></section>
     <section style="flex:1;display:flex;flex-direction:column;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
   </div>
@@ -252,7 +259,7 @@ const Engine = (function () {
 
   function newGame() {
     return { phase: 'lobby', players: [], board: null, buildings: {}, trails: {}, bank: null,
-      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, log: [], seq: 0, winner: null, results: null };
+      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, offer: null, turnOffers: 0, log: [], seq: 0, winner: null, results: null };
   }
   function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
 
@@ -479,6 +486,46 @@ const Engine = (function () {
         log(g, msg + '.');
         break;
       }
+      // ---- player-to-player trading: the current player offers to everyone, others accept or decline,
+      //      the offerer completes the trade with one accepter. No counter-offers.
+      case 'offerTrade': {
+        requireMain(g, p);
+        const give = cleanRes(a.give), want = cleanRes(a.want);
+        if (!total(give) || !total(want)) throw new Error('Offer at least one card and ask for at least one');
+        if (RES.some(r => give[r] && want[r])) throw new Error('You cannot give and ask for the same resource');
+        if (!canPay(p, give)) throw new Error('You do not have those cards');
+        g.offer = { id: g.seq + 1, from: p.id, give, want, replies: {} };
+        g.turnOffers++;
+        log(g, `${p.name} offers ${resText(give)} for ${resText(want)}.`);
+        break;
+      }
+      case 'replyTrade': {
+        const o = g.offer;
+        if (!o || (a.id !== undefined && a.id !== o.id)) throw new Error('That offer is gone');
+        if (o.from === p.id) throw new Error('You cannot answer your own offer');
+        if (a.accept && !canPay(p, o.want)) throw new Error('You do not have the cards asked for');
+        o.replies[p.id] = a.accept ? 'accept' : 'decline';
+        break;
+      }
+      case 'cancelTrade': {
+        if (!g.offer || g.offer.from !== p.id) throw new Error('No offer to cancel');
+        g.offer = null;
+        log(g, `${p.name} withdrew the offer.`);
+        break;
+      }
+      case 'confirmTrade': {
+        requireMain(g, p);
+        const o = g.offer;
+        if (!o || o.from !== p.id) throw new Error('No offer to complete');
+        if (o.replies[a.with] !== 'accept') throw new Error('That player has not accepted');
+        const q = player(g, a.with);
+        if (!canPay(p, o.give)) throw new Error('You no longer have the cards you offered');
+        if (!canPay(q, o.want)) { delete o.replies[q.id]; throw new Error(`${q.name} no longer has the cards`); }
+        RES.forEach(r => { p.res[r] += o.want[r] - o.give[r]; q.res[r] += o.give[r] - o.want[r]; });
+        g.offer = null;
+        log(g, `${p.name} traded ${resText(o.give)} to ${q.name} for ${resText(o.want)}.`);
+        break;
+      }
       case 'bankTrade': {
         requireMain(g, p);
         const give = a.give, get = a.get;
@@ -492,7 +539,7 @@ const Engine = (function () {
       }
       case 'endTurn': {
         requireMain(g, p);
-        g.rolled = false; g.dice = null;
+        g.rolled = false; g.dice = null; g.offer = null; g.turnOffers = 0;
         g.turn = (g.turn + 1) % g.players.length;
         log(g, `${current(g).name}'s turn.`);
         break;
@@ -503,6 +550,8 @@ const Engine = (function () {
     g.seq++;
   }
 
+  function cleanRes(o) { const out = {}; RES.forEach(r => out[r] = Math.max(0, Math.min(19, (o && o[r]) | 0))); return out; }
+  function resText(o) { return RES.filter(r => o[r]).map(r => o[r] + ' ' + r).join(' + '); }
   // players (other than pid) with a building on hex h and at least one card (works on state or view)
   function robVictims(g, pid, h) {
     const ids = new Set();
@@ -521,7 +570,7 @@ const Engine = (function () {
   function view(g, pid) {
     const over = g.phase === 'over';
     return {
-      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob,
+      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob, offer: g.offer,
       board: g.board, buildings: g.buildings, trails: g.trails, bank: g.bank,
       log: g.log.slice(-40), winner: g.winner, results: g.results, me: pid,
       players: g.players.map(p => {
@@ -547,6 +596,19 @@ const Bot = (function () {
   }
   function best(g, vs) { return vs.slice().sort((a, b) => spotValue(g, b) - spotValue(g, a))[0]; }
 
+  // Who has to act next: players owing a discard, then players who haven't answered a trade offer, then the current player.
+  function actor(g) {
+    if (g.phase === 'play' && g.discard) return Object.keys(g.discard)[0];
+    if (g.phase === 'play' && g.offer) { const q = g.players.find(q => q.id !== g.offer.from && !g.offer.replies[q.id]); if (q) return q.id; }
+    return g.players[g.turn].id;
+  }
+
+  function goalOf(g, p) {
+    const towns = E.legal(g, p.id, 'town'), ham = E.legal(g, p.id, 'hamlet'), tr = E.legal(g, p.id, 'trail');
+    const goal = p.left.town && towns.length ? E.COST.town : p.left.hamlet && ham.length ? E.COST.hamlet : p.left.trail && tr.length ? E.COST.trail : null;
+    return { towns, ham, tr, goal };
+  }
+
   function next(g, pid) {
     const p = g.players.find(p => p.id === pid);
     if (g.phase === 'setup') {
@@ -561,6 +623,11 @@ const Bot = (function () {
       for (let n = g.discard[pid]; n > 0; n--) { const r = E.RES.slice().sort((a, b) => left[b] - left[a])[0]; left[r]--; res[r] = (res[r] || 0) + 1; }
       return { type: 'discard', res };
     }
+    const o = g.offer;
+    if (o && o.from !== pid && !o.replies[pid]) { // answer offers: accept fair-or-better deals we can pay, half the time
+      const ok = E.canPay(p, o.want) && E.total(o.give) >= E.total(o.want) && Math.random() < 0.5;
+      return { type: 'replyTrade', id: o.id, accept: ok };
+    }
     if (g.players[g.turn].id !== pid || g.discard) return null;
     if (!g.rolled) return { type: 'roll' };
     if (g.mustRob) { // hit the tile that hurts opponents most and doesn't touch us
@@ -573,22 +640,28 @@ const Bot = (function () {
       });
       return { type: 'moveRobber', hex: bestH, victim: pick(E.robVictims(g, pid, bestH)) };
     }
-    const towns = E.legal(g, pid, 'town');
+    if (o && o.from === pid) { // our own offer: take the first accepter, or withdraw once everyone answered
+      const acc = Object.keys(o.replies).find(id => o.replies[id] === 'accept');
+      if (acc) return { type: 'confirmTrade', with: acc };
+      if (g.players.every(q => q.id === pid || o.replies[q.id])) return { type: 'cancelTrade' };
+      return null;
+    }
+    const { towns, ham, tr, goal } = goalOf(g, p);
     if (p.left.town && towns.length && E.canPay(p, E.COST.town)) return { type: 'upgrade', v: best(g, towns) };
-    const ham = E.legal(g, pid, 'hamlet');
     if (p.left.hamlet && ham.length && E.canPay(p, E.COST.hamlet)) return { type: 'placeHamlet', v: best(g, ham) };
-    const tr = E.legal(g, pid, 'trail');
     if (p.left.trail && tr.length && E.canPay(p, E.COST.trail) && (!ham.length || Math.random() < 0.3)) return { type: 'placeTrail', e: pick(tr) };
-    // trade surplus towards the next goal
-    const goal = p.left.town && towns.length ? E.COST.town : p.left.hamlet && ham.length ? E.COST.hamlet : p.left.trail && tr.length ? E.COST.trail : null;
     if (goal) {
-      const lack = E.RES.filter(r => (p.res[r] || 0) < (goal[r] || 0) && g.bank[r] > 0);
+      const lack = E.RES.filter(r => (p.res[r] || 0) < (goal[r] || 0));
+      const spare = E.RES.filter(r => p.res[r] > (goal[r] || 0));
+      // one offer per turn to the other players: 1 spare card for 1 missing card
+      if (lack.length && spare.length && !g.turnOffers) return { type: 'offerTrade', give: { [pick(spare)]: 1 }, want: { [lack[0]]: 1 } };
+      const bankLack = lack.filter(r => g.bank[r] > 0);
       const give = E.RES.find(r => p.res[r] - (goal[r] || 0) >= E.tradeRate(g, p, r));
-      if (lack.length && give) return { type: 'bankTrade', give, get: lack[0] };
+      if (bankLack.length && give) return { type: 'bankTrade', give, get: bankLack[0] };
     }
     return { type: 'endTurn' };
   }
-  return { next };
+  return { next, actor };
 })();
 if (typeof module !== 'undefined') module.exports = Bot;
 </script>
@@ -888,6 +961,7 @@ function render(){
     <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
     <div class="sc" title="Victory points">${p.vp}</div><div class="st"><span title="Resource cards">🂠 ${p.resCount}</span><span title="Hamlets / towns / trails left">🏠${p.left.hamlet} 🏘️${p.left.town} ➖${p.left.trail}</span></div></div>`).join('');
   renderActions(me);
+  renderOffer(me);
   // log
   const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
   // hand
@@ -914,14 +988,56 @@ function renderActions(me){
     <button id="bTrail" ${can('trail')?'':'disabled'}>Trail<small>${costHTML(Engine.COST.trail)}</small></button>
     <button id="bHamlet" ${can('hamlet')?'':'disabled'}>Hamlet<small>${costHTML(Engine.COST.hamlet)}</small></button>
     <button id="bTown" ${can('town')?'':'disabled'}>Town<small>${costHTML(Engine.COST.town)}</small></button>
-    <button id="bBank">Bank trade<small>${bankRates(me)}</small></button></div>
+    <button id="bBank">Bank trade<small>${bankRates(me)}</small></button>
+    <button id="bOffer" style="grid-column:1/3" ${Engine.total(me.res)?'':'disabled'}>Offer a trade to players<small>everyone can accept or decline</small></button></div>
     <button class="primary" id="bEnd">End turn</button>`;
   [['bTrail','trail'],['bHamlet','hamlet'],['bTown','town']].forEach(([id,k])=>{ const b=$(id); b.classList.toggle('on', mode===k);
     b.onclick=()=>{ mode = mode===k ? null : k; render(); }; });
   $('bBank').onclick=openBank;
+  $('bOffer').onclick=openOffer;
   $('bEnd').onclick=()=>{ mode=null; send({type:'endTurn'}); };
 }
 
+function resChips(o){ return RES.filter(r=>o[r]).map(r=>`<span class="chip">${o[r]}×${ICON[r]}</span>`).join(' '); }
+function renderOffer(me){
+  const o=V.offer, sec=$('offerSec');
+  sec.classList.toggle('hidden', !(o && V.phase==='play'));
+  if(!o || V.phase!=='play') return;
+  const from=V.players.find(p=>p.id===o.from), mine=o.from===V.me;
+  let html = `<div class="offerline">${mine?'You offer':esc(from.name)+' offers'} ${resChips(o.give)} <span style="color:var(--muted)">for</span> ${resChips(o.want)}</div>`;
+  html += '<div class="replies">'+V.players.filter(p=>p.id!==o.from).map(p=>{ const r=o.replies[p.id];
+    return `<div><span class="mini" style="background:${p.color}"></span>${esc(p.name)}${p.id===V.me?' (you)':''}: <span class="${r==='accept'?'acc':r==='decline'?'dec':'wait'}">${r==='accept'?'accepts ✓':r==='decline'?'declines ✗':'thinking…'}</span></div>`; }).join('')+'</div>';
+  if(mine){
+    const acc=V.players.filter(p=>o.replies[p.id]==='accept');
+    html += acc.map(p=>`<button class="primary" data-with="${p.id}" style="width:100%;margin-bottom:6px">Trade with ${esc(p.name)}</button>`).join('')
+      + '<button id="oCancel" style="width:100%">Withdraw offer</button>';
+  } else if(!o.replies[V.me]){
+    const can=Engine.canPay(me, o.want);
+    html += `<div class="row" style="margin-top:0"><button id="oNo" style="flex:1">Decline</button><button class="primary" id="oYes" style="flex:1" ${can?'':'disabled'}>Accept</button></div>`
+      + (can?'':'<div class="note" style="margin-top:6px">You don\'t have the cards asked for.</div>');
+  } else html += `<div class="note" style="margin-top:0">${o.replies[V.me]==='accept'?'Waiting for '+esc(from.name)+' to pick a trade partner…':'You declined this offer.'}</div>`;
+  $('offer').innerHTML=html;
+  $('offer').querySelectorAll('[data-with]').forEach(b=>b.onclick=()=>send({type:'confirmTrade', with:b.dataset.with}));
+  if($('oCancel')) $('oCancel').onclick=()=>send({type:'cancelTrade'});
+  if($('oYes')) $('oYes').onclick=()=>send({type:'replyTrade', id:o.id, accept:true});
+  if($('oNo')) $('oNo').onclick=()=>send({type:'replyTrade', id:o.id, accept:false});
+}
+function openOffer(){
+  const give={}, want={}; RES.forEach(r=>{ give[r]=0; want[r]=0; });
+  const draw=()=>{
+    const me=meP();
+    const rows=(side,max)=>RES.map(r=>{ const o=side==='g'?give:want, other=side==='g'?want:give;
+      return `<div class="step">${rcard(r, side==='g'?me.res[r]:null).replace('class="rcard','style="width:40px;height:52px;font-size:0" class="rcard')}<button data-s="${side}" data-r="${r}" data-d="-1" ${o[r]?'':'disabled'}>−</button><span class="cnt">${o[r]}</span><button data-s="${side}" data-r="${r}" data-d="1" ${o[r]<max(r)&&!other[r]?'':'disabled'}>+</button></div>`; }).join('');
+    const ok=RES.some(r=>give[r]) && RES.some(r=>want[r]);
+    $('modalBox').innerHTML = `<h2>Offer a trade</h2><div class="note" style="margin-top:2px">Everyone sees it and can accept or decline. You then pick who to trade with.</div>
+      <div class="cols" style="margin-top:10px"><div><b>You give</b>${rows('g',r=>me.res[r])}</div><div><b>You want</b>${rows('w',()=>9)}</div></div>
+      <div class="row" style="margin-top:14px"><button id="oClose" style="flex:1">Close</button><button class="primary" id="oSend" style="flex:1" ${ok?'':'disabled'}>Offer to everyone</button></div>`;
+    $('modalBox').querySelectorAll('button[data-s]').forEach(b=>b.onclick=()=>{ (b.dataset.s==='g'?give:want)[b.dataset.r]+=+b.dataset.d; draw(); });
+    $('oClose').onclick=closeModal;
+    $('oSend').onclick=()=>{ closeModal(); send({type:'offerTrade', give:{...give}, want:{...want}}); };
+  };
+  openModal('offer',''); draw();
+}
 function openBank(){
   const me=meP(); let give=null, get=null;
   const draw=()=>{
@@ -960,7 +1076,7 @@ function playCues(){
 let modalKind=null;
 function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
 function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); }
-$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank','rob'].includes(modalKind)) closeModal(); });
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank','rob','offer'].includes(modalKind)) closeModal(); });
 
 function showResults(){
   if(modalKind==='results' || modalKind==='resultsClosed') return;
@@ -997,6 +1113,7 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <li><b>Hamlet</b> ${costHTML(Engine.COST.hamlet)} — on a corner touching your trail, with no building on any neighbouring corner.</li>
  <li><b>Town</b> ${costHTML(Engine.COST.town)} — upgrade one of your hamlets. It produces double.</li>
  <li><b>Bank trade</b> — give 4 of one resource for 1 of another.</li></ul>
+ <p><b>Trading with players:</b> on your turn (after rolling) you can offer cards to everyone. Each player accepts or declines; you then pick one of the players who accepted. Offers can't be countered, but you can withdraw and make a new one. Offers end with your turn.</p>
  <p><b>Harbours:</b> a hamlet or town on a harbour's corner improves your bank rate: <b>3:1</b> harbours take any 3 identical cards, <b>2:1</b> harbours take 2 of the shown resource.</p>
  <p><b>Seven — raiders!</b> Nothing is produced. Everyone holding more than 7 cards discards half (rounded down). Then the player who rolled moves the raiders ⚔️ to another tile and steals one random card from a player with a building on it. The raided tile produces nothing until the raiders move again.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
@@ -1028,9 +1145,12 @@ if(/sandbox/.test(location.search)){
   setInterval(()=>{
     if(G.phase==='over') return;
     // bots act when it's their turn, or when they owe a discard
-    const p = G.discard ? G.players.find(q=>q.id!=='host' && G.discard[q.id]) : G.players[G.turn];
+    const pid = G.discard ? Object.keys(G.discard).find(id=>id!=='host')
+      : G.offer && G.players.find(q=>q.id!=='host' && q.id!==G.offer.from && !G.offer.replies[q.id]) ? G.players.find(q=>q.id!=='host' && q.id!==G.offer.from && !G.offer.replies[q.id]).id
+      : G.players[G.turn].id;
+    const p = G.players.find(q=>q.id===pid);
     if(!p || p.id==='host') return;
-    const a=Bot.next(G,p.id); if(!a) return;
+    const a=Bot.next(G,p.id); if(!a) return; // e.g. waiting for you to answer its offer
     try{ Engine.act(G,p.id,a); }catch(e){ console.warn(e.message); try{ Engine.act(G,p.id,G.rolled?{type:'endTurn'}:{type:'roll'}); }catch(e2){} }
     hostBroadcast(); }, 500);
 }

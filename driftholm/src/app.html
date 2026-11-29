@@ -112,6 +112,12 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 .raid{pointer-events:none}
 .step{display:flex;align-items:center;gap:6px;margin:4px 0}
 .step button{padding:4px 10px}
+#offerSec{background:#2e3f22;border-bottom:2px solid var(--accent)!important}
+.offerline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:2px;background:#0004;border-radius:8px;padding:2px 6px}
+.replies{display:flex;flex-direction:column;gap:4px;margin:6px 0 8px;font-size:13px}
+.replies .acc{color:#8fe39a}.replies .dec{color:#ef8a7c}.replies .wait{color:var(--muted)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .step .cnt{width:24px;text-align:center;font:700 18px Georgia,serif}
 
 @media (max-width:860px){
@@ -156,6 +162,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
   <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-560 -500 1120 1000"></svg></div>
   <div id="side">
     <section><h3>Players</h3><div id="players"></div></section>
+    <section id="offerSec" class="hidden"><h3>Trade offer</h3><div id="offer"></div></section>
     <section><h3>Actions</h3><div id="actions"></div></section>
     <section style="flex:1;display:flex;flex-direction:column;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
   </div>
@@ -464,6 +471,7 @@ function render(){
     <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
     <div class="sc" title="Victory points">${p.vp}</div><div class="st"><span title="Resource cards">🂠 ${p.resCount}</span><span title="Hamlets / towns / trails left">🏠${p.left.hamlet} 🏘️${p.left.town} ➖${p.left.trail}</span></div></div>`).join('');
   renderActions(me);
+  renderOffer(me);
   // log
   const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
   // hand
@@ -490,14 +498,56 @@ function renderActions(me){
     <button id="bTrail" ${can('trail')?'':'disabled'}>Trail<small>${costHTML(Engine.COST.trail)}</small></button>
     <button id="bHamlet" ${can('hamlet')?'':'disabled'}>Hamlet<small>${costHTML(Engine.COST.hamlet)}</small></button>
     <button id="bTown" ${can('town')?'':'disabled'}>Town<small>${costHTML(Engine.COST.town)}</small></button>
-    <button id="bBank">Bank trade<small>${bankRates(me)}</small></button></div>
+    <button id="bBank">Bank trade<small>${bankRates(me)}</small></button>
+    <button id="bOffer" style="grid-column:1/3" ${Engine.total(me.res)?'':'disabled'}>Offer a trade to players<small>everyone can accept or decline</small></button></div>
     <button class="primary" id="bEnd">End turn</button>`;
   [['bTrail','trail'],['bHamlet','hamlet'],['bTown','town']].forEach(([id,k])=>{ const b=$(id); b.classList.toggle('on', mode===k);
     b.onclick=()=>{ mode = mode===k ? null : k; render(); }; });
   $('bBank').onclick=openBank;
+  $('bOffer').onclick=openOffer;
   $('bEnd').onclick=()=>{ mode=null; send({type:'endTurn'}); };
 }
 
+function resChips(o){ return RES.filter(r=>o[r]).map(r=>`<span class="chip">${o[r]}×${ICON[r]}</span>`).join(' '); }
+function renderOffer(me){
+  const o=V.offer, sec=$('offerSec');
+  sec.classList.toggle('hidden', !(o && V.phase==='play'));
+  if(!o || V.phase!=='play') return;
+  const from=V.players.find(p=>p.id===o.from), mine=o.from===V.me;
+  let html = `<div class="offerline">${mine?'You offer':esc(from.name)+' offers'} ${resChips(o.give)} <span style="color:var(--muted)">for</span> ${resChips(o.want)}</div>`;
+  html += '<div class="replies">'+V.players.filter(p=>p.id!==o.from).map(p=>{ const r=o.replies[p.id];
+    return `<div><span class="mini" style="background:${p.color}"></span>${esc(p.name)}${p.id===V.me?' (you)':''}: <span class="${r==='accept'?'acc':r==='decline'?'dec':'wait'}">${r==='accept'?'accepts ✓':r==='decline'?'declines ✗':'thinking…'}</span></div>`; }).join('')+'</div>';
+  if(mine){
+    const acc=V.players.filter(p=>o.replies[p.id]==='accept');
+    html += acc.map(p=>`<button class="primary" data-with="${p.id}" style="width:100%;margin-bottom:6px">Trade with ${esc(p.name)}</button>`).join('')
+      + '<button id="oCancel" style="width:100%">Withdraw offer</button>';
+  } else if(!o.replies[V.me]){
+    const can=Engine.canPay(me, o.want);
+    html += `<div class="row" style="margin-top:0"><button id="oNo" style="flex:1">Decline</button><button class="primary" id="oYes" style="flex:1" ${can?'':'disabled'}>Accept</button></div>`
+      + (can?'':'<div class="note" style="margin-top:6px">You don\'t have the cards asked for.</div>');
+  } else html += `<div class="note" style="margin-top:0">${o.replies[V.me]==='accept'?'Waiting for '+esc(from.name)+' to pick a trade partner…':'You declined this offer.'}</div>`;
+  $('offer').innerHTML=html;
+  $('offer').querySelectorAll('[data-with]').forEach(b=>b.onclick=()=>send({type:'confirmTrade', with:b.dataset.with}));
+  if($('oCancel')) $('oCancel').onclick=()=>send({type:'cancelTrade'});
+  if($('oYes')) $('oYes').onclick=()=>send({type:'replyTrade', id:o.id, accept:true});
+  if($('oNo')) $('oNo').onclick=()=>send({type:'replyTrade', id:o.id, accept:false});
+}
+function openOffer(){
+  const give={}, want={}; RES.forEach(r=>{ give[r]=0; want[r]=0; });
+  const draw=()=>{
+    const me=meP();
+    const rows=(side,max)=>RES.map(r=>{ const o=side==='g'?give:want, other=side==='g'?want:give;
+      return `<div class="step">${rcard(r, side==='g'?me.res[r]:null).replace('class="rcard','style="width:40px;height:52px;font-size:0" class="rcard')}<button data-s="${side}" data-r="${r}" data-d="-1" ${o[r]?'':'disabled'}>−</button><span class="cnt">${o[r]}</span><button data-s="${side}" data-r="${r}" data-d="1" ${o[r]<max(r)&&!other[r]?'':'disabled'}>+</button></div>`; }).join('');
+    const ok=RES.some(r=>give[r]) && RES.some(r=>want[r]);
+    $('modalBox').innerHTML = `<h2>Offer a trade</h2><div class="note" style="margin-top:2px">Everyone sees it and can accept or decline. You then pick who to trade with.</div>
+      <div class="cols" style="margin-top:10px"><div><b>You give</b>${rows('g',r=>me.res[r])}</div><div><b>You want</b>${rows('w',()=>9)}</div></div>
+      <div class="row" style="margin-top:14px"><button id="oClose" style="flex:1">Close</button><button class="primary" id="oSend" style="flex:1" ${ok?'':'disabled'}>Offer to everyone</button></div>`;
+    $('modalBox').querySelectorAll('button[data-s]').forEach(b=>b.onclick=()=>{ (b.dataset.s==='g'?give:want)[b.dataset.r]+=+b.dataset.d; draw(); });
+    $('oClose').onclick=closeModal;
+    $('oSend').onclick=()=>{ closeModal(); send({type:'offerTrade', give:{...give}, want:{...want}}); };
+  };
+  openModal('offer',''); draw();
+}
 function openBank(){
   const me=meP(); let give=null, get=null;
   const draw=()=>{
@@ -536,7 +586,7 @@ function playCues(){
 let modalKind=null;
 function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
 function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); }
-$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank','rob'].includes(modalKind)) closeModal(); });
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank','rob','offer'].includes(modalKind)) closeModal(); });
 
 function showResults(){
   if(modalKind==='results' || modalKind==='resultsClosed') return;
@@ -573,6 +623,7 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <li><b>Hamlet</b> ${costHTML(Engine.COST.hamlet)} — on a corner touching your trail, with no building on any neighbouring corner.</li>
  <li><b>Town</b> ${costHTML(Engine.COST.town)} — upgrade one of your hamlets. It produces double.</li>
  <li><b>Bank trade</b> — give 4 of one resource for 1 of another.</li></ul>
+ <p><b>Trading with players:</b> on your turn (after rolling) you can offer cards to everyone. Each player accepts or declines; you then pick one of the players who accepted. Offers can't be countered, but you can withdraw and make a new one. Offers end with your turn.</p>
  <p><b>Harbours:</b> a hamlet or town on a harbour's corner improves your bank rate: <b>3:1</b> harbours take any 3 identical cards, <b>2:1</b> harbours take 2 of the shown resource.</p>
  <p><b>Seven — raiders!</b> Nothing is produced. Everyone holding more than 7 cards discards half (rounded down). Then the player who rolled moves the raiders ⚔️ to another tile and steals one random card from a player with a building on it. The raided tile produces nothing until the raiders move again.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
@@ -604,9 +655,12 @@ if(/sandbox/.test(location.search)){
   setInterval(()=>{
     if(G.phase==='over') return;
     // bots act when it's their turn, or when they owe a discard
-    const p = G.discard ? G.players.find(q=>q.id!=='host' && G.discard[q.id]) : G.players[G.turn];
+    const pid = G.discard ? Object.keys(G.discard).find(id=>id!=='host')
+      : G.offer && G.players.find(q=>q.id!=='host' && q.id!==G.offer.from && !G.offer.replies[q.id]) ? G.players.find(q=>q.id!=='host' && q.id!==G.offer.from && !G.offer.replies[q.id]).id
+      : G.players[G.turn].id;
+    const p = G.players.find(q=>q.id===pid);
     if(!p || p.id==='host') return;
-    const a=Bot.next(G,p.id); if(!a) return;
+    const a=Bot.next(G,p.id); if(!a) return; // e.g. waiting for you to answer its offer
     try{ Engine.act(G,p.id,a); }catch(e){ console.warn(e.message); try{ Engine.act(G,p.id,G.rolled?{type:'endTurn'}:{type:'roll'}); }catch(e2){} }
     hostBroadcast(); }, 500);
 }
