@@ -52,7 +52,16 @@ Hex-island trading/building game (base rules of the classic genre), 3–4 player
 - Theme names: timber/clay/fleece/barley/stone; trail, hamlet, town; raiders (robber); harbours (ports); charters (dev cards: guard, monument, causeway, bounty, embargo); Strongest Watch (largest army); Longest Trail (longest road).
 - `?sandbox` = you + 2 bots on one device. Bots wait for you to answer their trade offers.
 
+## Echo Isle (third game, `echoisle/`)
+Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone by milestone (§10). Mechanics of a 2010 game; never use its names, art, board, card names or rule text.
+- `echoisle/src/engine.js` (map + goal cards are data at the top), `bot.js`, `app.html`, `build.js` → `echoisle/index.html`. Run: `npm run build:echo`, `npm run test:echo` (600 bot games + rule checks; prints average winning bid etc. for tuning).
+- Island: 18 sites + Wreck Camp (base camp, never gets a marker). Regions: 4 mountain, 4 sand, 4 jungle, 2 lake shore, 4 corner/coast. Rivers: Hollow Crag → Vine Temple → Serpent Falls, Eagle Spire → Salt Oasis → Mistwood Shore (one way; the last site is on the lake/sea).
+- Card names: Goat (mountain), Lizard (sand), Elephant (jungle), Canoe (water, value 2). Treasure symbols: Jewel, Urn, Crown, Scroll (for Bonus in M3). Treasure/curse values come from each site's remoteness (distance from camp, number of paths).
+- Spec defaults used: overpaying allowed; Bonus matches by treasure symbol; ties → more gold. Treasures are revealed automatically on arrival (no "hold" option until Bonus/Detour exist).
+- `?sandbox` = you + 3 bots. Status: milestone 1 done (no destinies, flyers, special/event cards, blockers yet).
+
 ## Changelog
+- 2026-11-29: Echo Isle milestone 1: island map, bidding (goats/lizards/elephants/canoes, overpay with canoes), rivers, 16 markers, starting/standard treasures, curses, News at 4 and 9, drawing/buying, hand limit 10, scoring, ?sandbox with 3 bots. Added to games.json (server + home page). Bot sims: avg winning bid ~2.5 (target 3–5 once flyers/translators arrive in M2).
 - 2026-11-29: Networking moved into `shared/net.js` (inlined by both builds; prefix/storage keys from `games.json`). `games.json` is the one list of games for the server, home page and builds. Added `tests/server.test.js` to `npm test`; `npm test` now runs both games' sims and exits non-zero on failure. No gameplay changes. Browser-tested both games in both modes (join, actions, client reconnect; ws: host resume).
 - 2026-11-29: Driftholm got the same `ws` transport; the server now also serves `/home/` and `/driftholm/` and accepts `driftholm-v1-*` rooms. Tested: 3-player Driftholm game over the server, Amber Line regression.
 - 2026-11-29: Added the self-hosted `ws` transport + `server/server.js` (works without VPN or third-party services, e.g. from Russia). PeerJS mode on GitHub Pages is unchanged. Both modes pass the 3-player browser test; ws mode also passes host reload/resume and server restart.

@@ -1,0 +1,15 @@
+# Echo Isle
+
+Expedition bidding game for 3–6 players, built from `docs/isla-spec.md` (mechanics of a 2010 board game; our own island, names and text).
+Everyone shares one expedition. Each round players bid travel cards for the right to move it one step; secret treasures score
+when it stops at their site, curses cost points.
+
+- `src/engine.js`: rules engine, island map (18 sites + Wreck Camp), goal cards. Host-authoritative; `view()` hides hands, treasures, curses.
+- `src/bot.js`: simple bot for `?sandbox` and the tests.
+- `src/app.html`: UI. Networking comes from `../../shared/net.js`, inlined by the build with this game's `games.json` entry (room prefix `echoisle-v1-`, localStorage keys `echo-*`).
+- `src/build.js` → `index.html`. Run: `npm run build:echo`, tests: `npm run test:echo`.
+- `?sandbox`: you + 3 bots on one device.
+
+Milestone 1 (done): map, bidding with goats / lizards / elephants / canoes, payment (canoes may overpay), rivers, markers,
+starting + standard treasures, curses, News (markers 4 and 9), drawing and buying cards, hand limit, scoring.
+Still to come (spec §10): destinies, flyers + air travel, translator (M2); special and event cards, blockers (M3); polish + deck tuning (M4).

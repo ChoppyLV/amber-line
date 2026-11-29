@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Echo Isle — expedition bidding game</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg:#13201c; --panel:#1b2d27; --panel2:#24403a; --line:#335a4f; --text:#eef1e8; --muted:#9fb8ae; --accent:#ffb84d;
+  --mountain:#a08c74; --sand:#e2c56b; --jungle:#3d9a4a; --water:#4fb3e8;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:9px 14px;background:var(--panel2);color:var(--text)}
+button.primary{background:var(--accent);color:#2a1a05;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+input{font:inherit;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#0e1916;color:var(--text);outline:none}
+input:focus{border-color:var(--accent)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
+.hidden{display:none!important}
+
+/* landing */
+#landing,#lobby{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(ellipse at 30% 20%,#2c5a4a 0,#13201c 60%)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px;width:min(440px,100%);box-shadow:0 20px 60px #0008}
+.logo{font-size:38px;letter-spacing:.5px;color:var(--accent)}
+.logo small{display:block;font:14px system-ui;color:var(--muted);margin-top:4px;letter-spacing:0}
+.row{display:flex;gap:8px;margin-top:10px}.row input{flex:1;min-width:0}
+.sep{display:flex;align-items:center;gap:10px;color:var(--muted);margin:18px 0 8px}.sep:before,.sep:after{content:"";flex:1;border-top:1px solid var(--line)}
+.code{font:700 44px/1 ui-monospace,Menlo,monospace;letter-spacing:8px;color:var(--accent);text-align:center;margin:12px 0}
+.plist{list-style:none;padding:0;margin:14px 0}.plist li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel2);border-radius:8px;margin-bottom:6px}
+.note{color:var(--muted);font-size:12.5px;margin-top:12px}
+
+/* game */
+#game{height:100%;display:grid;grid-template-columns:1fr 350px;grid-template-rows:auto 1fr auto;grid-template-areas:"top top" "board side" "hand side"}
+#top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 14px;background:#0e1916;border-bottom:1px solid var(--line)}
+#top .t{font-family:Georgia,serif;color:var(--accent);font-size:20px;font-weight:700}
+#banner{flex:1;text-align:center;font-weight:600}
+#banner.mine{color:#ffd77a}
+#top .room{color:var(--muted);font-family:ui-monospace,monospace}
+#boardWrap{grid-area:board;position:relative;overflow:hidden;background:#1d5f7d}
+#board{width:100%;height:100%;display:block}
+#side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:auto}
+#side section{padding:12px;border-bottom:1px solid var(--line)}
+#side h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:system-ui;margin-bottom:8px}
+.pl{display:grid;grid-template-columns:6px 1fr auto;gap:0 10px;padding:8px;border-radius:10px;background:var(--panel2);margin-bottom:6px;border:2px solid transparent}
+.pl.turn{border-color:var(--accent);box-shadow:0 0 0 3px #ffb84d33}
+.pl .bar{grid-column:1;grid-row:1/3;border-radius:4px}
+.pl .nm{grid-column:2;grid-row:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .sc{grid-column:3;grid-row:1/3;font:700 22px Georgia,serif;align-self:center}
+.pl .st{grid-column:2;grid-row:2;color:var(--muted);font-size:12px;display:flex;gap:10px;flex-wrap:wrap}
+.badge{font-size:10.5px;padding:1px 6px;border-radius:10px;background:#0004;color:var(--muted);margin-left:6px;font-weight:600}
+.badge.off{background:#7a2b2b;color:#fff}
+.badge.lead{background:var(--accent);color:#2a1a05}
+.badge.pass{background:#0006;color:#bbb}
+#actions{display:flex;flex-direction:column;gap:8px}
+.bidbox{background:#0003;border-radius:10px;padding:10px}
+.bidline{font-weight:600}
+.step{display:flex;align-items:center;gap:8px;margin:8px 0}
+.step button{padding:4px 12px;font-size:18px}
+.step .cnt{min-width:34px;text-align:center;font:700 26px Georgia,serif}
+.btns2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#track{display:flex;gap:3px;flex-wrap:wrap}
+#track span{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#0004;color:var(--muted);border:1px solid #fff2}
+#track span.done{background:#c9a14a;color:#2a1a05}
+#track span.news{border:2px solid var(--accent)}
+#log{flex:1;overflow:auto;font-size:12.5px;color:var(--muted);min-height:100px;max-height:260px}
+#log div{padding:3px 0;border-bottom:1px dashed #ffffff10}
+#log div:last-child{color:var(--text)}
+#hand{grid-area:hand;background:#0e1916;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:18px;align-items:flex-start;overflow-x:auto}
+#hand h4{font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:0 0 12px}
+.cardrow{display:flex;gap:8px}
+.acard{position:relative;width:60px;height:82px;border-radius:8px;border:2px solid #0006;box-shadow:0 2px 6px #0007;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font-size:10.5px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000a;flex:none}
+.acard .ic{font-size:28px;text-shadow:none}
+.acard .v{font-size:10px;opacity:.85}
+.acard .n{position:absolute;top:-8px;right:-8px;background:#111;color:#fff;border:2px solid var(--accent);border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:13px;text-shadow:none}
+.acard.zero{opacity:.3}
+.acard.click{cursor:pointer}.acard.click:hover{outline:3px solid var(--accent);outline-offset:2px}
+.k-mountain{background:linear-gradient(160deg,#c0ab92,#7c6a56)}.k-sand{background:linear-gradient(160deg,#f3dc8e,#c9a23c);color:#3a2a0a;text-shadow:none}
+.k-jungle{background:linear-gradient(160deg,#5fc06c,#2a7436)}.k-boat{background:linear-gradient(160deg,#7cd0f5,#2d82b5)}
+.k-deck{background:repeating-linear-gradient(45deg,#2c4a42,#2c4a42 6px,#24403a 6px,#24403a 12px);color:var(--muted)}
+.gcard{position:relative;width:78px;height:82px;border-radius:8px;border:2px solid #0006;box-shadow:0 2px 6px #0007;padding:5px;display:flex;flex-direction:column;justify-content:space-between;
+  font-size:10.5px;font-weight:700;flex:none;cursor:default;text-align:center;line-height:1.15}
+.gcard.tr{background:linear-gradient(160deg,#fbe9b5,#d9b65a);color:#3a2a0a}
+.gcard.st{background:linear-gradient(160deg,#fff1c7,#e6b94a);color:#3a2a0a}
+.gcard.cu{background:linear-gradient(160deg,#6d4a7c,#3a2346);color:#f0e4f7}
+.gcard .val{font:700 24px Georgia,serif}
+.gcard .sym{position:absolute;top:3px;left:5px;font-size:15px}
+.gcard.done{opacity:.4}
+.gcard:hover{outline:3px solid #fff;outline-offset:2px}
+.gcard.sel{outline:3px solid var(--accent);outline-offset:2px}
+.gcard.pickable{cursor:pointer}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.chip{font-size:11px;border-radius:6px;padding:0 5px;background:#0004}
+.chip.t{color:#ffd77a}.chip.c{color:#d9a6ef}
+.legend{font-size:12px;color:var(--muted);line-height:1.7;min-width:220px}
+
+/* modal */
+#modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+#modal .box{width:min(600px,100%);max-height:90vh;overflow:auto}
+.pickrow{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+table.res{width:100%;border-collapse:collapse;margin-top:12px}
+table.res td,table.res th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+table.res td:first-child,table.res th:first-child{text-align:left}
+.mini{width:12px;height:12px;border-radius:3px;display:inline-block;vertical-align:middle;margin-right:6px;border:1px solid #0007}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#a23a2a;color:#fff;padding:10px 16px;border-radius:10px;z-index:60;box-shadow:0 8px 30px #0008;transition:opacity .3s}
+#toast.info{background:#2d5a7a}
+
+/* svg */
+.site circle.base{stroke:#1a1a1a;stroke-width:3}
+.site text.nm{font:700 15px system-ui;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#0009;stroke-width:4px;pointer-events:none}
+.site text.ic{font-size:22px;text-anchor:middle;pointer-events:none}
+.site.hl circle.base{stroke:#fff;stroke-width:6}
+.dest{fill:#ffffff22;stroke:#fff;stroke-width:4;cursor:pointer;animation:breath 1.4s ease-in-out infinite}
+.dest:hover{fill:#ffffff66}
+.dest.sel{fill:#ffb84d66;stroke:var(--accent);stroke-width:6;animation:none}
+@keyframes breath{50%{opacity:.4}}
+.path{fill:none;stroke-linecap:round}
+.pico{font-size:15px;text-anchor:middle;pointer-events:none}
+.mk circle{fill:#e8c35a;stroke:#5a4210;stroke-width:2}
+.mk text{font:700 12px system-ui;text-anchor:middle;fill:#2a1a05}
+.mk.news circle{fill:#ffdf8a;stroke:#c0281e}
+.bidlbl{font:700 15px system-ui;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:4px;text-anchor:middle;pointer-events:none}
+
+@media (max-width:860px){
+  #game{grid-template-columns:1fr;grid-template-rows:auto 56vh auto auto;grid-template-areas:"top" "board" "hand" "side";height:auto;min-height:100%}
+  #side{border-left:0;overflow:visible}
+  #log{max-height:180px}
+  #top .t,#top .room{display:none} #banner{font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<div id="landing">
+  <div class="box">
+    <div class="logo">Echo Isle<small>Bid for the expedition's next step and dig up your secret treasures — 3 to 6 players, online</small></div>
+    <div class="sep">your name</div>
+    <input id="name" placeholder="Your nickname" maxlength="16" style="width:100%">
+    <div class="sep">new game</div>
+    <button class="primary" id="btnCreate" style="width:100%">Create game</button>
+    <div id="resumeWrap" class="hidden" style="margin-top:8px"><button id="btnResume" style="width:100%"></button></div>
+    <div class="sep">join a friend</div>
+    <div class="row"><input id="joinCode" placeholder="CODE" maxlength="4" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"><button class="primary" id="btnJoin">Join</button></div>
+    <div id="joinStatus" class="note hidden" style="color:var(--text)"></div>
+    <div class="note">The person who creates the game hosts it: keep that browser tab open until the game is over. Practice alone: <a href="?sandbox" style="color:var(--muted)">play against bots</a> · <a href="../home/" style="color:var(--muted)">All games</a></div>
+  </div>
+</div>
+
+<div id="lobby" class="hidden">
+  <div class="box">
+    <h2>Waiting room</h2>
+    <div class="note" style="margin-top:4px">Send your friends this code:</div>
+    <div class="code" id="lobbyCode">····</div>
+    <div style="text-align:center"><button id="btnCopy" class="hidden">Copy invite link</button></div>
+    <ul class="plist" id="lobbyPlayers"></ul>
+    <button class="primary hidden" id="btnStart" style="width:100%">Start game</button>
+    <div class="note" id="lobbyNote"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="top"><span class="t">Echo Isle</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnRules">Rules</button></div>
+  <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-30 -40 1060 800"></svg></div>
+  <div id="side">
+    <section><h3>Players</h3><div id="players"></div></section>
+    <section><h3>Actions</h3><div id="actions"></div></section>
+    <section><h3>Supply <span style="text-transform:none;letter-spacing:0" id="deckInfo"></span></h3><div class="cardrow" id="supply"></div></section>
+    <section><h3>Expedition markers</h3><div id="track"></div></section>
+    <section style="flex:1;display:flex;flex-direction:column;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
+  </div>
+  <div id="hand">
+    <div><h4>Travel cards</h4><div class="cardrow" id="cards"></div></div>
+    <div><h4>Your treasures</h4><div class="cardrow" id="treasures"></div></div>
+    <div><h4>Your curse</h4><div class="cardrow" id="curses"></div></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div class="box" id="modalBox"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>__ENGINE__</script>
+<script>__BOT__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CARD = Engine.CARD, CARDS = Engine.CARDS, GOAL = Engine.GOAL, SITE = Engine.SITE;
+const PATH_COLOR = { mountain:'#a08c74', sand:'#e2c56b', jungle:'#3d9a4a', river:'#59c2f2', lake:'#7fd0f5', sea:'#d8f1ff' };
+const PATH_ICON = { mountain:'🐐', sand:'🦎', jungle:'🐘', river:'🛶', lake:'🛶', sea:'🛶' };
+const REGION = { camp:{fill:'#c0392b',ic:'⛺'}, mountain:{fill:'#8b7b68',ic:'⛰️'}, sand:{fill:'#d9b24c',ic:'🏜️'}, jungle:{fill:'#2f7d3b',ic:'🌴'}, lake:{fill:'#3b8fb8',ic:'🪷'}, coast:{fill:'#2c6e8f',ic:'⚓'} };
+/*__NET__*/
+let lastSeq = -1;
+let sel = null;          // my selected bid option {path, dest}
+let bidAmt = 0;
+
+// ---------------- BOARD ----------------
+const svg = $('board');
+const NS='http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+let layers=null;
+function pathD(p){ const a=SITE[p.a], b=SITE[p.b]; return p.c ? `M${a.x},${a.y} Q${p.c[0]},${p.c[1]} ${b.x},${b.y}` : `M${a.x},${a.y} L${b.x},${b.y}`; }
+function pathMid(p){ const a=SITE[p.a], b=SITE[p.b]; if(!p.c) return [(a.x+b.x)/2,(a.y+b.y)/2]; return [(a.x+2*p.c[0]+b.x)/4,(a.y+2*p.c[1]+b.y)/4]; }
+function buildBoard(){
+  svg.innerHTML='';
+  const defs=el('defs',{},svg);
+  const mk=el('marker',{id:'arrow',viewBox:'0 0 10 10',refX:'5',refY:'5',markerWidth:'4',markerHeight:'4',orient:'auto-start-reverse'},defs);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:'#59c2f2'},mk);
+  // island and lake
+  el('path',{d:'M70,55 C200,20 380,40 500,30 C640,20 800,30 940,50 C980,160 960,260 960,360 C965,470 975,580 950,685 C800,700 650,685 500,675 C350,685 200,700 60,690 C40,580 30,470 45,360 C35,250 40,140 70,55 Z',fill:'#5f8f4e',stroke:'#e8dba8',['stroke-width']:10},svg);
+  el('ellipse',{cx:505,cy:535,rx:105,ry:42,fill:'#3d9ccc',stroke:'#cfe9f5',['stroke-width']:3},svg);
+  const L={}; ['paths','sites','marks','hl','fig','ui'].forEach(k=>L[k]=el('g',{},svg));
+  Engine.PATHS.forEach(p=>{
+    const col=PATH_COLOR[p.type], w=p.type==='sea'?5:8;
+    if(p.type==='sea') el('path',{d:pathD(p),class:'path',stroke:col,['stroke-width']:w,['stroke-dasharray']:'2 12',opacity:.9},L.paths);
+    else if(p.type==='river'){ const a=SITE[p.a], b=SITE[p.b]; el('path',{d:pathD(p),class:'path',stroke:'#1d6f98',['stroke-width']:w+4},L.paths);
+      el('path',{d:pathD(p),class:'path',stroke:col,['stroke-width']:w},L.paths);
+      const mx=(a.x+b.x)/2, my=(a.y+b.y)/2; el('path',{d:`M${mx-(b.x-a.x)*.08},${my-(b.y-a.y)*.08} L${mx+(b.x-a.x)*.08},${my+(b.y-a.y)*.08}`,stroke:'#59c2f2',['stroke-width']:6,['marker-end']:'url(#arrow)'},L.paths); }
+    else { el('path',{d:pathD(p),class:'path',stroke:'#0006',['stroke-width']:w+4},L.paths); el('path',{d:pathD(p),class:'path',stroke:col,['stroke-width']:w,['stroke-dasharray']:p.type==='mountain'?'14 6':p.type==='lake'?'4 6':'none'},L.paths); }
+    const [mx,my]=pathMid(p); const t=el('text',{x:mx,y:my+6,class:'pico'},L.paths); t.textContent=p.type==='river'?'':PATH_ICON[p.type];
+  });
+  Engine.SITES.forEach(s=>{
+    const g=el('g',{class:'site',id:'s-'+s.id},L.sites), r=REGION[s.region];
+    el('circle',{cx:s.x,cy:s.y,r:s.id==='camp'?30:25,fill:r.fill,class:'base'},g);
+    if(s.corner) el('circle',{cx:s.x,cy:s.y,r:31,fill:'none',stroke:'#fff8',['stroke-width']:2,['stroke-dasharray']:'4 4'},g);
+    const ic=el('text',{x:s.x,y:s.y+8,class:'ic'},g); ic.textContent=r.ic;
+    const nm=el('text',{x:s.x,y:s.y+46,class:'nm'},g); nm.textContent=s.name;
+    const ti=el('title',{},g); ti.textContent=s.name;
+  });
+  layers=L;
+}
+function siteHL(ids){ Engine.SITES.forEach(s=>{ const g=$('s-'+s.id); if(g) g.classList.toggle('hl', ids.includes(s.id)); }); }
+function pcolor(pid){ const p=V.players.find(p=>p.id===pid); return p?p.color:'#777'; }
+function myOptions(){ return isMyTurn() && V.phase==='bid' ? Engine.moves(V.site) : []; }
+function paintBoard(){
+  if(!layers) buildBoard();
+  const L=layers; L.marks.innerHTML=''; L.hl.innerHTML=''; L.fig.innerHTML=''; L.ui.innerHTML='';
+  // markers on visited sites
+  for(const sid in V.markers){ const s=SITE[sid]; V.markers[sid].forEach((m,k)=>{ const a=Math.PI*0.95-0.62*k, x=s.x+Math.cos(a)*37, y=s.y-Math.sin(a)*37;  // from the left, going over the top (the figure sits top-right)
+    const g=el('g',{class:'mk'+(Engine.NEWS[m]?' news':'')},L.marks); el('circle',{cx:x,cy:y,r:11},g); const t=el('text',{x:x,y:y+4},g); t.textContent=m; }); }
+  // last move
+  if(V.lastMove && V.phase!=='bid'){ const p=Engine.PATHS[V.lastMove.path]; el('path',{d:pathD(p),class:'path',stroke:'#fff',['stroke-width']:3,opacity:.7,['stroke-dasharray']:'8 6'},L.hl); }
+  // current high bid
+  const H=V.bid && V.bid.high;
+  if(H){ const m=Engine.findMove(V.site,H.path,H.dest), col=pcolor(H.pid);
+    bidRoute(m).forEach(p=>el('path',{d:pathD(p),class:'path',stroke:col,['stroke-width']:14,opacity:.85},L.hl));
+    const d=SITE[H.dest]; el('circle',{cx:d.x,cy:d.y,r:34,fill:'none',stroke:col,['stroke-width']:6},L.hl);
+    const t=el('text',{x:d.x,y:d.y-40,class:'bidlbl'},L.hl); t.textContent=`${V.players.find(p=>p.id===H.pid).name}: ${H.amount}`; }
+  // expedition figure
+  const s=SITE[V.site]; const fg=el('g',{},L.fig);
+  el('circle',{cx:s.x+22,cy:s.y-22,r:16,fill:'#fff',stroke:'#111',['stroke-width']:3},fg); const ft=el('text',{x:s.x+22,y:s.y-15,['text-anchor']:'middle',['font-size']:20},fg); ft.textContent='🧭';
+  // my bid options
+  const opts=myOptions(); const seen=new Set();
+  opts.forEach(o=>{ if(seen.has(o.dest)) return; seen.add(o.dest); const d=SITE[o.dest];
+    const c=el('circle',{cx:d.x,cy:d.y,r:32,class:'dest'+(sel&&sel.dest===o.dest?' sel':'')},L.ui);
+    c.addEventListener('click',()=>chooseDest(o.dest)); });
+  if(sel && opts.length){ const m=Engine.findMove(V.site,sel.path,sel.dest); if(m) bidRoute(m).forEach(p=>el('path',{d:pathD(p),class:'path',stroke:'#ffb84d',['stroke-width']:6,['stroke-dasharray']:'10 8'},L.hl)); }
+}
+function bidRoute(m){ // the path pieces a move travels (several for a river)
+  if(m.type!=='river') return [Engine.PATHS[m.path]];
+  const r=Engine.RIVERS[Engine.PATHS[m.path].river], i=r.indexOf(V.site), j=r.indexOf(m.dest);
+  return Engine.PATHS.filter(p=>p.type==='river' && r.indexOf(p.a)>=i && r.indexOf(p.b)<=j && Engine.RIVERS[p.river]===r);
+}
+function chooseDest(dest){
+  const opts=myOptions().filter(o=>o.dest===dest); if(!opts.length) return;
+  const k = sel && sel.dest===dest ? (opts.findIndex(o=>o.path===sel.path)+1)%opts.length : 0;
+  sel={path:opts[k].path, dest};
+  bidAmt=Math.max(minBid(), Math.min(bidAmt, cap()));
+  render();
+}
+
+// ---------------- UI ----------------
+function meP(){ return V && V.players.find(p=>p.id===V.me); }
+function isMyTurn(){ return V && (V.phase==='bid'||V.phase==='draw') && V.players[V.turn] && V.players[V.turn].id===V.me; }
+function minBid(){ return V.bid && V.bid.high ? V.bid.high.amount+1 : 0; }
+function cap(){ if(!sel) return 0; const m=Engine.findMove(V.site,sel.path,sel.dest); return m ? Engine.capacity(meP().hand, m.type) : 0; }
+function acard(c, n, extra, title){ return `<div class="acard k-${c} ${extra||''}" ${title?`title="${esc(title)}"`:''}><span class="ic">${CARD[c].icon}</span>${CARD[c].name}<span class="v">${CARD[c].pays==='water'?'water · 2':CARD[c].pays+' · 1'}</span>${n!=null?`<span class="n">${n}</span>`:''}</div>`; }
+function gcard(id, extra){ const c=GOAL[id], s=SITE[c.site], cu=id[0]==='c';
+  return `<div class="gcard ${cu?'cu':c.start?'st':'tr'} ${extra||''}" data-g="${id}" data-site="${c.site}" title="${esc(Engine.goalName(id))}${cu?'':c.start?' (starting treasure)':''}">${cu?'<span class="sym">☠️</span>':`<span class="sym">${Engine.SYMBOL[c.sym].icon}</span>`}<span class="val">${cu?c.value:'+'+c.value}</span><span>${esc(s.name)}</span></div>`; }
+function hoverSites(root){ root.querySelectorAll('[data-site]').forEach(e=>{ e.onmouseenter=()=>siteHL([e.dataset.site]); e.onmouseleave=()=>siteHL([]); }); }
+
+function render(){
+  if(!V) return;
+  if(V.phase==='lobby'){ if(modalKind) closeModal(); lastSeq=-1; sel=null; layers=null; renderLobby(); return; }
+  if($('game').classList.contains('hidden')) show('game');
+  $('roomCode').textContent = NET.code && NET.code!=='TEST' ? 'Room '+NET.code : '';
+  const me=meP(), cur=V.players[V.turn];
+  if(!(V.phase==='bid' && isMyTurn())) sel=null;
+  else if(sel && !Engine.findMove(V.site,sel.path,sel.dest)) sel=null;
+  if(sel) bidAmt=Math.max(minBid(), Math.min(bidAmt, cap()));
+  paintBoard();
+  // banner
+  const b=$('banner'); b.classList.remove('mine');
+  if(V.phase==='over') b.textContent='Expedition over — '+(V.winner===V.me?'you win!':V.players.find(p=>p.id===V.winner).name+' wins!');
+  else if(V.phase==='pick'){ if(V.pick){ b.classList.add('mine'); b.textContent = V.pickKind==='start' ? `Keep ${V.pick.keep} of your 3 starting treasures` : `News! Keep ${V.pick.keep} of ${V.pick.options.length} treasures`; }
+    else b.textContent='Waiting for '+V.picking.map(id=>V.players.find(p=>p.id===id).name).join(', ')+' to choose…'; }
+  else if(V.phase==='discard'){ if(V.discard[V.me]){ b.classList.add('mine'); b.textContent=`Too many cards: discard ${V.discard[V.me]}`; } else b.textContent='Waiting for '+Object.keys(V.discard).map(id=>V.players.find(p=>p.id===id).name).join(', ')+' to discard…'; }
+  else if(V.phase==='bid'){ if(isMyTurn()){ b.classList.add('mine'); b.textContent = V.bid.high ? 'Your bid: raise (click a glowing site) or pass' : 'You lead: click a glowing site and open the bidding (0 is fine)'; } else b.textContent=`${cur.name} is bidding…`; }
+  else if(V.phase==='draw'){ if(isMyTurn()){ b.classList.add('mine'); b.textContent = V.draw.stage==='free' ? 'Take a free travel card from the supply or the deck' : 'Buy one more card for 1 gold?'; } else b.textContent=`${cur.name} is drawing…`; }
+  // players
+  $('players').innerHTML = V.players.map((p,i)=>{ const passed=V.phase==='bid' && V.bid.passed[p.id];
+    return `<div class="pl ${i===V.turn&&V.phase!=='over'?'turn':''}"><div class="bar" style="background:${p.color}"></div>
+    <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${i===V.leader&&V.phase!=='over'?'<span class="badge lead">leader</span>':''}${passed?'<span class="badge pass">passed</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
+    <div class="sc" title="Points so far: gold + revealed treasures − revealed curses">${p.score}</div>
+    <div class="st"><span title="Gold (1 point each)">🪙 ${p.gold}</span><span title="Travel cards in hand">🂠 ${p.handCount}</span><span title="Secret treasures / curses in hand">🗝️ ${p.treasureCount} · ☠️ ${p.curseCount}</span>
+    <div class="chips">${p.shownT.map(id=>`<span class="chip t" title="${esc(Engine.goalName(id))}">+${GOAL[id].value}${Engine.SYMBOL[GOAL[id].sym].icon}</span>`).join('')}${p.shownC.map(id=>`<span class="chip c" title="${esc(Engine.goalName(id))}">${GOAL[id].value}☠️</span>`).join('')}</div></div></div>`; }).join('');
+  renderActions(me);
+  renderSupply();
+  // track
+  $('track').innerHTML = Array.from({length:Engine.MARKERS},(_,k)=>k+1).map(k=>`<span class="${k<V.nextMarker?'done':''} ${Engine.NEWS[k]?'news':''}" title="${Engine.NEWS[k]?'News: everyone draws '+Engine.NEWS[k].draw+' treasures, keeps '+Engine.NEWS[k].keep:''}">${k}</span>`).join('');
+  // log
+  const lg=$('log'); lg.innerHTML=V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
+  // hand
+  $('cards').innerHTML = CARDS.map(c=>acard(c, me.hand[c], me.hand[c]?'':'zero')).join('');
+  $('treasures').innerHTML = me.treasures.length ? me.treasures.slice().sort((a,b)=>GOAL[a].site<GOAL[b].site?-1:1).map(id=>gcard(id)).join('') : '<span style="color:var(--muted)">None left</span>';
+  $('curses').innerHTML = me.curses.length ? me.curses.map(id=>gcard(id)).join('') : '<span style="color:var(--muted)">None</span>';
+  hoverSites($('hand'));
+  $('legend').innerHTML = `<b style="color:var(--text)">Paying</b><br>🐐 mountain · 🦎 sand · 🐘 jungle paths: 1 each<br>🛶 river, lake, sea: 2 each (overpaying is fine)<br>Rivers flow one way ➜ and stop at the lake or sea at the latest.<br>Hover a card to see its site.`;
+  $('btnAgain').classList.toggle('hidden', !(V.phase==='over' && NET.role==='host'));
+  // modals
+  if(V.phase==='pick' && V.pick) showPick();
+  else if(modalKind==='pick') closeModal();
+  if(V.phase==='discard' && V.discard[V.me]) showDiscard(me);
+  else if(modalKind==='discard') closeModal();
+  if(V.phase==='over') showResults();
+  playCues();
+  lastSeq=V.seq;
+}
+
+function renderActions(me){
+  const A=$('actions');
+  const H=V.bid && V.bid.high;
+  const highTxt = H ? (()=>{ const m=Engine.findMove(V.site,H.path,H.dest); return `<div class="bidline">Highest: <span style="color:${pcolor(H.pid)}">${esc(V.players.find(p=>p.id===H.pid).name)}</span> bids <b>${H.amount}</b> — ${m.type} to ${esc(SITE[H.dest].name)}</div>`; })() : '';
+  if(V.phase==='bid' && isMyTurn()){
+    let h = highTxt;
+    if(sel){ const m=Engine.findMove(V.site,sel.path,sel.dest), c=cap(), mn=minBid();
+      h += `<div class="bidbox"><div>Your bid: by <b>${m.type}</b>${m.via.length?' past '+m.via.map(s=>esc(SITE[s].name)).join(', '):''} to <b>${esc(SITE[sel.dest].name)}</b></div>
+        <div class="note" style="margin-top:4px">You can pay up to ${c} here (${Engine.payKind(m.type)==='water'?me.hand.boat+' canoes × 2':me.hand[m.type]+' '+CARD[m.type].name.toLowerCase()+'s'}).${Engine.moves(V.site).filter(o=>o.dest===sel.dest).length>1?' Click the site again for another path.':''}</div>
+        ${c<mn ? `<div class="note" style="color:#ef8a7c">You can't pay ${mn} for this path.</div>` :
+        `<div class="step"><button id="bMinus">−</button><span class="cnt">${bidAmt}</span><button id="bPlus">+</button><span class="note" style="margin:0">min ${mn}, max ${c}</span></div>`}
+        <button class="primary" id="bBid" style="width:100%" ${c<mn?'disabled':''}>Bid ${bidAmt}</button></div>`; }
+    else h += `<div class="note" style="margin-top:0">Click a glowing site on the map to choose where the expedition should go.</div>`;
+    h += H ? `<button id="bPass">Pass</button>` : '';
+    A.innerHTML=h;
+    if($('bMinus')){ $('bMinus').onclick=()=>{ bidAmt=Math.max(minBid(),bidAmt-1); render(); }; $('bPlus').onclick=()=>{ bidAmt=Math.min(cap(),bidAmt+1); render(); }; }
+    if($('bBid')) $('bBid').onclick=()=>{ const s=sel; send({type:'bid', path:s.path, dest:s.dest, amount:bidAmt}); };
+    if($('bPass')) $('bPass').onclick=()=>send({type:'pass'});
+    return;
+  }
+  if(V.phase==='bid'){ A.innerHTML = highTxt + `<div class="note" style="margin-top:0">Waiting for ${esc(V.players[V.turn].name)}.</div>`; return; }
+  if(V.phase==='draw' && isMyTurn()){
+    const buy=V.draw.stage==='buy';
+    A.innerHTML = `<div>${buy?`Buy one more card for <b>1 gold</b> (you have ${me.gold}): click a card in the supply or the deck.`:'Take one <b>free</b> card: click a card in the supply or the deck.'}</div>`
+      + (buy?`<button id="bSkip">No thanks</button>`:'');
+    if($('bSkip')) $('bSkip').onclick=()=>send({type:'skip'});
+    return;
+  }
+  A.innerHTML = V.phase==='over' ? '<div class="note" style="margin-top:0">The expedition is over.</div>' : `<div class="note" style="margin-top:0">${esc($('banner').textContent)}</div>`;
+}
+function renderSupply(){
+  const can = V.phase==='draw' && isMyTurn() && (V.draw.stage==='free' || meP().gold>0);
+  $('supply').innerHTML = V.row.map((c,i)=>c?`<div data-slot="${i}">${acard(c,null,can?'click':'')}</div>`:'<div class="acard k-deck">empty</div>').join('')
+    + `<div data-deck="1"><div class="acard k-deck ${can&&(V.deckCount||V.discardCount)?'click':''}"><span class="ic">🂠</span>Deck<span class="v">${V.deckCount} left</span></div></div>`;
+  $('deckInfo').textContent = `· discard pile ${V.discardCount}`;
+  if(!can) return;
+  $('supply').querySelectorAll('[data-slot]').forEach(e=>e.onclick=()=>send({type:'take', slot:+e.dataset.slot}));
+  const d=$('supply').querySelector('[data-deck]'); if(V.deckCount||V.discardCount) d.onclick=()=>send({type:'take', from:'deck'});
+}
+
+let pickSel=[], pickKey='';
+function showPick(){
+  const pk=V.pick, key=V.pickKind+pk.options.join();
+  if(pickKey!==key){ pickKey=key; pickSel=[]; }
+  const me=meP();
+  openModal('pick', `<h2>${V.pickKind==='start'?'Your expedition goals':'News from the island'}</h2>
+    <div class="note">${V.pickKind==='start'?`Keep <b>${pk.keep}</b> of these 3 starting treasures (the other leaves the game). You also hold a curse: if the expedition stops there, you lose those points.`:`Keep <b>${pk.keep}</b> of these. The rest go back under the treasure deck.`} A treasure scores when the expedition stops at its site${V.pickKind==='news'?' (for the site it is at now: only when it comes back)':''}.</div>
+    <div class="pickrow">${pk.options.map(id=>gcard(id,'pickable'+(pickSel.includes(id)?' sel':''))).join('')}</div>
+    ${V.pickKind==='start'?`<div class="note" style="margin-top:0">Your curse:</div><div class="pickrow">${me.curses.map(id=>gcard(id)).join('')}</div>`:''}
+    <button class="primary" id="pkOk" style="width:100%" ${pickSel.length===pk.keep?'':'disabled'}>Keep ${pickSel.length}/${pk.keep}</button>`);
+  $('modalBox').querySelectorAll('.gcard.pickable').forEach(c=>c.onclick=()=>{ const id=c.dataset.g;
+    if(pickSel.includes(id)) pickSel=pickSel.filter(x=>x!==id); else { pickSel.push(id); if(pickSel.length>pk.keep) pickSel.shift(); }
+    showPick(); });
+  hoverSites($('modalBox'));
+  $('pkOk').onclick=()=>send({type:'pick', keep:pickSel});
+}
+let discSel={}, discKey='';
+function showDiscard(me){
+  const n=V.discard[V.me], key=V.seq+'|'+n;
+  if(discKey.split('|')[1]!==String(n) || modalKind!=='discard'){ discSel={}; }
+  discKey=key;
+  const tot=CARDS.reduce((s,c)=>s+(discSel[c]||0),0);
+  openModal('discard', `<h2>Hand limit</h2><div class="note">You may keep ${Engine.HAND_LIMIT} travel cards. Discard <b>${n}</b>.</div>
+    <div class="pickrow">${CARDS.map(c=>`<div style="text-align:center">${acard(c, me.hand[c]-(discSel[c]||0))}<div class="step" style="justify-content:center"><button data-m="${c}">−</button><span>${discSel[c]||0}</span><button data-p="${c}">+</button></div></div>`).join('')}</div>
+    <button class="primary" id="dOk" style="width:100%" ${tot===n?'':'disabled'}>Discard ${tot}/${n}</button>`);
+  $('modalBox').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const c=b.dataset.p; if((discSel[c]||0)<me.hand[c] && tot<n){ discSel[c]=(discSel[c]||0)+1; showDiscard(me); } });
+  $('modalBox').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const c=b.dataset.m; if(discSel[c]){ discSel[c]--; showDiscard(me); } });
+  $('dOk').onclick=()=>send({type:'discard', cards:discSel});
+}
+
+// ---------------- sound ----------------
+let AC=null;
+function audio(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; } } if(AC.state==='suspended') AC.resume(); return AC; }
+['pointerdown','keydown'].forEach(ev=>window.addEventListener(ev, ()=>audio(), {once:true, capture:true}));
+function tone(freq, at, dur, vol, type){
+  const ac=AC; if(!ac || ac.state!=='running') return;
+  const t=ac.currentTime+at, o=ac.createOscillator(), g=ac.createGain();
+  o.type=type||'sine'; o.frequency.value=freq;
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur+0.05);
+}
+let prevTurn=false;
+function playCues(){
+  const mine = !!isMyTurn() || (V.phase==='pick' && !!V.pick) || (V.phase==='discard' && !!V.discard[V.me]);
+  if(lastSeq>=0 && mine && !prevTurn){ tone(1318.5,0,0.9,0.18); tone(2637,0,0.5,0.04); }
+  prevTurn=mine;
+}
+
+// ---------------- modals ----------------
+let modalKind=null;
+function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
+function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); siteHL([]); }
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results'].includes(modalKind)) closeModal(); });
+
+function showResults(){
+  if(modalKind==='results' || modalKind==='resultsClosed') return;
+  const R=V.results;
+  openModal('results', `<h2>🏆 ${V.winner===V.me?'You win!':esc(R[0].name)+' wins!'}</h2>
+   <table class="res"><tr><th>Player</th><th>Gold</th><th>Treasures</th><th>Curses</th><th>Points</th></tr>
+   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.gold}</td><td>+${r.treasures} <small style="color:var(--muted)">(${r.shownT.length})</small></td><td>${r.curses} <small style="color:var(--muted)">(${r.shownC.length})</small></td><td><b>${r.total}</b></td></tr>`).join('')}</table>
+   <div class="note">Treasures still in hand and curses that were never triggered score nothing. Ties go to the player with more gold.</div>
+   <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
+     ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
+     : '<button id="rMenu" style="flex:1">Back to menu</button>'}</div>`);
+  $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
+  if($('rMenu')) $('rMenu').onclick=()=>location.reload();
+  if($('rAgain')) $('rAgain').onclick=hostRematch;
+}
+function hostRematch(){ try{ Engine.rematch(G); closeModal(); hostBroadcast(); }catch(e){ toast(e.message); } }
+
+function renderLobby(){
+  show('lobby');
+  $('lobbyCode').textContent = NET.code || '····';
+  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}</li>`).join('');
+  const host = NET.role==='host', n=V.players.length, min=Engine.MIN_PLAYERS;
+  $('btnStart').classList.toggle('hidden', !host);
+  $('btnStart').disabled = n<min;
+  $('lobbyNote').textContent = host ? (n<min ? `Waiting for players… (${n}/${min} needed)` : `${n} players ready. Start when everyone is in (max ${Engine.MAX_PLAYERS}).`) : 'Waiting for the host to start the game…';
+  $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
+}
+
+function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
+ <p><b>The idea:</b> you all share one expedition 🧭, stranded at Wreck Camp. Every round you bid travel cards for the right to choose where it goes next. Your secret treasures only score if the expedition stops at their site, and your curse hurts if it does.</p>
+ <p><b>Start:</b> 10 gold, 6 travel cards, keep 2 of 3 starting treasures, and 1 curse. 4 travel cards lie face up as the supply.</p>
+ <p><b>Bidding:</b> the leader opens: pick a path from the expedition's site (click a glowing site) and bid any amount from 0. Going clockwise, everyone raises (on any path from here) or passes. Passing doesn't lock you out: you can come back in when it's your turn again. When everyone else has passed, the highest bidder pays, becomes the leader, and the expedition goes there.</p>
+ <p><b>Paying:</b> you can only bid what your cards can pay for that path. 🐐 Goat pays mountain paths, 🦎 Lizard sand paths, 🐘 Elephant jungle paths: 1 each. 🛶 Canoe pays any water path (river, lake, sea): 2 each, and overpaying is allowed (bid 3 → 2 canoes).</p>
+ <p><b>Rivers</b> flow one way. Going downstream you can name any site further down the river; the expedition passes the ones in between. A river ends at the lake or the sea.</p>
+ <p><b>Arriving:</b> the next exploration marker is placed on the site (revisits get another one; Wreck Camp gets none). Everyone holding the site's curse must reveal it, and treasures for the site are revealed and scored. A treasure you get for a site that has already been visited waits until the expedition comes back.</p>
+ <p><b>News</b> (markers 4 and 9): everyone draws 2 treasures and keeps 1 (marker 4), or draws 3 and keeps 2 (marker 9).</p>
+ <p><b>Drawing:</b> starting with the leader, everyone takes 1 free card from the supply or the deck; then, in the same order, everyone may buy 1 more for 1 gold. Hand limit: 10 travel cards.</p>
+ <p><b>End:</b> after the 16th marker. Points = gold left + revealed treasures − revealed curses. Treasures still in hand don't count. Ties: more gold wins.</p></div>
+ <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
+$('btnRules').onclick=()=>openModal('rules', rulesHTML());
+$('btnAgain').onclick=hostRematch;
+
+// ---------------- landing ----------------
+netInitLanding();
+
+// practice mode: you + 3 bots on this device (?sandbox)
+if(/sandbox/.test(location.search)){
+  NET.role='host'; NET.code='TEST'; G=Engine.newGame();
+  Engine.addPlayer(G,'host',store.get(NET_CFG.storage+'-name')||'Player','host'); ['Bot Ada','Bot Ivo','Bot Uma'].forEach((n,i)=>Engine.addPlayer(G,'b'+i,n,'x'+i)); Engine.start(G);
+  window.__G=G; hostBroadcast();
+  setInterval(()=>{
+    if(G.phase==='over') return;
+    const pid = G.phase==='pick' ? Object.keys(G.picks).find(id=>id!=='host') : G.phase==='discard' ? Object.keys(G.discard).find(id=>id!=='host') : Bot.actor(G);
+    if(!pid || pid==='host') return;
+    const a=Bot.next(G,pid); if(!a) return;
+    try{ Engine.act(G,pid,a); }catch(e){ console.warn(e.message); }
+    hostBroadcast(); }, 700);
+}
+</script>
+</body>
+</html>

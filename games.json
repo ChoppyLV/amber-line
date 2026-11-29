@@ -7,7 +7,10 @@
     "players": "2–5 players",
     "prefix": "amberline-v1-",
     "storage": "amber",
-    "card": { "bg": "radial-gradient(ellipse at 20% 0%,#4a3b22 0,#262e35 70%)", "accent": "#e2a83a" }
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#4a3b22 0,#262e35 70%)",
+      "accent": "#e2a83a"
+    }
   },
   {
     "id": "driftholm",
@@ -18,6 +21,23 @@
     "prefix": "driftholm-v1-",
     "storage": "drift",
     "sandboxNoSave": true,
-    "card": { "bg": "radial-gradient(ellipse at 20% 0%,#2a5260 0,#1c2f38 70%)", "accent": "#f2a541" }
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#2a5260 0,#1c2f38 70%)",
+      "accent": "#f2a541"
+    }
+  },
+  {
+    "id": "echoisle",
+    "folder": "echoisle",
+    "title": "Echo Isle",
+    "blurb": "Bid travel cards to steer one shared expedition towards your secret treasures, and away from your curse.",
+    "players": "3–6 players",
+    "prefix": "echoisle-v1-",
+    "storage": "echo",
+    "sandboxNoSave": true,
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#2c5a4a 0,#1b2d27 70%)",
+      "accent": "#ffb84d"
+    }
   }
 ]
