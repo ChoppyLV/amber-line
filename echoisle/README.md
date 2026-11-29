@@ -13,4 +13,5 @@ when it stops at their site, curses cost points.
 Milestone 1 (done): map, bidding with goats / lizards / elephants / canoes (shared bidding with pots by default, classic as a lobby option), payment (canoes may overpay), rivers, markers,
 starting + standard treasures, curses, News (markers 4 and 9), drawing and buying cards, hand limit, scoring.
 Milestone 2 (done): destinies (22), Gliders / Airships (air travel + jokers, cost gold), Translators.
-Still to come (spec §10): press on, bonus, detour, the 9 event cards and the two blockers (M3; Final Word and Hex already exist); polish + deck tuning (M4).
+Milestone 3 (done): Press On, Bonus, Detour, all 9 events, land/water blockers (full 112-card deck).
+Still to come (spec §10): polish + deck tuning (M4).

@@ -8,7 +8,7 @@ const DECK_TOTAL = E.CARDS.reduce((s, c) => s + E.DECK_COUNT[c], 0);
 
 function newStarted(n, mode) { const g = E.newGame(mode ? { bidding: mode } : undefined); for (let i = 0; i < n; i++) E.addPlayer(g, 'p' + i, 'P' + i, 't' + i); E.start(g); return g; }
 function invariants(g, tag) {
-  const cards = g.deck.length + g.discardPile.length + g.row.filter(Boolean).length + g.players.reduce((s, p) => s + E.handSize(p.hand), 0);
+  const cards = g.deck.length + g.discardPile.length + g.row.filter(Boolean).length + g.players.reduce((s, p) => s + E.handSize(p.hand) + p.shownB.length, 0);
   if (cards !== DECK_TOTAL) check(tag + ': card count', false, cards);
   if (g.players.some(p => E.CARDS.some(c => p.hand[c] < 0))) check(tag + ': negative hand', false);
   const gold = g.bank + g.players.reduce((s, p) => s + p.gold, 0);
@@ -19,7 +19,7 @@ function invariants(g, tag) {
   // every treasure is in exactly one place
   const ts = [...g.treasureDeck, ...[].concat(...g.players.map(p => [...p.treasures, ...p.shownT])), ...(g.picks ? [].concat(...Object.values(g.picks).map(k => k.options)) : [])];
   if (new Set(ts).size !== ts.length) check(tag + ': duplicate treasure', false);
-  if (g.phase !== 'over' && g.phase !== 'pick' && g.players.some(p => E.handSize(p.hand) > E.HAND_LIMIT) && g.phase !== 'discard' && g.phase !== 'draw') check(tag + ': hand limit', false);
+  if (g.phase === 'bid' && g.players.some(p => E.handSize(p.hand) > E.HAND_LIMIT)) check(tag + ': hand limit', false);   // only checked at bidding time
 }
 
 // ---------------- bot games ----------------
@@ -52,7 +52,7 @@ for (let k = 0; k < N; k++) {
   winScores.push(g.results[0].total); spread.push(g.results[0].total - g.results[g.results.length - 1].total);
   curseHits.push(g.players.reduce((s, p) => s + p.shownC.length, 0));
   // results add up
-  g.results.forEach(r => { if (r.total !== r.gold + r.treasures + r.curses + r.destiny) check('result sum', false); });
+  g.results.forEach(r => { if (r.total !== r.gold + r.treasures + r.curses + r.bonus + r.destiny) check('result sum', false); });
   const s = g.results; for (let i = 1; i < s.length; i++) if (s[i].total > s[i - 1].total) check('results sorted', false);
 }
 const nonzero = bids.filter(b => b > 0);
@@ -194,10 +194,11 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
 }
 { // News at markers 4 and 9, end after marker 16
   const g = atBid(4);
-  const step = () => { const L = g.players[g.leader]; const m = E.moves(g.site).find(m => m.dest !== E.CAMP);
+  const step = () => { const L = g.players[g.leader]; const m = E.moves(g.site, true, g.blockers).find(m => m.dest !== E.CAMP);
     E.act(g, L.id, { type: 'bid', path: m.path, dest: m.dest, amount: 0 });
-    g.players.filter(p => p !== L).forEach(p => E.act(g, p.id, { type: 'pass' })); };
-  const finishRound = () => { while (g.phase === 'draw' || g.phase === 'discard') { const id = Bot.actor(g); E.act(g, id, Bot.next(g, id)); } };
+    g.players.filter(p => p !== L).forEach(p => E.act(g, p.id, { type: 'pass' }));
+    while (g.phase === 'move' || g.phase === 'reveal') { const id = Bot.actor(g); E.act(g, id, Bot.next(g, id)); } };
+  const finishRound = () => { while (['draw', 'discard', 'event'].includes(g.phase)) { const id = Bot.actor(g); E.act(g, id, Bot.next(g, id)); } };
   for (let k = 1; k <= 3; k++) { step(); finishRound(); }
   const before = g.players.map(p => p.treasures.length + p.shownT.length);
   step();
@@ -409,6 +410,128 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
   check('destiny sea: landlubber', S('d21', { sea: 2 }) === 20 && S('d21', { sea: 3 }) === 10 && S('d21', { sea: 6 }) === 0);
   check('destiny sea: old salt', S('d22', { sea: 6 }) === 20 && S('d22', { sea: 4 }) === 6 && S('d22', { sea: 1 }) === 0);
   check('destiny: every destiny has a text', E.DESTINIES.every(d => E.destinyText(d.id).length > 20));
+}
+// ---------------- milestone 3: Press On, Bonus, Detour, events, blockers ----------------
+const moveTo = (g, dest, type) => { // the leader opens a 0 pot / bid to dest, everyone passes
+  const m = E.moves(g.site, true, g.blockers).find(x => x.dest === dest && (!type || x.type === type)); const L = g.players[g.leader];
+  E.act(g, L.id, g.bid.mode === 'classic' ? { type: 'bid', path: m.path, dest, amount: 0 } : { type: 'commit', path: m.path, dest, amount: 0 });
+  for (let k = 0; k < g.players.length * 2 && g.phase === 'bid'; k++) E.act(g, g.players[g.turn].id, { type: 'pass' });
+};
+{ // Press On: only holders are asked; declining lets the expedition stop
+  const g = atBid(3), [a, b, c] = g.players;
+  give(g, c, 'presson', 1);
+  moveTo(g, 'pass');   // mountain path from camp; Ember Pass has other mountain paths
+  check('press on: response window', g.phase === 'move' && g.move.pending[c.id] && !g.move.pending[a.id] && !g.markers.pass);
+  check('press on: others can\'t answer', throws(() => E.act(g, a.id, { type: 'presson' })));
+  const v = E.view(g, a.id);
+  check('press on: the view doesn\'t say who holds it', v.move && v.move.asked === false && !JSON.stringify(v.move).includes(c.id));
+  E.act(g, c.id, { type: 'continue' });
+  check('press on: declined → stops there', g.site === 'pass' && g.markers.pass[0] === 1 && c.hand.presson === 1);
+}
+{ // Press On played: the leader carries on along a path of the same kind; no marker on the skipped site
+  const g = atBid(3), [a, b, c] = g.players;
+  give(g, c, 'presson', 1);
+  moveTo(g, 'pass');
+  E.act(g, c.id, { type: 'presson' });
+  check('press on: leader chooses', g.phase === 'move' && g.move.by === c.id && g.turn === g.leader && c.hand.presson === 0);
+  check('press on: onward = same kind, not back the same path', g.move.onward.length > 0 && g.move.onward.every(o => o.type === 'mountain' && o.dest !== 'camp'));
+  check('press on: only the leader picks', throws(() => E.act(g, c.id, { type: 'onward', path: g.move.onward[0].path, dest: g.move.onward[0].dest })));
+  const o = g.move.onward.find(o => o.dest === 'peak');
+  E.act(g, a.id, { type: 'onward', path: o.path, dest: 'peak' });
+  check('press on: arrives further on, skipped site has no marker', g.site === 'peak' && g.markers.peak[0] === 1 && !g.markers.pass && g.lastMove.pressOn);
+  invariants(g, 'press on');
+  // water counts as one kind; after air: any neighbour; no onward path → no window
+  check('press on: water continues on any water', E.onwardMoves({ blockers: {} }, E.findMove('camp', E.moves('camp').find(m => m.dest === 'mist' && m.type === 'lake').path, 'mist')).every(o => ['river', 'lake', 'sea'].includes(o.type)));
+  check('press on: after a flight, any neighbour', E.onwardMoves({ blockers: {} }, { path: 'air', dest: 'peak', type: 'air', via: [] }).map(o => o.dest).sort().join() === 'crag,pass');
+  const h = atBid(3); give(h, h.players[2], 'presson', 1); h.site = 'peak';
+  moveTo(h, 'crag', 'mountain');   // Hollow Crag: other mountain paths exist → window
+  check('press on: window when an onward path exists', h.phase === 'move');
+}
+{ // Bonus (symbol must match, +3), Detour (neighbour by land/river/lake, not sea), holding a treasure back
+  const g = atBid(3), [a, b, c] = g.players;
+  const take = (p, pred) => { const t = E.GOALS.treasures.find(x => pred(x) && g.treasureDeck.includes(x.id)); g.treasureDeck.splice(g.treasureDeck.indexOf(t.id), 1); p.treasures.push(t.id); return t; };
+  // clear everyone's treasures so only ours matter
+  g.players.forEach(p => { p.treasures = []; });
+  const t1 = take(b, x => x.site === 'howler'), t2 = take(b, x => x.site === 'howler' && x.id !== t1.id);
+  const nb = take(c, x => x.site === 'vine');          // Vine Temple: next to Howler Grove by jungle
+  const sea = take(c, x => x.site === 'cove');          // not a neighbour of Howler
+  give(g, b, 'bonus_' + t1.sym, 1); give(g, c, 'detour', 1);
+  const wrong = E.BONUS.find(x => x !== 'bonus_' + t1.sym); give(g, b, wrong, 1);
+  moveTo(g, 'howler');
+  check('reveal: window only for players with a Bonus/Detour choice', g.phase === 'reveal' && g.reveal.pending[b.id] && g.reveal.pending[c.id] && !g.reveal.pending[a.id]);
+  check('reveal: bonus symbol must match', throws(() => E.act(g, b.id, { type: 'reveal', hold: [], bonus: { [t1.id]: wrong } })));
+  check('reveal: can only hold back this site\'s treasures', throws(() => E.act(g, b.id, { type: 'reveal', hold: [nb.id] })));
+  E.act(g, b.id, { type: 'reveal', hold: [t2.id], bonus: { [t1.id]: 'bonus_' + t1.sym } });
+  check('bonus: +3 with the treasure', b.shownT.includes(t1.id) && b.shownB.length === 1 && E.score(g, b) === 10 + t1.value + 3);
+  check('hold: held treasure stays in hand', b.treasures.includes(t2.id));
+  check('detour: not to a sea-only neighbour', throws(() => E.act(g, c.id, { type: 'reveal', hold: [], detour: sea.id })));
+  E.act(g, c.id, { type: 'reveal', hold: [], detour: nb.id });
+  check('detour: scores a neighbour\'s treasure', c.shownT.includes(nb.id) && c.hand.detour === 0 && g.phase === 'draw');
+  check('detour: neighbours by land, river, lake only', !E.detourSites('falls').includes('cove') && E.detourSites('falls').includes('vine'));
+  invariants(g, 'bonus/detour');
+}
+{ // blockers: a blocked path can't be bid on; a blocked river edge stops the river further down
+  const g = atBid(3), [a] = g.players;
+  const P = mv('camp', 'pass');
+  g.blockers.land = P.path;
+  check('blocker: path gone from the routes', !E.moves('camp', false, g.blockers).some(m => m.path === P.path));
+  check('blocker: can\'t bid on it', throws(() => E.act(g, a.id, { type: 'bid', path: P.path, dest: 'pass', amount: 0 })));
+  const second = E.PATHS.find(p => p.type === 'river' && p.a === 'vine');
+  check('blocker: river blocked further down', E.moves('crag', true, { land: null, water: second.id }).filter(m => m.type === 'river').map(m => m.dest).join() === 'vine');
+}
+// events: force a given event to the top of the deck and draw it
+function eventGame(card) {
+  const g = atBid(4), [a] = g.players;
+  moveTo(g, 'pass'); while (g.phase === 'move' || g.phase === 'reveal') { const id = Bot.actor(g); E.act(g, id, Bot.next(g, id)); }
+  const drawer = g.players[g.turn];
+  g.deck.splice(g.deck.indexOf(card), 1); g.deck.push(card);
+  E.act(g, drawer.id, { type: 'take', from: 'deck' });
+  return { g, p: drawer };
+}
+{ // event basics: never in hands or the row; counts as the draw
+  const g = newStarted(6);
+  check('events: none in starting hands or the row', g.players.every(p => E.EVENTS.every(e => !p.hand[e])) && g.row.every(c => !E.IS_EVENT[c]));
+  const { g: h, p } = eventGame('oldmap');
+  check('event: resolved by the drawer, no card gained', h.phase === 'event' && h.event.pid === p.id && E.handSize(p.hand) === 0 && h.discardPile.includes('oldmap'));
+  check('event: others can\'t resolve it', throws(() => E.act(h, h.players.find(q => q !== p).id, { type: 'event', keep: h.event.options[0] })));
+  const keep = h.event.options[0], other = h.event.options[1];
+  E.act(h, p.id, { type: 'event', keep });
+  check('old map: keep 1, other to the bottom', p.treasures.includes(keep) && h.treasureDeck[0] === other && h.phase === 'draw');
+  invariants(h, 'old map');
+}
+{ const { g, p } = eventGame('monkeys'); const q = g.players.find(x => x !== p); give(g, q, 'jungle', 2);
+  E.act(g, p.id, { type: 'event', target: q.id }); check('monkeys: steals a random card', p.hand.jungle === 1 && q.hand.jungle === 1); invariants(g, 'monkeys'); }
+{ const { g, p } = eventGame('trader'); const q = g.players.find(x => x !== p && x.treasures.length); const n = q.treasures.length, m = p.treasures.length;
+  E.act(g, p.id, { type: 'event', target: q.id }); check('trader: steals a secret treasure', q.treasures.length === n - 1 && p.treasures.length === m + 1); }
+{ const { g, p } = eventGame('landbeast');
+  check('land beast: land paths only', throws(() => E.act(g, p.id, { type: 'event', path: E.waterPaths()[0] })));
+  E.act(g, p.id, { type: 'event', path: E.landPaths()[0] }); check('land beast: placed', g.blockers.land === E.landPaths()[0]); }
+{ const { g, p } = eventGame('seabeast'); E.act(g, p.id, { type: 'event', path: E.waterPaths()[2] }); check('sea beast: placed (moves if already out)', g.blockers.water === E.waterPaths()[2]); }
+{ const { g, p } = eventGame('fate'); const old = p.destiny, nd = g.event.destiny;
+  E.act(g, p.id, { type: 'event', swap: true }); check('book of fate: swap', p.destiny === nd && g.destinyDeck[0] === old); }
+{ const { g, p } = eventGame('cursegiver'); const [x, y] = g.players.filter(q => q !== p); const nx = x.curses.length;
+  check('curse-giver: not yourself', throws(() => E.act(g, p.id, { type: 'event', targets: [p.id, x.id] })));
+  E.act(g, p.id, { type: 'event', targets: [x.id, y.id] }); check('curse-giver: each draws a curse', x.curses.length === nx + 1 && y.curses.length >= 2); }
+{ const { g, p } = eventGame('panda'); const q = g.players.find(x => x !== p); give(g, p, 'sand', 4); give(g, q, 'mountain', 2);
+  E.act(g, p.id, { type: 'event', targets: [p.id, q.id] });
+  check('panda: both discard (3, or all they have)', g.phase === 'discard' && g.discard[p.id] === 3 && g.discard[q.id] === 2);
+  E.act(g, p.id, { type: 'discard', cards: { sand: 3 } }); E.act(g, q.id, { type: 'discard', cards: { mountain: 2 } });
+  check('panda: then the draw goes on', g.phase === 'draw' && p.hand.sand === 1); invariants(g, 'panda'); }
+{ const { g, p } = eventGame('storm');
+  check('storm: everything reshuffled, new row, discard empty', g.discardPile.length === 0 && g.row.filter(Boolean).length === 4);
+  const c = g.row[1]; E.act(g, p.id, { type: 'event', slot: 1 });
+  check('storm: you take one from the new row', p.hand[c] === 1 && g.phase === 'draw'); invariants(g, 'storm'); }
+{ // a bought draw that is an event: the gold is spent, no replacement
+  const g = atBid(3);
+  moveTo(g, 'pass'); while (g.phase !== 'draw') { const id = Bot.actor(g); E.act(g, id, Bot.next(g, id)); }
+  while (g.draw.stage === 'free') E.act(g, g.players[g.turn].id, { type: 'take', from: 'deck' });
+  while (g.phase === 'event') { const id = Bot.actor(g); E.act(g, id, Bot.next(g, id)); }
+  if (g.phase === 'draw' && g.draw.stage === 'buy') {
+    const p = g.players[g.turn], gold = p.gold, n = E.handSize(p.hand);
+    g.deck.splice(g.deck.indexOf('fate'), 1); g.deck.push('fate');
+    E.act(g, p.id, { type: 'take', from: 'deck' });
+    check('bought event: 1 gold spent, no card', p.gold === gold - 1 && E.handSize(p.hand) === n && g.phase === 'event');
+  }
 }
 { // hidden information
   const g = atBid(3);

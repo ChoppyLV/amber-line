@@ -4,6 +4,7 @@
 // Spec: docs/isla-spec.md. Milestone 1: map, bidding with land mounts + canoes, rivers, markers,
 // starting/standard treasures, curses, News, gold, drawing, scoring. Shared bidding (pots) is the default, classic is an option.
 // Milestone 2: destinies, gliders/airships (jokers + air travel), translators.
+// Milestone 3: Press On, Bonus, Detour (response windows after a move), the 9 events, land/water blockers.
 const Engine = (function () {
   const MIN_PLAYERS = 3, MAX_PLAYERS = 6;
   const START_GOLD = 10, TOTAL_GOLD = 63, MARKERS = 16, HAND_LIMIT = 10, ROW = 4, START_HAND = 6;
@@ -64,8 +65,12 @@ const Engine = (function () {
   // Travel cards pay for paths. Special cards (Final word, Hex) are played during bidding.
   const TRAVEL = ['mountain', 'sand', 'jungle', 'boat', 'flyer', 'airship', 'translator'];
   const MOUNTS = ['mountain', 'sand', 'jungle'];
-  const SPECIAL = ['final', 'hex'];
-  const CARDS = TRAVEL.concat(SPECIAL);
+  const BONUS = ['bonus_gem', 'bonus_urn', 'bonus_crown'];
+  const SPECIAL = ['final', 'hex', 'presson', 'detour'].concat(BONUS);
+  // events are never kept: drawn from the deck, they are discarded and resolved at once (that is the draw)
+  const EVENTS = ['monkeys', 'trader', 'landbeast', 'seabeast', 'oldmap', 'fate', 'cursegiver', 'panda', 'storm'];
+  const IS_EVENT = {}; EVENTS.forEach(e => IS_EVENT[e] = true);
+  const CARDS = TRAVEL.concat(SPECIAL, EVENTS);
   const CARD = {
     mountain: { name: 'Goat', icon: '🐐', pays: 'mountain', value: 1 },
     sand: { name: 'Lizard', icon: '🦎', pays: 'sand', value: 1 },
@@ -76,12 +81,27 @@ const Engine = (function () {
     translator: { name: 'Translator', icon: '🗣️', pays: 'land', text: 'While paying a land path: turns any number of one kind of land animal (goats, lizards or elephants) into the kind the path needs.' },
     final: { name: 'Final Word', icon: '📯', special: true, text: 'Play with your bid when its pot totals 4 or more: bidding ends at once and that pot wins.' },
     hex: { name: 'Hex', icon: '🪬', special: true, text: 'Play on another player during bidding: they can\'t act again this round (their cards already in a pot stay there).' },
+    presson: { name: 'Press On', icon: '⏩', special: true, text: 'Anyone may play it when the expedition is about to stop: it doesn\'t stop there, and the leader continues along another path of the same kind (all water counts as one) to the next site. After air travel: on to any neighbour. The skipped site gets no marker.' },
+    detour: { name: 'Detour', icon: '↪️', special: true, text: 'When the expedition stops: discard it to score one of your treasures for a neighbouring site (by land, river or lake — not sea).' },
+    bonus_gem: { name: 'Jewel Bonus', icon: '💎', special: true, bonus: 'gem', text: '+3 points: play it together with a 💎 Jewel treasure as you reveal it.' },
+    bonus_urn: { name: 'Urn Bonus', icon: '🏺', special: true, bonus: 'urn', text: '+3 points: play it together with a 🏺 Urn treasure as you reveal it.' },
+    bonus_crown: { name: 'Crown Bonus', icon: '👑', special: true, bonus: 'crown', text: '+3 points: play it together with a 👑 Crown treasure as you reveal it.' },
+    monkeys: { name: 'Thieving Monkeys', icon: '🐒', event: true, text: 'Take a random adventure card from a player of your choice.' },
+    trader: { name: 'Shady Trader', icon: '🧳', event: true, text: 'Take a random secret treasure card from a player of your choice.' },
+    landbeast: { name: 'Land Beast', icon: '🦍', event: true, text: 'Put (or move) the land beast on any mountain, sand or jungle path: it can\'t be bid on or travelled.' },
+    seabeast: { name: 'Sea Beast', icon: '🐙', event: true, text: 'Put (or move) the sea beast on any river, lake or sea path: it can\'t be bid on or travelled.' },
+    oldmap: { name: 'Old Map', icon: '🗺️', event: true, text: 'Draw 2 treasures, keep 1; the other goes under the treasure deck.' },
+    fate: { name: 'Book of Fate', icon: '📖', event: true, text: 'Draw a destiny: swap it with yours, or put it under the destiny deck.' },
+    cursegiver: { name: 'Curse-Giver', icon: '🧿', event: true, text: 'Choose 2 other players: each draws a curse card.' },
+    panda: { name: 'Clumsy Panda', icon: '🐼', event: true, text: 'Choose 2 players (you may choose yourself): each discards 3 adventure cards of their choice.' },
+    storm: { name: 'Storm', icon: '⛈️', event: true, text: 'Deck, face-up row and discard pile are shuffled together, a new row is dealt, and you take one card from it.' },
   };
-  const DECK_COUNT = { mountain: 18, sand: 18, jungle: 18, boat: 16, flyer: 6, airship: 4, translator: 4, final: 3, hex: 4 };   // §6 (🔧, tuned by tests/test.js)
+  const DECK_COUNT = { mountain: 18, sand: 18, jungle: 18, boat: 16, flyer: 6, airship: 4, translator: 4, final: 3, hex: 4, presson: 3, detour: 3, bonus_gem: 2, bonus_urn: 2, bonus_crown: 2 };
+  EVENTS.forEach(e => DECK_COUNT[e] = 1);   // 112 cards in all (§6)   // §6 (🔧, tuned by tests/test.js)
   const FINAL_MIN = 4;
 
   // ---- goal cards: treasures (starting + standard) and curses, valued by how remote a site is ----
-  const SYMBOLS = ['gem', 'urn', 'crown', 'scroll'];
+  const SYMBOLS = ['gem', 'urn', 'crown'];   // 3 symbols (spec: 3–4), so the 6 Bonus cards split 2 / 2 / 2
   const SYMBOL = { gem: { icon: '💎', name: 'Jewel' }, urn: { icon: '🏺', name: 'Urn' }, crown: { icon: '👑', name: 'Crown' }, scroll: { icon: '📜', name: 'Scroll' } };
   // remoteness 0..1 from the distance to base camp (ignoring river direction) and the number of paths
   function distances(from) {
@@ -103,8 +123,8 @@ const Engine = (function () {
     SITES.filter(s => s.id !== CAMP).forEach((s, si) => {
       const r = REMOTE[s.id], up = Math.round(2 * r);
       // starting treasure 5..8, standard 2..8 (low/mid/high), curse -8..-3 (near camp = harsh)
-      treasures.push({ id: 't' + (n++), site: s.id, value: 5 + Math.round(3 * r), sym: SYMBOLS[si % 4], start: true });
-      [2, 4, 6].forEach((base, k) => treasures.push({ id: 't' + (n++), site: s.id, value: base + up, sym: SYMBOLS[(si + k + 1) % 4], start: false }));
+      treasures.push({ id: 't' + (n++), site: s.id, value: 5 + Math.round(3 * r), sym: SYMBOLS[si % SYMBOLS.length], start: true });
+      [2, 4, 6].forEach((base, k) => treasures.push({ id: 't' + (n++), site: s.id, value: base + up, sym: SYMBOLS[(si + k + 1) % SYMBOLS.length], start: false }));
       curses.push({ id: 'c' + si, site: s.id, value: -(8 - Math.round(5 * r)) });
     });
     return { treasures, curses };
@@ -190,13 +210,18 @@ const Engine = (function () {
   // ---- moves from a site: every route (path + destination) a bid can name ----
   // Land/lake/sea paths go to the next site. A river carries the expedition downstream: the bidder names any
   // site further down that river (it passes through the ones in between); the river's last site is on a lake/the sea.
-  function moves(site, noAir) {
-    const out = [];
+  // bl = the blockers ({land, water}: path ids or null): a blocked path can't be bid on or travelled
+  function moves(site, noAir, bl) {
+    const out = [], blocked = id => !!bl && (bl.land === id || bl.water === id);
     PATHS.forEach(p => {
+      if (blocked(p.id)) return;
       if (p.type === 'river') {
         if (p.a !== site) return;
         const r = RIVERS[p.river], i = r.indexOf(site);
-        for (let j = i + 1; j < r.length; j++) out.push({ path: p.id, dest: r[j], type: 'river', via: r.slice(i + 1, j) });
+        for (let j = i + 1; j < r.length; j++) {
+          if (j > i + 1) { const e = PATHS.find(q => q.type === 'river' && q.a === r[j - 1] && q.b === r[j]); if (blocked(e.id)) break; }
+          out.push({ path: p.id, dest: r[j], type: 'river', via: r.slice(i + 1, j) });
+        }
       } else if (p.a === site) out.push({ path: p.id, dest: p.b, type: p.type, via: [] });
       else if (p.b === site) out.push({ path: p.id, dest: p.a, type: p.type, via: [] });
     });
@@ -205,7 +230,7 @@ const Engine = (function () {
     return out;
   }
   const pathArg = x => x === 'air' ? 'air' : x | 0;
-  function findMove(site, path, dest) { return moves(site).find(m => m.path === path && m.dest === dest) || null; }
+  function findMove(site, path, dest, bl) { return moves(site, false, bl).find(m => m.path === path && m.dest === dest) || null; }
   const routeKey = (path, dest) => path + '>' + dest;
   // ---- paying ----
   // A route is paid with its own cards: matching land animals (1 each; translators turn other kinds into it),
@@ -257,13 +282,13 @@ const Engine = (function () {
   function newGame(options) {
     return { phase: 'lobby', players: [], seq: 0, log: [], options: { ...DEFAULT_OPTIONS, ...(options || {}) }, leader: 0, turn: 0, site: CAMP, markers: {}, nextMarker: 1,
       deck: [], discardPile: [], row: [], treasureDeck: [], curseDeck: [], destinyDeck: [], bank: 0, bid: null, picks: null, pickKind: null,
-      draw: null, discard: null, lastMove: null, seaTokens: 0, seaVoyages: 0, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0, air: 0, jokers: 0 } };
+      draw: null, discard: null, lastMove: null, seaTokens: 0, seaVoyages: 0, blockers: { land: null, water: null }, move: null, reveal: null, event: null, discardThen: null, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0, air: 0, jokers: 0, pressOns: 0, bonuses: 0, detours: 0, events: {} } };
   }
   function addPlayer(g, id, name, token) {
     if (g.phase !== 'lobby') throw new Error('Game already started');
     if (g.players.length >= MAX_PLAYERS) throw new Error(`Game is full (${MAX_PLAYERS} players)`);
     g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, online: true,
-      gold: 0, hand: emptyHand(), treasures: [], curses: [], shownT: [], shownC: [], destiny: null });
+      gold: 0, hand: emptyHand(), treasures: [], curses: [], shownT: [], shownC: [], shownB: [], destiny: null });
   }
   function rematch(g) {
     if (g.phase !== 'over') throw new Error('Game is not over yet');
@@ -278,14 +303,21 @@ const Engine = (function () {
     if (!g.deck.length) { if (!g.discardPile.length) return null; g.deck = shuffle(g.discardPile); g.discardPile = []; log(g, 'The discard pile is shuffled into a new deck.'); }
     return g.deck.pop();
   }
+  // a card for a starting hand or the face-up row: events are put back into the deck (§4.5)
+  function drawKeepable(g) {
+    const aside = []; let c;
+    while ((c = drawCard(g)) && IS_EVENT[c]) aside.push(c);
+    aside.forEach(e => g.deck.splice(Math.floor(Math.random() * (g.deck.length + 1)), 0, e));
+    return c;
+  }
   // Fill the face-up row. House rule (§5.6): if all 4 cards are the same kind, discard them and deal 4 new ones (at most 3 times).
   function refillRow(g) {
-    for (let i = 0; i < ROW; i++) if (!g.row[i]) g.row[i] = drawCard(g);
+    for (let i = 0; i < ROW; i++) if (!g.row[i]) g.row[i] = drawKeepable(g);
     for (let t = 0; t < 3 && g.row.length === ROW && g.row.every(c => c && c === g.row[0]); t++) {
       log(g, `All four face-up cards are ${CARD[g.row[0]].name}s: the row is discarded and dealt again.`);
       g.stats.staleRows++;
       const old = g.row; g.row = [];
-      for (let i = 0; i < ROW; i++) g.row[i] = drawCard(g);
+      for (let i = 0; i < ROW; i++) g.row[i] = drawKeepable(g);
       old.forEach(c => g.discardPile.push(c));
     }
   }
@@ -304,7 +336,7 @@ const Engine = (function () {
     g.players.forEach(p => {
       p.curses.push(g.curseDeck.pop());
       g.picks[p.id] = { options: starts.splice(0, 3), keep: 2, destinies: g.destinyDeck.splice(-2, 2) };
-      for (let i = 0; i < START_HAND; i++) { const c = drawCard(g); if (c) p.hand[c]++; }
+      for (let i = 0; i < START_HAND; i++) { const c = drawKeepable(g); if (c) p.hand[c]++; }
     });
     refillRow(g);
     g.leader = Math.floor(Math.random() * g.players.length);
@@ -342,7 +374,7 @@ const Engine = (function () {
   }
   // what a player could add to a route right now (shared bidding): {pot, switching, have, max}
   function commitInfo(g, pid, path, dest) {
-    const p = player(g, pid), m = findMove(g.site, path, dest);
+    const p = player(g, pid), m = findMove(g.site, path, dest, g.blockers);
     if (!m) return null;
     const key = routeKey(path, dest), target = g.bid.pots.find(pt => pt.key === key) || null, cur = potOf(g, pid);
     const have = mine(cur, pid), switching = !!cur && cur !== target;
@@ -355,7 +387,7 @@ const Engine = (function () {
     let route, payers;
     if (b.mode === 'classic') { const h = b.high; route = { path: h.path, dest: h.dest, total: h.amount }; payers = [{ pid: h.pid, amount: h.amount }]; }
     else { const w = forced || leadingPot(b); route = w; payers = w.contribs.filter(c => c.amount > 0 || w.contribs.length === 1); }
-    const m = findMove(g.site, route.path, route.dest);
+    const m = findMove(g.site, route.path, route.dest, g.blockers);
     const paid = [];
     payers.forEach(c => {
       const p = player(g, c.pid), pay = payment(p, m.type, c.amount);
@@ -372,27 +404,62 @@ const Engine = (function () {
     g.stats.bids.push(route.total); g.stats.backers.push(payers.filter(c => c.amount > 0).length);
     if (b.mode === 'shared') g.stats.pots.push(b.pots.length);
     g.bid = null;
-    moveTo(g, m, { by: L.id, total: route.total, payers: payers.map(c => ({ pid: c.pid, amount: c.amount })) },
-      `${paid.length ? 'Paid: ' + paid.join('; ') + '. ' : ''}${L.name} leads next round.`);
+    log(g, `The ${m.type === 'air' ? 'flight' : m.type + ' route'} to ${siteName(m.dest)} wins. ${paid.length ? 'Paid: ' + paid.join('; ') + '. ' : ''}${L.name} leads next round.`);
+    beginMove(g, m, { by: L.id, total: route.total, payers: payers.map(c => ({ pid: c.pid, amount: c.amount })) });
   }
 
   // ---- moving and arriving ----
-  function moveTo(g, m, info, paidTxt) {
-    const from = g.site;
-    g.site = m.dest;
-    if (m.type === 'sea') { g.seaVoyages++; if (g.seaTokens < 2) g.seaTokens++; }
+  // Press On: where the expedition could carry on instead of stopping at m.dest
+  function onwardMoves(g, m) {
+    const all = moves(m.dest, true, g.blockers).filter(x => x.via.length === 0);
+    if (m.type === 'air') return all;                                   // after a flight: any neighbour
+    const grp = t => isWater(t) ? 'water' : t;
+    return all.filter(x => grp(x.type) === grp(m.type) && x.path !== m.path);
+  }
+  function beginMove(g, m, info) {
+    g.lastMove = { from: g.site, to: m.dest, path: m.path, via: m.via, type: m.type, legs: [{ from: g.site, to: m.dest, path: m.path }], ...info };
+    const onward = onwardMoves(g, m);
+    const can = onward.length ? g.players.filter(p => p.hand.presson > 0).map(p => p.id) : [];
+    if (!can.length) return arrive(g, [m]);
+    // response window: only Press On holders are asked (the view never says who)
+    g.phase = 'move'; g.turn = -1;
+    g.move = { m, onward, pending: {}, by: null };
+    can.forEach(id => g.move.pending[id] = true);
+  }
+  function arrive(g, legs) {
+    const from = g.site, last = legs[legs.length - 1], dest = last.dest;
+    let at = from;
+    g.lastMove.legs = legs.map(l => { const x = { from: at, to: l.dest, path: l.path, type: l.type }; at = l.dest; return x; });
+    legs.forEach(l => { if (l.type === 'sea') { g.seaVoyages++; if (g.seaTokens < 2) g.seaTokens++; } });
+    g.site = dest; g.move = null; g.turn = -1;
     let marker = null;
-    if (m.dest !== CAMP) { marker = g.nextMarker++; (g.markers[m.dest] = g.markers[m.dest] || []).push(marker); }
-    g.lastMove = { from, to: m.dest, path: m.path, via: m.via, type: m.type, marker, ...info };
-    log(g, `The expedition travels by ${m.type}${m.via.length ? ' past ' + m.via.map(siteName).join(', ') : ''} to ${siteName(m.dest)}${marker ? ' (marker ' + marker + ')' : ''}. ${paidTxt}`);
-    if (m.dest !== CAMP) {
-      // curses must be revealed; treasures for this site are revealed automatically
-      g.players.forEach(p => {
-        p.curses.filter(id => GOAL[id].site === m.dest).forEach(id => { p.curses.splice(p.curses.indexOf(id), 1); p.shownC.push(id); log(g, `${p.name} is hit by the ${goalName(id)} (${GOAL[id].value}).`); });
-        p.treasures.filter(id => GOAL[id].site === m.dest).forEach(id => { p.treasures.splice(p.treasures.indexOf(id), 1); p.shownT.push(id); log(g, `${p.name} uncovers the ${goalName(id)} (+${GOAL[id].value}).`); });
-      });
-    }
-    const news = marker && NEWS[marker];
+    if (dest !== CAMP) { marker = g.nextMarker++; (g.markers[dest] = g.markers[dest] || []).push(marker); }
+    Object.assign(g.lastMove, { to: dest, marker, pressOn: legs.length > 1 });
+    log(g, `The expedition travels by ${legs.map(l => l.type).join(' and ')}${last.via.length ? ' past ' + last.via.map(siteName).join(', ') : ''}${legs.length > 1 ? ' past ' + siteName(legs[0].dest) : ''} to ${siteName(dest)}${marker ? ' (marker ' + marker + ')' : ''}.`);
+    const pending = {};
+    g.players.forEach(p => {
+      if (dest !== CAMP) p.curses.filter(id => GOAL[id].site === dest).forEach(id => { p.curses.splice(p.curses.indexOf(id), 1); p.shownC.push(id); log(g, `${p.name} is hit by the ${goalName(id)} (${GOAL[id].value}).`); });
+      const o = revealOptions(g, p);
+      if (o.ask) pending[p.id] = true;       // has a Bonus or Detour to decide on
+      else o.site.forEach(id => showTreasure(g, p, id));
+    });
+    if (Object.keys(pending).length) { g.phase = 'reveal'; g.reveal = { site: dest, pending }; return; }
+    afterArrive(g);
+  }
+  // treasures this player can score now: the site's own, and (with a Detour) a neighbour's by land, river or lake
+  function detourSites(site) { const out = new Set(); PATHS.forEach(p => { if (p.type === 'sea') return; if (p.a === site) out.add(p.b); if (p.b === site) out.add(p.a); }); out.delete(CAMP); return [...out]; }
+  function revealOptions(g, p) {
+    const siteT = g.site === CAMP ? [] : p.treasures.filter(id => GOAL[id].site === g.site);
+    const nb = detourSites(g.site);
+    const detour = p.hand.detour ? p.treasures.filter(id => nb.includes(GOAL[id].site)) : [];
+    const bonusFor = id => BONUS.filter(b => p.hand[b] > 0 && CARD[b].bonus === GOAL[id].sym);
+    const ask = detour.length > 0 || siteT.some(id => bonusFor(id).length);
+    return { site: siteT, detour, ask, bonusFor };
+  }
+  function showTreasure(g, p, id) { p.treasures.splice(p.treasures.indexOf(id), 1); p.shownT.push(id); log(g, `${p.name} uncovers the ${goalName(id)} (+${GOAL[id].value}).`); }
+  function afterArrive(g) {
+    g.reveal = null;
+    const marker = g.lastMove && g.lastMove.marker, news = marker && NEWS[marker];
     if (news) {
       g.picks = {}; g.pickKind = 'news';
       g.players.forEach(p => { g.picks[p.id] = { options: g.treasureDeck.splice(-news.draw, news.draw), keep: news.keep }; });
@@ -402,6 +469,62 @@ const Engine = (function () {
     }
     afterNews(g);
   }
+
+  // ---- events (resolved by whoever drew them) ----
+  function startEvent(g, p, c) {
+    g.discardPile.push(c);
+    g.stats.events[c] = (g.stats.events[c] || 0) + 1;
+    g.event = { card: c, pid: p.id };
+    g.phase = 'event';
+    log(g, `${p.name} draws an event: ${CARD[c].icon} ${CARD[c].name}!`);
+    if (c === 'oldmap') g.event.options = g.treasureDeck.splice(-2, 2);
+    if (c === 'fate') g.event.destiny = g.destinyDeck.pop() || null;
+    if (c === 'storm') {
+      const all = g.deck.concat(g.row.filter(Boolean), g.discardPile);
+      g.deck = shuffle(all); g.discardPile = []; g.row = [];
+      refillRow(g);
+      log(g, 'Deck, row and discard pile are shuffled together and a new row is dealt.');
+      if (!g.row.some(Boolean)) return endEvent(g);
+    }
+    if (c === 'oldmap' && !g.event.options.length) return endEvent(g);
+    if (c === 'fate' && !g.event.destiny) return endEvent(g);
+  }
+  function endEvent(g) { g.event = null; g.phase = 'draw'; nextDrawer(g); }
+  const landPaths = () => PATHS.filter(p => LAND.includes(p.type)).map(p => p.id);
+  const waterPaths = () => PATHS.filter(p => isWater(p.type)).map(p => p.id);
+  function resolveEvent(g, p, a) {
+    const ev = g.event, c = ev.card, others = g.players.filter(q => q !== p);
+    const target = () => { const q = others.find(q => q.id === a.target); if (!q) throw new Error('Choose another player'); return q; };
+    const two = (self) => { const ids = Array.isArray(a.targets) ? [...new Set(a.targets)] : []; const pool = self ? g.players : others;
+      if (ids.length !== 2 || ids.some(id => !pool.some(q => q.id === id))) throw new Error(`Choose 2 ${self ? '' : 'other '}players`); return ids.map(id => player(g, id)); };
+    switch (c) {
+      case 'monkeys': { const q = target(), pool = []; CARDS.forEach(k => { for (let j = 0; j < q.hand[k]; j++) pool.push(k); });
+        if (pool.length) { const k = pool[Math.floor(Math.random() * pool.length)]; q.hand[k]--; p.hand[k]++; log(g, `The monkeys snatch a card from ${q.name} for ${p.name}.`); }
+        else log(g, `${q.name} has no cards for the monkeys.`); break; }
+      case 'trader': { const q = target();
+        if (q.treasures.length) { const id = q.treasures.splice(Math.floor(Math.random() * q.treasures.length), 1)[0]; p.treasures.push(id); log(g, `The shady trader takes a secret treasure from ${q.name} for ${p.name}.`); }
+        else log(g, `${q.name} has no secret treasures left.`); break; }
+      case 'landbeast': case 'seabeast': { const id = a.path | 0, ok = (c === 'landbeast' ? landPaths() : waterPaths()).includes(id);
+        if (!ok) throw new Error(c === 'landbeast' ? 'Choose a mountain, sand or jungle path' : 'Choose a river, lake or sea path');
+        g.blockers[c === 'landbeast' ? 'land' : 'water'] = id; const P = PATHS[id];
+        log(g, `${p.name} puts the ${CARD[c].name.toLowerCase()} on the ${P.type} path ${siteName(P.a)} – ${siteName(P.b)}.`); break; }
+      case 'oldmap': { if (!ev.options.includes(a.keep)) throw new Error('Keep one of the two treasures');
+        p.treasures.push(a.keep); g.treasureDeck.unshift(...ev.options.filter(x => x !== a.keep)); log(g, `${p.name} keeps one treasure from the old map.`); break; }
+      case 'fate': { if (a.swap) { if (p.destiny) g.destinyDeck.unshift(p.destiny); p.destiny = ev.destiny; log(g, `${p.name} swaps their destiny.`); }
+        else { g.destinyDeck.unshift(ev.destiny); log(g, `${p.name} keeps their destiny.`); } break; }
+      case 'cursegiver': { two(false).forEach(q => { const cu = g.curseDeck.pop(); if (cu) { q.curses.push(cu); log(g, `${q.name} draws a curse.`); } }); break; }
+      case 'panda': { const qs = two(true), d = {};
+        qs.forEach(q => { const n = Math.min(3, handSize(q.hand)); if (n) d[q.id] = n; });
+        log(g, `The clumsy panda: ${qs.map(q => q.name).join(' and ')} discard 3 cards each.`);
+        g.event = null;
+        if (Object.keys(d).length) { g.discard = d; g.phase = 'discard'; g.discardThen = 'draw'; return; }
+        g.phase = 'draw'; return nextDrawer(g); }
+      case 'storm': { const s = a.slot | 0, k = g.row[s]; if (!k) throw new Error('Take a card from the new row');
+        g.row[s] = null; p.hand[k]++; refillRow(g); log(g, `${p.name} takes a ${CARD[k].name} from the new row.`); break; }
+    }
+    endEvent(g);
+  }
+
   function finishPick(g) {
     const kind = g.pickKind; g.picks = null; g.pickKind = null;
     if (kind === 'start') return startBidding(g);
@@ -433,14 +556,15 @@ const Engine = (function () {
     g.phase = 'over'; g.turn = -1;
     g.results = g.players.map(p => {
       const treasures = p.shownT.reduce((s, id) => s + GOAL[id].value, 0), curses = p.shownC.reduce((s, id) => s + GOAL[id].value, 0);
-      const destiny = destinyScore(g, p.destiny, p.hand);
-      return { id: p.id, name: p.name, color: p.color, gold: p.gold, treasures, curses, destiny, destinyId: p.destiny, total: p.gold + treasures + curses + destiny,
+      const destiny = destinyScore(g, p.destiny, p.hand), bonus = BONUS_PTS * p.shownB.length;
+      return { id: p.id, name: p.name, color: p.color, gold: p.gold, treasures, curses, bonus, destiny, destinyId: p.destiny, total: p.gold + treasures + curses + bonus + destiny,
         shownT: p.shownT.slice(), shownC: p.shownC.slice(), unplayedT: p.treasures.slice(), hiddenC: p.curses.slice() };
     }).sort((a, b) => b.total - a.total || b.gold - a.gold);
     g.winner = g.results[0].id;
     log(g, `The 16th marker is placed — the expedition is over. ${g.results[0].name} wins with ${g.results[0].total} points!`);
   }
-  function score(g, p) { return p.gold + p.shownT.reduce((s, id) => s + GOAL[id].value, 0) + p.shownC.reduce((s, id) => s + GOAL[id].value, 0); }
+  const BONUS_PTS = 3;
+  function score(g, p) { return p.gold + p.shownT.reduce((s, id) => s + GOAL[id].value, 0) + p.shownC.reduce((s, id) => s + GOAL[id].value, 0) + BONUS_PTS * p.shownB.length; }
 
   // ---- actions ----
   function act(g, pid, a) {
@@ -512,7 +636,7 @@ const Engine = (function () {
         checkTurn(g, p);
         const b = g.bid;
         if (b.mode !== 'classic') throw new Error('Shared bidding: open or back a pot');
-        const m = findMove(g.site, pathArg(a.path), String(a.dest));
+        const m = findMove(g.site, pathArg(a.path), String(a.dest), g.blockers);
         if (!m) throw new Error('That is not a path from here');
         const amount = a.amount | 0, high = b.high;
         if (amount < 0) throw new Error('Bids can\'t be negative');
@@ -552,6 +676,52 @@ const Engine = (function () {
         if (g.bid.opened && lapDone(g)) resolveBid(g);
         break;
       }
+      case 'presson': {   // response window: the expedition doesn't stop, the leader carries on
+        if (g.phase !== 'move' || g.move.by) throw new Error('Too late for Press On');
+        if (!g.move.pending[pid] || !p.hand.presson) throw new Error('You have no Press On');
+        p.hand.presson--; g.discardPile.push('presson'); g.stats.pressOns++;
+        g.move.by = pid; g.move.pending = {}; g.turn = g.leader;
+        log(g, `${p.name} plays Press On! The expedition doesn't stop at ${siteName(g.move.m.dest)}: ${g.players[g.leader].name} chooses where it goes on.`);
+        break;
+      }
+      case 'continue': {  // let the expedition stop
+        if (g.phase !== 'move' || g.move.by || !g.move.pending[pid]) throw new Error('Nothing to answer');
+        delete g.move.pending[pid];
+        if (!Object.keys(g.move.pending).length) arrive(g, [g.move.m]);
+        break;
+      }
+      case 'onward': {    // the leader picks where a pressed-on expedition goes
+        if (g.phase !== 'move' || !g.move.by) throw new Error('No Press On to resolve');
+        if (i !== g.leader) throw new Error('The leader chooses');
+        const o = g.move.onward.find(x => x.path === pathArg(a.path) && x.dest === String(a.dest));
+        if (!o) throw new Error('Choose one of the onward paths');
+        arrive(g, [g.move.m, o]);
+        break;
+      }
+      case 'reveal': {    // treasure window: which site treasures to reveal (default all), Bonus cards, a Detour
+        if (g.phase !== 'reveal' || !g.reveal.pending[pid]) throw new Error('Nothing to reveal');
+        const o = revealOptions(g, p), hold = Array.isArray(a.hold) ? a.hold : [];
+        if (hold.some(id => !o.site.includes(id))) throw new Error('You can only hold back this site\'s treasures');
+        const shown = o.site.filter(id => !hold.includes(id));
+        if (a.detour) { if (!o.detour.includes(a.detour)) throw new Error('No Detour to that treasure'); shown.push(a.detour); }
+        const bonus = a.bonus && typeof a.bonus === 'object' ? a.bonus : {}, use = {};
+        for (const tid in bonus) { const b = bonus[tid];
+          if (!shown.includes(tid)) throw new Error('A Bonus goes with a treasure you reveal now');
+          if (!BONUS.includes(b) || CARD[b].bonus !== GOAL[tid].sym) throw new Error('The Bonus symbol must match the treasure');
+          use[b] = (use[b] || 0) + 1; if (use[b] > p.hand[b]) throw new Error('You don\'t have that many Bonus cards'); }
+        if (a.detour) { p.hand.detour--; g.discardPile.push('detour'); g.stats.detours++; log(g, `${p.name} takes a Detour to ${siteName(GOAL[a.detour].site)}.`); }
+        shown.forEach(id => showTreasure(g, p, id));
+        for (const tid in bonus) { p.hand[bonus[tid]]--; p.shownB.push({ card: bonus[tid], t: tid }); g.stats.bonuses++; log(g, `${p.name} plays the ${CARD[bonus[tid]].name} (+${BONUS_PTS}).`); }
+        if (hold.length) log(g, `${p.name} holds back ${hold.length} treasure${hold.length > 1 ? 's' : ''}.`);
+        delete g.reveal.pending[pid];
+        if (!Object.keys(g.reveal.pending).length) afterArrive(g);
+        break;
+      }
+      case 'event': {
+        if (g.phase !== 'event' || g.event.pid !== pid) throw new Error('No event to resolve');
+        resolveEvent(g, p, a);
+        break;
+      }
       case 'take': {  // draw an adventure card: from the face-up row (slot 0..3) or the deck
         if (g.phase !== 'draw') throw new Error('No drawing now');
         if (g.turn !== i) throw new Error('Not your turn to draw');
@@ -560,6 +730,7 @@ const Engine = (function () {
         let c;
         if (a.from === 'deck') { c = drawCard(g); if (!c) throw new Error('The deck is empty'); }
         else { const s = a.slot | 0; c = g.row[s]; if (!c) throw new Error('No card there'); g.row[s] = null; }
+        if (IS_EVENT[c]) { if (buy) { p.gold--; g.bank++; } startEvent(g, p, c); break; }   // the event is the draw (no replacement)
         p.hand[c]++;
         refillRow(g);
         if (buy) { p.gold--; g.bank++; }
@@ -581,9 +752,9 @@ const Engine = (function () {
         for (const c of CARDS) { const k = d[c] | 0; if (k < 0 || k > p.hand[c]) throw new Error('You don\'t have those cards'); tot += k; }
         if (tot !== n) throw new Error(`Discard exactly ${n} card${n > 1 ? 's' : ''}`);
         for (const c of CARDS) { const k = d[c] | 0; p.hand[c] -= k; for (let j = 0; j < k; j++) g.discardPile.push(c); }
-        log(g, `${p.name} discards ${n} card${n > 1 ? 's' : ''} (hand limit ${HAND_LIMIT}).`);
+        log(g, `${p.name} discards ${n} card${n > 1 ? 's' : ''}${g.discardThen ? '' : ' (hand limit ' + HAND_LIMIT + ')'}.`);
         delete g.discard[pid];
-        if (!Object.keys(g.discard).length) { g.discard = null; startBidding(g); }
+        if (!Object.keys(g.discard).length) { g.discard = null; if (g.discardThen === 'draw') { g.discardThen = null; g.phase = 'draw'; nextDrawer(g); } else startBidding(g); }
         break;
       }
       default: throw new Error('Unknown action');
@@ -598,14 +769,17 @@ const Engine = (function () {
       phase: g.phase, seq: g.seq, me: pid, options: g.options, leader: g.leader, turn: g.turn, site: g.site, markers: g.markers, nextMarker: g.nextMarker,
       row: g.row, deckCount: g.deck.length, discardCount: g.discardPile.length, treasureDeckCount: g.treasureDeck.length,
       seaVoyages: g.seaVoyages, bid: g.bid, lead: g.bid && g.bid.mode === 'shared' ? (leadingPot(g.bid) || {}).key || null : null,
-      draw: g.draw, discard: g.discard, pickKind: g.pickKind, lastMove: g.lastMove, seaTokens: g.seaTokens, bank: g.bank,
+      draw: g.draw, discard: g.discard, discardThen: g.discardThen, pickKind: g.pickKind, blockers: g.blockers,
+      move: g.move ? { dest: g.move.m.dest, type: g.move.m.type, path: g.move.m.path, by: g.move.by, onward: g.move.onward, asked: !!g.move.pending[pid], waiting: !g.move.by && Object.keys(g.move.pending).length > 0 } : null,
+      reveal: g.reveal ? { site: g.reveal.site, waiting: Object.keys(g.reveal.pending).length, mine: g.reveal.pending[pid] ? (o => ({ site: o.site, detour: o.detour }))(revealOptions(g, player(g, pid))) : null } : null,
+      event: g.event ? { card: g.event.card, pid: g.event.pid, options: g.event.pid === pid ? g.event.options || null : null, destiny: g.event.pid === pid ? g.event.destiny || null : null } : null, lastMove: g.lastMove, seaTokens: g.seaTokens, bank: g.bank,
       picking: g.picks ? Object.keys(g.picks) : [], pick: g.picks && g.picks[pid] || null,
       log: g.log.slice(-60), winner: g.winner, results: g.results,
       players: g.players.map(p => {
         const me = p.id === pid;
         return { id: p.id, name: p.name, color: p.color, online: p.online, gold: p.gold,
           handCount: handSize(p.hand), treasureCount: p.treasures.length, curseCount: p.curses.length,
-          shownT: p.shownT, shownC: p.shownC, score: score(g, p),
+          shownT: p.shownT, shownC: p.shownC, shownB: p.shownB, score: score(g, p),
           hand: me || over ? p.hand : null, treasures: me || over ? p.treasures : null, curses: me || over ? p.curses : null, destiny: me || over ? p.destiny : null };
       }),
     };
@@ -614,7 +788,7 @@ const Engine = (function () {
   return { MIN_PLAYERS, MAX_PLAYERS, START_GOLD, TOTAL_GOLD, MARKERS, HAND_LIMIT, ROW, NEWS, PLAYER_COLORS, FINAL_MIN, DEFAULT_OPTIONS,
     SITES, SITE, CAMP, PATHS, RIVERS, LAND, WATER, TRAVEL, SPECIAL, CARDS, CARD, DECK_COUNT, SYMBOLS, SYMBOL, GOALS, GOAL, REMOTE, DEGREE, DIST,
     isWater, payKind, moves, findMove, routeKey, capacity, payment, handSize, goalName, siteName, score, distances,
-    leadingPot, potOf, commitInfo, refillRow, MOUNTS, seaPoints, bestPayment, DESTINIES, DESTINY, destinyText, destinyScore, SET,
+    leadingPot, potOf, commitInfo, refillRow, MOUNTS, seaPoints, BONUS, EVENTS, IS_EVENT, BONUS_PTS, onwardMoves, detourSites, revealOptions, landPaths, waterPaths, bestPayment, DESTINIES, DESTINY, destinyText, destinyScore, SET,
     newGame, addPlayer, start, rematch, act, view };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

@@ -1,16 +1,20 @@
 // Simple bot: used by tests/test.js and the ?sandbox practice mode. Bot.next(g, pid) returns pid's next action or null.
 const Bot = (function () {
   const E = (typeof Engine !== 'undefined') ? Engine : require('./engine.js');
-  const CFG = { greed: 1.0, open: 0.3, buyGold: 4, buyChance: 0.5, smallPot: 0.25, goldWeight: 2.5 };   // tuned by tests/test.js
+  const CFG = { greed: 1.4, open: 0.5, buyGold: 4, buyChance: 0.5, smallPot: 0.4, goldWeight: 2.5 };   // tuned by tests/test.js
   const rnd = a => a[Math.floor(Math.random() * a.length)];
 
-  // Who has to act next: anyone still picking or discarding, otherwise the player whose turn it is.
-  function actor(g) {
-    if (g.phase === 'pick') return Object.keys(g.picks)[0];
-    if (g.phase === 'discard') return Object.keys(g.discard)[0];
-    if (g.phase === 'bid' || g.phase === 'draw') return g.players[g.turn].id;
-    return null;
+  // Everyone who has to act now (simultaneous windows), or the player whose turn it is.
+  function actors(g) {
+    if (g.phase === 'pick') return Object.keys(g.picks);
+    if (g.phase === 'discard') return Object.keys(g.discard);
+    if (g.phase === 'move') return g.move.by ? [g.players[g.leader].id] : Object.keys(g.move.pending);
+    if (g.phase === 'reveal') return Object.keys(g.reveal.pending);
+    if (g.phase === 'event') return [g.event.pid];
+    if (g.phase === 'bid' || g.phase === 'draw') return [g.players[g.turn].id];
+    return [];
   }
+  function actor(g) { return actors(g)[0] || null; }
   const neighbours = s => E.moves(s, true).map(m => m.dest);
   // how much p wants the expedition to stop at site s (its own secret cards), plus a little for what's next door
   function own(p, s) {
@@ -40,7 +44,8 @@ const Bot = (function () {
   function goldCost(p, m, total) { const b = E.bestPayment(p, m.type, total); return b ? b.gold * CFG.goldWeight : Infinity; }
   // which card kinds p would like: the path types that lead to its treasure sites
   function interest(p) {
-    const w = { mountain: 0.2, sand: 0.2, jungle: 0.2, boat: 0.2, flyer: 0.4, airship: 0.4, translator: 0.35, final: 0.5, hex: 0.5 };
+    const w = { mountain: 0.2, sand: 0.2, jungle: 0.2, boat: 0.2, flyer: 0.4, airship: 0.4, translator: 0.35, final: 0.5, hex: 0.5, presson: 0.5, detour: 0.4, bonus_gem: 0.1, bonus_urn: 0.1, bonus_crown: 0.1 };
+    p.treasures.forEach(id => { w['bonus_' + E.GOAL[id].sym] += 0.4; });
     const d = E.DESTINY[p.destiny]; if (d && d.kind === 'collect') w[d.card] += 2;
     p.treasures.forEach(id => { const s = E.GOAL[id].site;
       E.PATHS.forEach(pa => { if (pa.a === s || pa.b === s) { const k = E.payKind(pa.type); w[k === 'water' ? 'boat' : k] += E.GOAL[id].value / 6; } }); });
@@ -68,6 +73,22 @@ const Bot = (function () {
       for (let k = 0; k < n; k++) { const c = E.CARDS.filter(c => left[c] > 0).sort((a, b) => w[a] / left[a] - w[b] / left[b])[0]; left[c]--; cards[c] = (cards[c] || 0) + 1; }
       return { type: 'discard', cards };
     }
+    if (g.phase === 'move') {
+      if (g.move.by) { if (g.turn !== i) return null; const o = g.move.onward.slice().sort((a, b) => want(p, b.dest, g) - want(p, a.dest, g))[0]; return { type: 'onward', path: o.path, dest: o.dest }; }
+      if (!g.move.pending[pid]) return null;
+      // Press On if some onward site (the leader picks, so assume the worst of them for us… unless we lead) beats stopping here
+      const stay = want(p, g.move.m.dest, g), vals = g.move.onward.map(o => want(p, o.dest, g));
+      const after = i === g.leader ? Math.max(...vals) : vals.reduce((s, v) => s + v, 0) / vals.length;
+      return after - stay >= 3 ? { type: 'presson' } : { type: 'continue' };
+    }
+    if (g.phase === 'reveal') {
+      if (!g.reveal.pending[pid]) return null;
+      const o = E.revealOptions(g, p), detour = o.detour.slice().sort((a, b) => E.GOAL[b].value - E.GOAL[a].value)[0] || null;
+      const shown = o.site.concat(detour ? [detour] : []), bonus = {}, left = { ...p.hand };
+      shown.forEach(id => { const b = 'bonus_' + E.GOAL[id].sym; if (left[b] > 0) { bonus[id] = b; left[b]--; } });
+      return { type: 'reveal', hold: [], detour, bonus };
+    }
+    if (g.phase === 'event') return g.event.pid === pid ? eventMove(g, p) : null;
     if (g.turn !== i) return null;
     if (g.phase === 'draw') {
       if (g.draw.stage === 'buy' && !(p.gold > CFG.buyGold && E.handSize(p.hand) < E.HAND_LIMIT - 1 && Math.random() < CFG.buyChance)) return { type: 'skip' };
@@ -81,7 +102,7 @@ const Bot = (function () {
   // ---- classic bidding: one bid at a time ----
   function classic(g, p) {
     const high = g.bid.high;
-    const opts = E.moves(g.site).map(m => ({ m, v: want(p, m.dest, g) + routePull(g, p, m), cap: E.capacity(p, m.type) }));
+    const opts = E.moves(g.site, false, g.blockers).map(m => ({ m, v: want(p, m.dest, g) + routePull(g, p, m), cap: E.capacity(p, m.type) }));
     const base = high ? want(p, high.dest, g) : 0, min = Math.max(high ? high.amount + 1 : 0, 0);
     const ok = opts.filter(o => o.cap >= Math.max(min, o.m.type === 'air' ? 1 : 0)).map(o => ({ ...o, v: o.v - goldCost(p, o.m, Math.max(min, o.m.type === 'air' ? 1 : 0)) }))
       .filter(o => o.v > -Infinity).sort((a, b) => b.v - a.v + (Math.random() - 0.5) * 0.1);
@@ -105,7 +126,7 @@ const Bot = (function () {
   function shared(g, p) {
     const b = g.bid, lead = E.leadingPot(b), cur = E.potOf(g, p.id);
     const firstOpen = !b.opened;
-    const routes = E.moves(g.site).map(m => {
+    const routes = E.moves(g.site, false, g.blockers).map(m => {
       const info = E.commitInfo(g, p.id, m.path, m.dest);
       return { m, v: want(p, m.dest, g) + routePull(g, p, m), pot: info.target, info };
     });
@@ -152,6 +173,27 @@ const Bot = (function () {
     const total = (r.pot ? r.pot.total : 0) + amount + (r.info.switching ? r.info.carried : 0);
     return { type: 'commit', path: r.m.path, dest: r.m.dest, amount, finalWord: p.hand.final > 0 && total >= E.FINAL_MIN && r.v >= 5 };
   }
-  return { next, actor, CFG };
+  // ---- events ----
+  function eventMove(g, p) {
+    const ev = g.event, others = g.players.filter(q => q !== p);
+    const most = f => others.slice().sort((a, b) => f(b) - f(a))[0];
+    switch (ev.card) {
+      case 'monkeys': return { type: 'event', target: most(q => E.handSize(q.hand)).id };
+      case 'trader': return { type: 'event', target: most(q => q.treasures.length).id };
+      case 'landbeast': case 'seabeast': {
+        // block the path from the expedition's site that leads where we'd hate to go (else any of that kind)
+        const ids = ev.card === 'landbeast' ? E.landPaths() : E.waterPaths();
+        const near = E.moves(g.site, true).filter(m => ids.includes(m.path)).sort((a, b) => want(p, a.dest, g) - want(p, b.dest, g));
+        return { type: 'event', path: near.length ? near[0].path : ids[Math.floor(Math.random() * ids.length)] };
+      }
+      case 'oldmap': return { type: 'event', keep: ev.options.slice().sort((a, b) => E.GOAL[b].value - E.GOAL[a].value)[0] };
+      case 'fate': return { type: 'event', swap: !p.destiny || E.destinyScore(g, ev.destiny, p.hand) > E.destinyScore(g, p.destiny, p.hand) + 2 };
+      case 'cursegiver': return { type: 'event', targets: others.slice().sort((a, b) => E.score(g, b) - E.score(g, a)).slice(0, 2).map(q => q.id) };
+      case 'panda': return { type: 'event', targets: others.slice().sort((a, b) => E.handSize(b.hand) - E.handSize(a.hand)).slice(0, 2).map(q => q.id) };
+      case 'storm': { const c = bestCard(g, p); const slot = c && c.slot !== undefined ? c.slot : g.row.findIndex(Boolean); return { type: 'event', slot }; }
+    }
+    return null;
+  }
+  return { next, actor, actors, CFG };
 })();
 if (typeof module !== 'undefined') module.exports = Bot;
