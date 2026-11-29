@@ -2,7 +2,7 @@
 // Expedition bidding game: every round players bid travel cards for the right to move the one shared
 // expedition along a path of their choice; secret treasures score (and curses cost) when it stops there.
 // Spec: docs/isla-spec.md. Milestone 1: map, bidding with land mounts + canoes, rivers, markers,
-// starting/standard treasures, curses, News, gold, drawing, scoring.
+// starting/standard treasures, curses, News, gold, drawing, scoring. Shared bidding (pots) is the default, classic is an option.
 const Engine = (function () {
   const MIN_PLAYERS = 3, MAX_PLAYERS = 6;
   const START_GOLD = 10, TOTAL_GOLD = 63, MARKERS = 16, HAND_LIMIT = 10, ROW = 4, START_HAND = 6;
@@ -59,25 +59,32 @@ const Engine = (function () {
   const isWater = t => WATER.includes(t);
   const payKind = t => isWater(t) ? 'water' : t;          // what a path type is paid with
 
-  // ---- adventure cards (milestone 1: mounts + canoes only) ----
-  const CARDS = ['mountain', 'sand', 'jungle', 'boat'];
+  // ---- adventure cards ----
+  // Travel cards pay for paths. Special cards (Final word, Hex) are played during bidding.
+  const TRAVEL = ['mountain', 'sand', 'jungle', 'boat'];
+  const SPECIAL = ['final', 'hex'];
+  const CARDS = TRAVEL.concat(SPECIAL);
   const CARD = {
     mountain: { name: 'Goat', icon: '🐐', pays: 'mountain', value: 1 },
     sand: { name: 'Lizard', icon: '🦎', pays: 'sand', value: 1 },
     jungle: { name: 'Elephant', icon: '🐘', pays: 'jungle', value: 1 },
     boat: { name: 'Canoe', icon: '🛶', pays: 'water', value: 2 },
+    final: { name: 'Final Word', icon: '📯', special: true, text: 'Play with your bid when its pot totals 4 or more: bidding ends at once and that pot wins.' },
+    hex: { name: 'Hex', icon: '🪬', special: true, text: 'Play on another player during bidding: they can\'t act again this round (their cards already in a pot stay there).' },
   };
-  const DECK_COUNT = { mountain: 18, sand: 18, jungle: 18, boat: 16 };   // §6 (🔧, tuned by tests/test.js)
+  const DECK_COUNT = { mountain: 18, sand: 18, jungle: 18, boat: 16, final: 3, hex: 4 };   // §6 (🔧, tuned by tests/test.js)
+  const FINAL_MIN = 4;
 
   // ---- goal cards: treasures (starting + standard) and curses, valued by how remote a site is ----
   const SYMBOLS = ['gem', 'urn', 'crown', 'scroll'];
   const SYMBOL = { gem: { icon: '💎', name: 'Jewel' }, urn: { icon: '🏺', name: 'Urn' }, crown: { icon: '👑', name: 'Crown' }, scroll: { icon: '📜', name: 'Scroll' } };
   // remoteness 0..1 from the distance to base camp (ignoring river direction) and the number of paths
-  const DIST = (() => {
-    const d = { [CAMP]: 0 }, q = [CAMP];
+  function distances(from) {
+    const d = { [from]: 0 }, q = [from];
     while (q.length) { const s = q.shift(); PATHS.forEach(p => { const o = p.a === s ? p.b : p.b === s ? p.a : null; if (o && d[o] === undefined) { d[o] = d[s] + 1; q.push(o); } }); }
     return d;
-  })();
+  }
+  const DIST = distances(CAMP);
   const DEGREE = {}; SITES.forEach(s => DEGREE[s.id] = PATHS.filter(p => p.a === s.id || p.b === s.id).length);
   const REMOTE = {};
   (() => {
@@ -101,14 +108,15 @@ const Engine = (function () {
 
   // ---- helpers ----
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const emptyHand = () => ({ mountain: 0, sand: 0, jungle: 0, boat: 0 });
+  const emptyHand = () => { const h = {}; CARDS.forEach(c => h[c] = 0); return h; };
   const handSize = h => CARDS.reduce((s, c) => s + (h[c] || 0), 0);
-  function log(g, msg) { g.log.push(msg); if (g.log.length > 120) g.log.shift(); }
+  function log(g, msg) { g.log.push(msg); if (g.log.length > 150) g.log.shift(); }
   function player(g, pid) { const p = g.players.find(p => p.id === pid); if (!p) throw new Error('Unknown player'); return p; }
   const siteName = id => SITE[id].name;
   const goalName = id => { const c = GOAL[id]; return c.id[0] === 'c' ? 'Curse of ' + siteName(c.site) : SYMBOL[c.sym].name + ' of ' + siteName(c.site); };
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
-  // ---- moves from a site: every (path, destination) a bid can name ----
+  // ---- moves from a site: every route (path + destination) a bid can name ----
   // Land/lake/sea paths go to the next site. A river carries the expedition downstream: the bidder names any
   // site further down that river (it passes through the ones in between); the river's last site is on a lake/the sea.
   function moves(site) {
@@ -124,6 +132,7 @@ const Engine = (function () {
     return out;
   }
   function findMove(site, path, dest) { return moves(site).find(m => m.path === path && m.dest === dest) || null; }
+  const routeKey = (path, dest) => path + '>' + dest;
   // the most a hand can pay for a path type
   function capacity(hand, type) { const k = payKind(type); return k === 'water' ? 2 * hand.boat : hand[k]; }
   // cards used to pay `amount` for a path type (overpaying with canoes is allowed when exact change is impossible)
@@ -134,12 +143,14 @@ const Engine = (function () {
     if (amount > hand[k]) throw new Error('You can\'t pay that much');
     return { [k]: amount };
   }
+  const payText = pay => Object.keys(pay).map(c => plural(pay[c], CARD[c].name.toLowerCase())).join(', ');
 
   // ---- game lifecycle ----
-  function newGame() {
-    return { phase: 'lobby', players: [], seq: 0, log: [], leader: 0, turn: 0, site: CAMP, markers: {}, nextMarker: 1,
+  const DEFAULT_OPTIONS = { bidding: 'shared' };    // 'shared' (spec §5.1, default) | 'classic'
+  function newGame(options) {
+    return { phase: 'lobby', players: [], seq: 0, log: [], options: { ...DEFAULT_OPTIONS, ...(options || {}) }, leader: 0, turn: 0, site: CAMP, markers: {}, nextMarker: 1,
       deck: [], discardPile: [], row: [], treasureDeck: [], curseDeck: [], bank: 0, bid: null, picks: null, pickKind: null,
-      draw: null, discard: null, lastMove: null, seaTokens: 0, winner: null, results: null, stats: { bids: [] } };
+      draw: null, discard: null, lastMove: null, seaTokens: 0, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0 } };
   }
   function addPlayer(g, id, name, token) {
     if (g.phase !== 'lobby') throw new Error('Game already started');
@@ -149,8 +160,8 @@ const Engine = (function () {
   }
   function rematch(g) {
     if (g.phase !== 'over') throw new Error('Game is not over yet');
-    const keep = g.players.filter(p => p.online);
-    const fresh = newGame();
+    const keep = g.players.filter(p => p.online), options = g.options;
+    const fresh = newGame(options);
     for (const k in g) delete g[k];
     Object.assign(g, fresh);
     keep.forEach(p => addPlayer(g, p.id, p.name, p.token));
@@ -160,7 +171,17 @@ const Engine = (function () {
     if (!g.deck.length) { if (!g.discardPile.length) return null; g.deck = shuffle(g.discardPile); g.discardPile = []; log(g, 'The discard pile is shuffled into a new deck.'); }
     return g.deck.pop();
   }
-  function refillRow(g) { for (let i = 0; i < ROW; i++) if (!g.row[i]) g.row[i] = drawCard(g); }
+  // Fill the face-up row. House rule (§5.6): if all 4 cards are the same kind, discard them and deal 4 new ones (at most 3 times).
+  function refillRow(g) {
+    for (let i = 0; i < ROW; i++) if (!g.row[i]) g.row[i] = drawCard(g);
+    for (let t = 0; t < 3 && g.row.length === ROW && g.row.every(c => c && c === g.row[0]); t++) {
+      log(g, `All four face-up cards are ${CARD[g.row[0]].name}s: the row is discarded and dealt again.`);
+      g.stats.staleRows++;
+      const old = g.row; g.row = [];
+      for (let i = 0; i < ROW; i++) g.row[i] = drawCard(g);
+      old.forEach(c => g.discardPile.push(c));
+    }
+  }
 
   function start(g) {
     if (g.phase !== 'lobby') throw new Error('Already started');
@@ -180,52 +201,99 @@ const Engine = (function () {
     refillRow(g);
     g.leader = Math.floor(Math.random() * g.players.length);
     g.phase = 'pick';
-    log(g, 'The expedition is stranded at Wreck Camp. Everyone keeps 2 of their 3 starting treasures.');
+    log(g, `The expedition is stranded at Wreck Camp (${g.options.bidding === 'shared' ? 'shared bidding' : 'classic bidding'}). Everyone keeps 2 of their 3 starting treasures.`);
   }
 
-  // ---- phases ----
+  // ---- bidding ----
+  // Shared (default): pots on routes, several players may back one pot, everyone pays their own share.
+  // Classic: one bid at a time, strictly higher, only the winner pays.
   function startBidding(g) {
-    g.phase = 'bid'; g.turn = g.leader; g.bid = { high: null, passes: 0, passed: {} };
+    g.phase = 'bid'; g.turn = g.leader;
+    g.bid = { mode: g.options.bidding, pots: [], high: null, since: {}, hexed: {}, opened: false, clock: 0 };
     log(g, `${g.players[g.leader].name} leads the bidding.`);
   }
-  function finishPick(g) {
-    const kind = g.pickKind; g.picks = null; g.pickKind = null;
-    if (kind === 'start') return startBidding(g);
-    afterNews(g);
+  const potOf = (g, pid) => g.bid.pots.find(pt => pt.contribs.some(c => c.pid === pid)) || null;
+  const mine = (pot, pid) => { const c = pot && pot.contribs.find(c => c.pid === pid); return c ? c.amount : 0; };
+  // leading pot: highest total; a tie goes to the pot that reached that total first
+  function leadingPot(bid) { let best = null; for (const pt of bid.pots) if (!best || pt.total > best.total || (pt.total === best.total && pt.at < best.at)) best = pt; return best; }
+  function nextTurn(g, from) {
+    const n = g.players.length;
+    for (let k = 1; k <= n; k++) { const j = (from + k) % n; if (!g.bid.hexed[g.players[j].id]) return j; }
+    return from;
   }
-  function resolveBid(g) {
-    const h = g.bid.high, w = player(g, h.pid), m = findMove(g.site, h.path, h.dest);
-    const pay = payment(w.hand, m.type, h.amount);
-    for (const c in pay) { w.hand[c] -= pay[c]; for (let i = 0; i < pay[c]; i++) g.discardPile.push(c); }
-    g.leader = g.players.indexOf(w); g.bid = null;
-    g.stats.bids.push(h.amount);
+  // bidding closes after a full lap of passes with no change (hexed players can't act and are skipped)
+  function lapDone(g) {
+    const b = g.bid;
+    if (b.mode === 'classic') return g.players.every(p => p.id === b.high.pid || b.since[p.id] || b.hexed[p.id]);
+    return g.players.every(p => b.since[p.id] || b.hexed[p.id]);
+  }
+  function checkTurn(g, p) {
+    if (g.phase !== 'bid') throw new Error('No bidding now');
+    if (g.players[g.turn] !== p) throw new Error('Not your turn to bid');
+    if (g.bid.hexed[p.id]) throw new Error('You are hexed for this round');
+  }
+  // what a player could add to a route right now (shared bidding): {pot, switching, have, max}
+  function commitInfo(g, pid, path, dest) {
+    const p = player(g, pid), m = findMove(g.site, path, dest);
+    if (!m) return null;
+    const key = routeKey(path, dest), target = g.bid.pots.find(pt => pt.key === key) || null, cur = potOf(g, pid);
+    const have = mine(cur, pid), switching = !!cur && cur !== target;
+    const canSwitch = !switching || cur.contribs.length === 1 || have === 0;
+    const carried = cur === target ? have : (switching ? have : 0);
+    return { m, target, cur, switching, canSwitch, carried, max: capacity(p.hand, m.type) - carried };
+  }
+  function resolveBid(g, forced) {
+    const b = g.bid;
+    let route, payers;
+    if (b.mode === 'classic') { const h = b.high; route = { path: h.path, dest: h.dest, total: h.amount }; payers = [{ pid: h.pid, amount: h.amount }]; }
+    else { const w = forced || leadingPot(b); route = w; payers = w.contribs.filter(c => c.amount > 0 || w.contribs.length === 1); }
+    const m = findMove(g.site, route.path, route.dest);
+    const paid = [];
+    payers.forEach(c => {
+      const p = player(g, c.pid), pay = payment(p.hand, m.type, c.amount);
+      for (const k in pay) { p.hand[k] -= pay[k]; for (let i = 0; i < pay[k]; i++) g.discardPile.push(k); }
+      if (c.amount) paid.push(`${p.name} ${c.amount} (${payText(pay)})`);
+    });
+    // new leader: largest contributor; a tie goes to whoever contributed to that pot first
+    let lead = payers[0]; payers.forEach(c => { if (c.amount > lead.amount) lead = c; });
+    const L = player(g, lead.pid);
+    g.leader = g.players.indexOf(L);
+    g.stats.bids.push(route.total); g.stats.backers.push(payers.filter(c => c.amount > 0).length);
+    if (b.mode === 'shared') g.stats.pots.push(b.pots.length);
+    g.bid = null;
+    moveTo(g, m, { by: L.id, total: route.total, payers: payers.map(c => ({ pid: c.pid, amount: c.amount })) },
+      `${paid.length ? 'Paid: ' + paid.join('; ') + '. ' : ''}${L.name} leads next round.`);
+  }
+
+  // ---- moving and arriving ----
+  function moveTo(g, m, info, paidTxt) {
     const from = g.site;
     g.site = m.dest;
     if (m.type === 'sea' && g.seaTokens < 2) g.seaTokens++;
     let marker = null;
     if (m.dest !== CAMP) { marker = g.nextMarker++; (g.markers[m.dest] = g.markers[m.dest] || []).push(marker); }
-    g.lastMove = { from, to: m.dest, path: m.path, via: m.via, by: w.id, amount: h.amount, marker };
-    const payTxt = Object.keys(pay).map(c => pay[c] + ' ' + CARD[c].name.toLowerCase() + (pay[c] > 1 ? 's' : '')).join(', ');
-    log(g, `${w.name} wins with ${h.amount}${payTxt ? ' (pays ' + payTxt + ')' : ''}: the expedition travels by ${m.type}${m.via.length ? ' past ' + m.via.map(siteName).join(', ') : ''} to ${siteName(m.dest)}${marker ? ' — marker ' + marker : ''}.`);
+    g.lastMove = { from, to: m.dest, path: m.path, via: m.via, type: m.type, marker, ...info };
+    log(g, `The expedition travels by ${m.type}${m.via.length ? ' past ' + m.via.map(siteName).join(', ') : ''} to ${siteName(m.dest)}${marker ? ' (marker ' + marker + ')' : ''}. ${paidTxt}`);
     if (m.dest !== CAMP) {
       // curses must be revealed; treasures for this site are revealed automatically
       g.players.forEach(p => {
-        const cs = p.curses.filter(id => GOAL[id].site === m.dest);
-        cs.forEach(id => { p.curses.splice(p.curses.indexOf(id), 1); p.shownC.push(id); log(g, `${p.name} is hit by the ${goalName(id)} (${GOAL[id].value}).`); });
-        const ts = p.treasures.filter(id => GOAL[id].site === m.dest);
-        ts.forEach(id => { p.treasures.splice(p.treasures.indexOf(id), 1); p.shownT.push(id); log(g, `${p.name} uncovers the ${goalName(id)} (+${GOAL[id].value}).`); });
+        p.curses.filter(id => GOAL[id].site === m.dest).forEach(id => { p.curses.splice(p.curses.indexOf(id), 1); p.shownC.push(id); log(g, `${p.name} is hit by the ${goalName(id)} (${GOAL[id].value}).`); });
+        p.treasures.filter(id => GOAL[id].site === m.dest).forEach(id => { p.treasures.splice(p.treasures.indexOf(id), 1); p.shownT.push(id); log(g, `${p.name} uncovers the ${goalName(id)} (+${GOAL[id].value}).`); });
       });
     }
-    // News
     const news = marker && NEWS[marker];
     if (news) {
-      if (g.treasureDeck.length < news.draw * g.players.length) g.treasureDeck.unshift(...[]); // deck is big enough (54) for both News rounds
       g.picks = {}; g.pickKind = 'news';
       g.players.forEach(p => { g.picks[p.id] = { options: g.treasureDeck.splice(-news.draw, news.draw), keep: news.keep }; });
       g.phase = 'pick';
       log(g, `News from the island! Everyone draws ${news.draw} treasures and keeps ${news.keep}.`);
       return;
     }
+    afterNews(g);
+  }
+  function finishPick(g) {
+    const kind = g.pickKind; g.picks = null; g.pickKind = null;
+    if (kind === 'start') return startBidding(g);
     afterNews(g);
   }
   function afterNews(g) {
@@ -266,7 +334,13 @@ const Engine = (function () {
   function act(g, pid, a) {
     const p = player(g, pid), i = g.players.indexOf(p);
     if (g.phase === 'over') throw new Error('The game is over');
-    if (g.phase === 'lobby') throw new Error('The game has not started');
+    if (g.phase === 'lobby') {
+      if (a.type !== 'setOption') throw new Error('The game has not started');
+      if (i !== 0) throw new Error('Only the host can change the options');
+      if (a.key === 'bidding' && (a.value === 'shared' || a.value === 'classic')) g.options.bidding = a.value;
+      else throw new Error('Unknown option');
+      g.seq++; return;
+    }
     switch (a.type) {
       case 'pick': {   // keep some treasures (setup, News)
         if (g.phase !== 'pick') throw new Error('Nothing to pick now');
@@ -281,30 +355,85 @@ const Engine = (function () {
         if (!Object.keys(g.picks).length) finishPick(g);
         break;
       }
-      case 'bid': {
-        if (g.phase !== 'bid') throw new Error('No bidding now');
-        if (g.turn !== i) throw new Error('Not your turn to bid');
+      case 'commit': { // shared bidding: open a pot, back a pot, or switch (only as a pot's sole contributor)
+        checkTurn(g, p);
+        const b = g.bid;
+        if (b.mode !== 'shared') throw new Error('Classic bidding: use a bid');
+        const info = commitInfo(g, pid, a.path | 0, String(a.dest));
+        if (!info) throw new Error('That is not a route from here');
+        const amount = a.amount | 0, { m, target, cur, switching } = info;
+        if (amount < 0) throw new Error('Amounts can\'t be negative');
+        if (switching && !info.canSwitch) throw new Error('You are committed to your pot: others backed it too, so you can\'t switch');
+        const firstOpen = !b.opened && i === g.leader;
+        if (!switching && cur === target && target && amount < 1) throw new Error('Add at least 1');
+        const newMine = info.carried + amount;
+        if (!switching && !target && amount < 1 && !firstOpen) throw new Error('Open a pot with at least 1');
+        if (!switching && target && cur !== target && amount < 1) throw new Error('Add at least 1');
+        if (switching && newMine < 1) throw new Error('Add at least 1');
+        if (newMine > capacity(p.hand, m.type)) throw new Error(`You can't pay ${newMine} for a ${m.type} path`);
+        const after = (target ? target.total : 0) + (cur === target ? amount : newMine);
+        if (a.finalWord && !p.hand.final) throw new Error('You have no Final Word');
+        if (a.finalWord && after < FINAL_MIN) throw new Error(`Final Word needs a pot of ${FINAL_MIN} or more`);
+        // leave the old pot (it disappears if it was only ours)
+        if (switching) { cur.contribs = cur.contribs.filter(c => c.pid !== pid); cur.total = cur.contribs.reduce((s, c) => s + c.amount, 0); if (!cur.contribs.length) b.pots.splice(b.pots.indexOf(cur), 1); }
+        let pot = target;
+        if (!pot) { pot = { key: routeKey(m.path, m.dest), path: m.path, dest: m.dest, type: m.type, contribs: [], total: 0, at: 0 }; b.pots.push(pot); }
+        const c = pot.contribs.find(c => c.pid === pid);
+        if (c) c.amount = newMine; else pot.contribs.push({ pid, amount: newMine });
+        const before = pot.total; pot.total = pot.contribs.reduce((s, c) => s + c.amount, 0);
+        if (pot.total > before || !pot.at) pot.at = ++b.clock;
+        b.opened = true; b.since = {};
+        const verb = switching ? 'switches to' : !target ? 'opens a pot on' : cur === target ? 'raises' : 'backs';
+        log(g, `${p.name} ${verb} the ${m.type} route to ${siteName(m.dest)} (${switching ? 'moves ' + info.carried + (amount ? ' +' + amount : '') : '+' + amount}, total ${pot.total}).`);
+        if (a.finalWord) {
+          p.hand.final--; g.discardPile.push('final'); g.stats.finals++;
+          log(g, `${p.name} plays Final Word! Bidding ends: the ${m.type} route to ${siteName(m.dest)} wins.`);
+          resolveBid(g, pot); break;
+        }
+        g.turn = nextTurn(g, i);
+        break;
+      }
+      case 'bid': {   // classic bidding
+        checkTurn(g, p);
+        const b = g.bid;
+        if (b.mode !== 'classic') throw new Error('Shared bidding: open or back a pot');
         const m = findMove(g.site, a.path | 0, String(a.dest));
         if (!m) throw new Error('That is not a path from here');
-        const amount = a.amount | 0, high = g.bid.high;
+        const amount = a.amount | 0, high = b.high;
         if (amount < 0) throw new Error('Bids can\'t be negative');
         if (high && amount <= high.amount) throw new Error(`Bid more than ${high.amount}`);
         if (amount > capacity(p.hand, m.type)) throw new Error(`You can't pay ${amount} for a ${m.type} path`);
-        g.bid.high = { pid, path: m.path, dest: m.dest, amount };
-        g.bid.passes = 0; delete g.bid.passed[pid];
+        if (a.finalWord && !p.hand.final) throw new Error('You have no Final Word');
+        if (a.finalWord && amount < FINAL_MIN) throw new Error(`Final Word needs a bid of ${FINAL_MIN} or more`);
+        b.high = { pid, path: m.path, dest: m.dest, amount }; b.since = {}; b.opened = true;
         log(g, `${p.name} bids ${amount} to go by ${m.type} to ${siteName(m.dest)}.`);
-        g.turn = (i + 1) % g.players.length;
-        if (g.players.length === 1) resolveBid(g);
+        if (a.finalWord) {
+          p.hand.final--; g.discardPile.push('final'); g.stats.finals++;
+          log(g, `${p.name} plays Final Word! Bidding ends.`);
+          resolveBid(g); break;
+        }
+        g.turn = nextTurn(g, i);
+        if (lapDone(g)) resolveBid(g);
         break;
       }
       case 'pass': {
-        if (g.phase !== 'bid') throw new Error('No bidding now');
-        if (g.turn !== i) throw new Error('Not your turn to bid');
-        if (!g.bid.high) throw new Error('The leader must open the bidding (0 is allowed)');
-        g.bid.passes++; g.bid.passed[pid] = true;
+        checkTurn(g, p);
+        if (!g.bid.opened) throw new Error('The leader must open the bidding (0 is allowed)');
+        g.bid.since[pid] = true;
         log(g, `${p.name} passes.`);
-        if (g.bid.passes >= g.players.length - 1) { resolveBid(g); break; }
-        g.turn = (i + 1) % g.players.length;
+        if (lapDone(g)) { resolveBid(g); break; }
+        g.turn = nextTurn(g, i);
+        break;
+      }
+      case 'hex': {   // a free extra on your bidding turn; the target can't act again this round
+        checkTurn(g, p);
+        const t = g.players.find(q => q.id === a.target);
+        if (!p.hand.hex) throw new Error('You have no Hex');
+        if (!t || t === p) throw new Error('Choose another player');
+        if (g.bid.hexed[t.id]) throw new Error(`${t.name} is already hexed`);
+        p.hand.hex--; g.discardPile.push('hex'); g.bid.hexed[t.id] = true; g.stats.hexes++;
+        log(g, `${p.name} hexes ${t.name}: no more bidding for them this round.`);
+        if (g.bid.opened && lapDone(g)) resolveBid(g);
         break;
       }
       case 'take': {  // draw an adventure card: from the face-up row (slot 0..3) or the deck
@@ -314,10 +443,11 @@ const Engine = (function () {
         if (buy && p.gold < 1) throw new Error('You need 1 gold to buy a card');
         let c;
         if (a.from === 'deck') { c = drawCard(g); if (!c) throw new Error('The deck is empty'); }
-        else { const s = a.slot | 0; c = g.row[s]; if (!c) throw new Error('No card there'); g.row[s] = null; refillRow(g); }
+        else { const s = a.slot | 0; c = g.row[s]; if (!c) throw new Error('No card there'); g.row[s] = null; }
         p.hand[c]++;
+        refillRow(g);
         if (buy) { p.gold--; g.bank++; }
-        log(g, `${p.name} ${buy ? 'buys' : 'takes'} ${a.from === 'deck' ? 'a card from the deck' : 'a ' + CARD[c].name.toLowerCase() + ' from the row'}${buy ? ' for 1 gold' : ''}.`);
+        log(g, `${p.name} ${buy ? 'buys' : 'takes'} ${a.from === 'deck' ? 'a card from the deck' : 'a ' + CARD[c].name + ' from the row'}${buy ? ' for 1 gold' : ''}.`);
         nextDrawer(g);
         break;
       }
@@ -349,24 +479,26 @@ const Engine = (function () {
   function view(g, pid) {
     const over = g.phase === 'over';
     return {
-      phase: g.phase, seq: g.seq, me: pid, leader: g.leader, turn: g.turn, site: g.site, markers: g.markers, nextMarker: g.nextMarker,
+      phase: g.phase, seq: g.seq, me: pid, options: g.options, leader: g.leader, turn: g.turn, site: g.site, markers: g.markers, nextMarker: g.nextMarker,
       row: g.row, deckCount: g.deck.length, discardCount: g.discardPile.length, treasureDeckCount: g.treasureDeck.length,
-      bid: g.bid, draw: g.draw, discard: g.discard, pickKind: g.pickKind, lastMove: g.lastMove, seaTokens: g.seaTokens, bank: g.bank,
+      bid: g.bid, lead: g.bid && g.bid.mode === 'shared' ? (leadingPot(g.bid) || {}).key || null : null,
+      draw: g.draw, discard: g.discard, pickKind: g.pickKind, lastMove: g.lastMove, seaTokens: g.seaTokens, bank: g.bank,
       picking: g.picks ? Object.keys(g.picks) : [], pick: g.picks && g.picks[pid] || null,
-      log: g.log.slice(-50), winner: g.winner, results: g.results,
+      log: g.log.slice(-60), winner: g.winner, results: g.results,
       players: g.players.map(p => {
-        const mine = p.id === pid;
+        const me = p.id === pid;
         return { id: p.id, name: p.name, color: p.color, online: p.online, gold: p.gold,
           handCount: handSize(p.hand), treasureCount: p.treasures.length, curseCount: p.curses.length,
           shownT: p.shownT, shownC: p.shownC, score: score(g, p),
-          hand: mine || over ? p.hand : null, treasures: mine || over ? p.treasures : null, curses: mine || over ? p.curses : null };
+          hand: me || over ? p.hand : null, treasures: me || over ? p.treasures : null, curses: me || over ? p.curses : null };
       }),
     };
   }
 
-  return { MIN_PLAYERS, MAX_PLAYERS, START_GOLD, TOTAL_GOLD, MARKERS, HAND_LIMIT, ROW, NEWS, PLAYER_COLORS,
-    SITES, SITE, CAMP, PATHS, RIVERS, LAND, WATER, CARDS, CARD, DECK_COUNT, SYMBOLS, SYMBOL, GOALS, GOAL, REMOTE, DEGREE, DIST,
-    isWater, payKind, moves, findMove, capacity, payment, handSize, goalName, siteName, score,
+  return { MIN_PLAYERS, MAX_PLAYERS, START_GOLD, TOTAL_GOLD, MARKERS, HAND_LIMIT, ROW, NEWS, PLAYER_COLORS, FINAL_MIN, DEFAULT_OPTIONS,
+    SITES, SITE, CAMP, PATHS, RIVERS, LAND, WATER, TRAVEL, SPECIAL, CARDS, CARD, DECK_COUNT, SYMBOLS, SYMBOL, GOALS, GOAL, REMOTE, DEGREE, DIST,
+    isWater, payKind, moves, findMove, routeKey, capacity, payment, handSize, goalName, siteName, score, distances,
+    leadingPot, potOf, commitInfo, refillRow,
     newGame, addPlayer, start, rematch, act, view };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

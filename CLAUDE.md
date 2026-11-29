@@ -37,7 +37,14 @@ Common to both:
 ## Workflow
 Edit `src/` (or `shared/`), run `npm run build` (or `npm run build:all`), run `npm test`, commit the built `index.html` files together with the source. Don't push mid-playtest. Keep scope small. See TODO.md.
 
+## UI rules (every game)
+- **Never cover the board during a decision that needs it** (choosing goals/tickets, bidding, paying, discarding, trading, picking a target). Use the side panel or a docked sheet: give `openModal` a kind listed in the game's `SHEETS`, and `shared/ui.js` docks `#modal.sheet` over the side panel (desktop, width `--side-w`) or as a bottom sheet (phones). The board stays visible and pannable. Centred popups only for rules and results.
+- **Every board zooms and pans:** mouse wheel, drag, two-finger pinch, and +/−/fit buttons. Use `PanZoom(svg, home)` from `shared/ui.js` (put `/*__UI__*/` after `/*__NET__*/`; the board wrapper needs `position:relative; touch-action:none`). A drag never counts as a click. (Amber Line has its own equivalent code.)
+- **Every path/route shows its type with colour + icon/symbol**, and an **always-visible legend on the board** says "path type → which card pays". **Clicking a path shows its cost** (or selects it when that's the current decision).
+- Check new UI against these rules before pushing.
+
 ## New game checklist
+0. Follow the UI rules above (sheets, PanZoom, legend + click-for-cost).
 1. Put it in its own folder: `<folder>/src/app.html` + engine + `<folder>/src/build.js` → `<folder>/index.html` (one self-contained page).
 2. Networking: don't copy it. In `app.html` keep the PeerJS `<script src>` tag, put `/*__NET__*/` in the main `<script>` after `$` is defined, call `netInitLanding()` after the UI handlers, and use the standard landing/lobby element ids. In `build.js` call `inlineNet(html, '<id>')` from `shared/build-net.js`.
 3. Add one entry to `games.json` (id, folder, title, blurb, players, `prefix: '<id>-v1-'`, `storage`, card colours). That's all the server and home page need.
@@ -58,9 +65,13 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - Island: 18 sites + Wreck Camp (base camp, never gets a marker). Regions: 4 mountain, 4 sand, 4 jungle, 2 lake shore, 4 corner/coast. Rivers: Hollow Crag → Vine Temple → Serpent Falls, Eagle Spire → Salt Oasis → Mistwood Shore (one way; the last site is on the lake/sea).
 - Card names: Goat (mountain), Lizard (sand), Elephant (jungle), Canoe (water, value 2). Treasure symbols: Jewel, Urn, Crown, Scroll (for Bonus in M3). Treasure/curse values come from each site's remoteness (distance from camp, number of paths).
 - Spec defaults used: overpaying allowed; Bonus matches by treasure symbol; ties → more gold. Treasures are revealed automatically on arrival (no "hold" option until Bonus/Detour exist).
-- `?sandbox` = you + 3 bots. Status: milestone 1 done (no destinies, flyers, special/event cards, blockers yet).
+- **Bidding:** shared bidding (§5.1, pots) is the default; classic is a lobby option (`g.options.bidding`, host only). Shared: actions `commit` {path, dest, amount, finalWord?}, `pass`, `hex` {target}; classic: `bid`, `pass`, `hex`. Hex is a free extra on your turn. A lap of passes ends bidding (hexed players are skipped). Final Word and Hex cards are already in the deck (pulled forward from M3 for the shared-bidding tests).
+- Face-up row house rule (§5.6): 4 identical cards are discarded and redealt, at most 3 times (`refillRow`).
+- Bots back pots heading to their treasures, oppose pots heading to their curse (rival pot or Hex), top up losing pots, switch when they're a pot's only backer.
+- `?sandbox` = you + 3 bots.
 
 ## Changelog
+- 2026-11-29: UI rules (CLAUDE.md) applied to all three games: shared/ui.js (PanZoom + docked decision sheets); Driftholm and Echo Isle got zoom/pan; decision popups (Amber Line payment, Driftholm discard/rob/bank/offer/charters, Echo Isle goals/discard) now dock beside the board; on-board legends + click-for-cost (Amber Line colour symbols on routes and cards, Driftholm tile/edge info, Echo Isle path icons incl. rivers). Echo Isle: shared bidding with pots (default) + classic as a lobby option, Final Word and Hex cards, bots that back/oppose pots, stale face-up row redeal; new sim tests for pots, commitment, switching, shared payment, leader choice, Final Word, Hex. Bot sims (shared): 2+ backers in ~42% of rounds, ~2 pots per round.
 - 2026-11-29: Echo Isle milestone 1: island map, bidding (goats/lizards/elephants/canoes, overpay with canoes), rivers, 16 markers, starting/standard treasures, curses, News at 4 and 9, drawing/buying, hand limit 10, scoring, ?sandbox with 3 bots. Added to games.json (server + home page). Bot sims: avg winning bid ~2.5 (target 3–5 once flyers/translators arrive in M2).
 - 2026-11-29: Networking moved into `shared/net.js` (inlined by both builds; prefix/storage keys from `games.json`). `games.json` is the one list of games for the server, home page and builds. Added `tests/server.test.js` to `npm test`; `npm test` now runs both games' sims and exits non-zero on failure. No gameplay changes. Browser-tested both games in both modes (join, actions, client reconnect; ws: host resume).
 - 2026-11-29: Driftholm got the same `ws` transport; the server now also serves `/home/` and `/driftholm/` and accepts `driftholm-v1-*` rooms. Tested: 3-player Driftholm game over the server, Amber Line regression.

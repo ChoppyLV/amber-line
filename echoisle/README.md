@@ -10,6 +10,6 @@ when it stops at their site, curses cost points.
 - `src/build.js` → `index.html`. Run: `npm run build:echo`, tests: `npm run test:echo`.
 - `?sandbox`: you + 3 bots on one device.
 
-Milestone 1 (done): map, bidding with goats / lizards / elephants / canoes, payment (canoes may overpay), rivers, markers,
+Milestone 1 (done): map, bidding with goats / lizards / elephants / canoes (shared bidding with pots by default, classic as a lobby option), payment (canoes may overpay), rivers, markers,
 starting + standard treasures, curses, News (markers 4 and 9), drawing and buying cards, hand limit, scoring.
 Still to come (spec §10): destinies, flyers + air travel, translator (M2); special and event cards, blockers (M3); polish + deck tuning (M4).

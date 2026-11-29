@@ -6,7 +6,7 @@ const check = (name, ok, extra) => { if (!ok) { fails++; console.log('FAIL', nam
 const throws = fn => { try { fn(); return false; } catch (e) { return true; } };
 const DECK_TOTAL = E.CARDS.reduce((s, c) => s + E.DECK_COUNT[c], 0);
 
-function newStarted(n) { const g = E.newGame(); for (let i = 0; i < n; i++) E.addPlayer(g, 'p' + i, 'P' + i, 't' + i); E.start(g); return g; }
+function newStarted(n, mode) { const g = E.newGame(mode ? { bidding: mode } : undefined); for (let i = 0; i < n; i++) E.addPlayer(g, 'p' + i, 'P' + i, 't' + i); E.start(g); return g; }
 function invariants(g, tag) {
   const cards = g.deck.length + g.discardPile.length + g.row.filter(Boolean).length + g.players.reduce((s, p) => s + E.handSize(p.hand), 0);
   if (cards !== DECK_TOTAL) check(tag + ': card count', false, cards);
@@ -23,8 +23,8 @@ function invariants(g, tag) {
 }
 
 // ---------------- bot games ----------------
-function playGame(n) {
-  const g = newStarted(n);
+function playGame(n, mode) {
+  const g = newStarted(n, mode);
   let steps = 0, err = null;
   while (g.phase !== 'over' && steps < 20000) {
     const pid = Bot.actor(g), a = Bot.next(g, pid);
@@ -35,29 +35,38 @@ function playGame(n) {
   }
   return { g, err, steps };
 }
-const N = 600;
-let stuck = 0, errors = 0, bids = [], rounds = 0, winScores = [], spread = [], campMoves = 0, river = 0, water = 0, pays = { land: 0, water: 0 };
+function sims(N, mode) {
+let stuck = 0, errors = 0, bids = [], rounds = 0, winScores = [], spread = [], backers = [], pots = [], finals = 0, hexes = 0, stale = 0;
 const curseHits = [];
 for (let k = 0; k < N; k++) {
   const n = 3 + (k % 4);
-  const { g, err } = playGame(n);
+  const { g, err } = playGame(n, mode);
   if (err) { errors++; if (errors < 5) console.log('ERR', err); continue; }
   if (g.phase !== 'over') { stuck++; continue; }
   invariants(g, 'end');
   check('16 markers', g.nextMarker === E.MARKERS + 1);
-  bids.push(...g.stats.bids); rounds += g.stats.bids.length;
+  bids.push(...g.stats.bids); rounds += g.stats.bids.length; backers.push(...g.stats.backers); pots.push(...g.stats.pots);
+  finals += g.stats.finals; hexes += g.stats.hexes; stale += g.stats.staleRows;
   winScores.push(g.results[0].total); spread.push(g.results[0].total - g.results[g.results.length - 1].total);
   curseHits.push(g.players.reduce((s, p) => s + p.shownC.length, 0));
   // results add up
   g.results.forEach(r => { if (r.total !== r.gold + r.treasures + r.curses) check('result sum', false); });
   const s = g.results; for (let i = 1; i < s.length; i++) if (s[i].total > s[i - 1].total) check('results sorted', false);
 }
-const avg = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const nonzero = bids.filter(b => b > 0);
-console.log({ games: N, stuck, errors, roundsPerGame: (rounds / (N - stuck - errors)).toFixed(1), avgWinningBid: avg(bids).toFixed(2), avgNonZeroBid: avg(nonzero).toFixed(2),
-  zeroBids: (100 * (bids.length - nonzero.length) / bids.length).toFixed(0) + '%', maxBid: Math.max(...bids), avgWinner: avg(winScores).toFixed(1), avgSpread: avg(spread).toFixed(1), cursesRevealed: avg(curseHits).toFixed(1) });
-check('no engine errors', errors === 0, errors);
-check('games finish', stuck === 0, stuck);
+console.log(mode, { games: N, stuck, errors, roundsPerGame: (rounds / (N - stuck - errors)).toFixed(1), avgWinningBid: avg(bids).toFixed(2), avgNonZeroBid: avg(nonzero).toFixed(2),
+  zeroBids: (100 * (bids.length - nonzero.length) / bids.length).toFixed(0) + '%', maxBid: Math.max(...bids), avgWinner: avg(winScores).toFixed(1), avgSpread: avg(spread).toFixed(1), cursesRevealed: avg(curseHits).toFixed(1),
+  multiBacker: (100 * backers.filter(x => x > 1).length / backers.length).toFixed(0) + '%', potsPerRound: avg(pots).toFixed(2), finalsPerGame: (finals / N).toFixed(2), hexesPerGame: (hexes / N).toFixed(2), staleRowsPerGame: (stale / N).toFixed(2) });
+check(mode + ': no engine errors', errors === 0, errors);
+check(mode + ': games finish', stuck === 0, stuck);
+return { backers, pots, finals, hexes };
+}
+const avg = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+const S = sims(600, 'shared');
+check('shared: bots cooperate (2+ backers in 20%+ of rounds)', S.backers.filter(x => x > 1).length / S.backers.length > 0.2);
+check('shared: bots open rival pots', S.pots.filter(x => x > 1).length / S.pots.length > 0.3);
+check('shared: Final Word and Hex get played', S.finals > 100 && S.hexes > 100, S.finals + ' ' + S.hexes);
+sims(200, 'classic');
 
 // ---------------- targeted rule checks ----------------
 { // setup
@@ -74,8 +83,8 @@ check('games finish', stuck === 0, stuck);
   check('setup: bidding starts with the leader', g.phase === 'bid' && g.turn === g.leader);
   invariants(g, 'setup');
 }
-function atBid(n) { // a game in the bidding phase, leader = p0, known hands
-  const g = newStarted(n);
+function atBid(n, mode) { // a game in the bidding phase, leader = p0, known hands (classic unless said otherwise)
+  const g = newStarted(n, mode || 'classic');
   g.players.forEach(p => E.act(g, p.id, { type: 'pick', keep: g.picks[p.id].options.slice(0, 2) }));
   g.leader = 0; g.turn = 0;
   g.players.forEach(p => { E.CARDS.forEach(c => { for (; p.hand[c] > 0; p.hand[c]--) g.deck.push(c); }); });
@@ -203,6 +212,133 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
   step();
   check('end: over after marker 16', g.phase === 'over' && g.results.length === 4 && g.winner === g.results[0].id);
   invariants(g, 'news');
+}
+// ---------------- shared bidding (§5.1) ----------------
+{ // pots, totals, the leading pot and its tie rule
+  const g = atBid(4, 'shared'), [a, b, c, d] = g.players;
+  give(g, a, 'mountain', 3); give(g, b, 'jungle', 3); give(g, c, 'jungle', 2); give(g, d, 'boat', 2);
+  const P = mv('camp', 'pass'), H = mv('camp', 'howler'), M = mv('camp', 'mist');
+  const commit = (p, m, amount, x) => E.act(g, p.id, { type: 'commit', path: m.path, dest: m.dest, amount, ...(x || {}) });
+  check('pots: the leader must open first', throws(() => E.act(g, a.id, { type: 'pass' })));
+  commit(a, P, 0);
+  check('pots: leader may open with 0', g.bid.pots.length === 1 && g.bid.pots[0].total === 0);
+  check('pots: others open with 1+', throws(() => commit(b, H, 0)));
+  commit(b, H, 1);
+  check('pots: a new pot need not beat the leader, and can take the lead', g.bid.pots.length === 2 && E.leadingPot(g.bid).dest === 'howler');
+  commit(c, H, 1);
+  check('pots: backing adds to the total', E.leadingPot(g.bid).total === 2 && E.leadingPot(g.bid).contribs.length === 2);
+  commit(d, M, 2);
+  check('pots: tie goes to the pot that got there first', E.leadingPot(g.bid).dest === 'howler');
+  commit(a, P, 2);   // the leader raises its own pot from 0
+  check('pots: raise own pot', g.bid.pots.find(x => x.dest === 'pass').total === 2 && E.leadingPot(g.bid).dest === 'howler');
+  // commitment: b backs howler together with c, so b can't move to another pot
+  check('commit: can\'t put cards in a second pot', throws(() => commit(b, M, 1)));
+  check('commit: can\'t exceed what you can pay', throws(() => commit(b, H, 3)));
+  commit(b, H, 1);
+  check('commit: add to own pot', g.bid.pots.find(x => x.dest === 'howler').total === 3);
+  check('view: pots are public', JSON.stringify(E.view(g, 'p3').bid.pots) === JSON.stringify(g.bid.pots) && E.view(g, 'p3').lead === g.bid.pots.find(x => x.dest === 'howler').key);
+  invariants(g, 'pots');
+}
+{ // switching: only as the sole contributor; the whole commitment moves and the old pot disappears
+  const g = atBid(3, 'shared'), [a, b, c] = g.players;
+  give(g, a, 'mountain', 1); give(g, b, 'jungle', 2); give(g, b, 'boat', 2); give(g, c, 'boat', 1);
+  const P = mv('camp', 'pass'), H = mv('camp', 'howler'), M = mv('camp', 'mist');
+  E.act(g, a.id, { type: 'commit', path: P.path, dest: 'pass', amount: 1 });
+  E.act(g, b.id, { type: 'commit', path: H.path, dest: 'howler', amount: 2 });
+  E.act(g, c.id, { type: 'commit', path: M.path, dest: 'mist', amount: 1 });
+  E.act(g, a.id, { type: 'pass' });
+  E.act(g, b.id, { type: 'commit', path: M.path, dest: 'mist', amount: 1 });   // b leaves howler (sole contributor), joins mist with 2+1
+  const mist = g.bid.pots.find(x => x.dest === 'mist');
+  check('switch: old pot gone', !g.bid.pots.some(x => x.dest === 'howler'));
+  check('switch: commitment moved (+ extra)', mist.total === 4 && mist.contribs.find(x => x.pid === b.id).amount === 3);
+  check('switch: capacity counts the moved cards (water: 1 canoe = 2)', throws(() => E.act(g, c.id, { type: 'commit', path: M.path, dest: 'mist', amount: 2 })));
+  check('switch: not when others backed your pot', throws(() => E.act(g, c.id, { type: 'commit', path: P.path, dest: 'pass', amount: 1 })));
+  E.act(g, c.id, { type: 'pass' });
+  E.act(g, a.id, { type: 'pass' });
+  check('end: not before a full lap of passes', g.phase === 'bid');
+  E.act(g, b.id, { type: 'pass' });
+  check('end: a full lap of passes closes the bidding', g.phase !== 'bid', g.phase);
+  // shared payment: every backer of the winning pot pays their own share (overpaying with canoes); the losing pot pays nothing
+  check('payment: backers pay their share', b.hand.boat === 0 && b.hand.jungle === 2 && c.hand.boat === 0, JSON.stringify([b.hand, c.hand]));
+  check('payment: losing pot pays nothing', a.hand.mountain === 1);
+  check('leader: the largest contributor leads', g.leader === 1 && g.site === 'mist');
+  invariants(g, 'switch');
+}
+{ // leader tie: whoever contributed to the winning pot first
+  const g = atBid(3, 'shared'), [a, b, c] = g.players;
+  give(g, b, 'jungle', 2); give(g, c, 'jungle', 2);
+  const H = mv('camp', 'howler');
+  E.act(g, a.id, { type: 'commit', path: mv('camp', 'pass').path, dest: 'pass', amount: 0 });
+  E.act(g, b.id, { type: 'commit', path: H.path, dest: 'howler', amount: 1 });
+  E.act(g, c.id, { type: 'commit', path: H.path, dest: 'howler', amount: 2 });
+  E.act(g, a.id, { type: 'pass' });
+  E.act(g, b.id, { type: 'commit', path: H.path, dest: 'howler', amount: 1 });   // b 2, c 2
+  for (let k = 0; k < 3; k++) E.act(g, g.players[g.turn].id, { type: 'pass' });
+  check('leader tie: first contributor leads', g.phase !== 'bid' && g.leader === 1 && b.hand.jungle === 0 && c.hand.jungle === 0);
+  const h = atBid(3, 'shared');
+  E.act(h, 'p0', { type: 'commit', path: mv('camp', 'pass').path, dest: 'pass', amount: 0 });
+  E.act(h, 'p1', { type: 'pass' }); E.act(h, 'p2', { type: 'pass' }); E.act(h, 'p0', { type: 'pass' });
+  check('leader: a lone 0 opening wins and the leader stays', h.phase === 'draw' && h.leader === 0 && h.site === 'pass');
+}
+{ // Final Word (shared): pot total >= 4, ends at once, that pot wins even if it isn't leading
+  const g = atBid(3, 'shared'), [a, b, c] = g.players;
+  give(g, a, 'mountain', 5); give(g, b, 'boat', 2); give(g, b, 'final', 1);
+  E.act(g, a.id, { type: 'commit', path: mv('camp', 'pass').path, dest: 'pass', amount: 5 });
+  check('final: needs a pot of 4+', throws(() => E.act(g, b.id, { type: 'commit', path: mv('camp', 'mist').path, dest: 'mist', amount: 3, finalWord: true })));
+  E.act(g, b.id, { type: 'commit', path: mv('camp', 'mist').path, dest: 'mist', amount: 4, finalWord: true });
+  check('final: ends bidding, its pot wins', g.phase !== 'bid' && g.site === 'mist' && b.hand.final === 0 && b.hand.boat === 0 && a.hand.mountain === 5);
+  const h = atBid(3, 'shared'); give(h, h.players[0], 'mountain', 4);
+  check('final: no card, no Final Word', throws(() => E.act(h, 'p0', { type: 'commit', path: mv('camp', 'pass').path, dest: 'pass', amount: 4, finalWord: true })));
+}
+{ // Hex (shared): the target is skipped for the rest of the bidding; its cards stay in the pot and it pays if the pot wins
+  const g = atBid(3, 'shared'), [a, b, c] = g.players;
+  give(g, a, 'hex', 1); give(g, b, 'jungle', 2); give(g, c, 'jungle', 1);
+  const H = mv('camp', 'howler');
+  E.act(g, a.id, { type: 'commit', path: mv('camp', 'pass').path, dest: 'pass', amount: 0 });
+  E.act(g, b.id, { type: 'commit', path: H.path, dest: 'howler', amount: 1 });
+  E.act(g, c.id, { type: 'commit', path: H.path, dest: 'howler', amount: 1 });
+  check('hex: can\'t hex yourself', throws(() => E.act(g, a.id, { type: 'hex', target: a.id })));
+  E.act(g, a.id, { type: 'hex', target: b.id });
+  check('hex: card used, still my turn', a.hand.hex === 0 && g.turn === 0 && g.bid.hexed[b.id]);
+  E.act(g, a.id, { type: 'pass' });
+  check('hex: target is skipped', g.turn === 2);
+  E.act(g, c.id, { type: 'pass' });
+  check('hex: the lap ends without the hexed player', g.phase !== 'bid');
+  check('hex: hexed backer still pays', b.hand.jungle === 1 && c.hand.jungle === 0 && g.site === 'howler');
+}
+{ // classic: Final Word with a bid of 4+, Hex skips the target
+  const g = atBid(3), [a, b, c] = g.players;
+  give(g, b, 'mountain', 4); give(g, b, 'final', 1); give(g, c, 'mountain', 6);
+  E.act(g, a.id, { type: 'bid', path: mv('camp', 'pass').path, dest: 'pass', amount: 0 });
+  E.act(g, b.id, { type: 'bid', path: mv('camp', 'pass').path, dest: 'pass', amount: 4, finalWord: true });
+  check('classic final: wins at once', g.phase !== 'bid' && g.leader === 1 && b.hand.mountain === 0);
+  const h = atBid(3), [x, y, z] = h.players;
+  give(h, x, 'hex', 1); give(h, y, 'mountain', 3); give(h, z, 'mountain', 1);
+  E.act(h, x.id, { type: 'hex', target: z.id });
+  E.act(h, x.id, { type: 'bid', path: mv('camp', 'pass').path, dest: 'pass', amount: 0 });
+  E.act(h, y.id, { type: 'bid', path: mv('camp', 'pass').path, dest: 'pass', amount: 2 });
+  check('classic hex: target skipped', h.turn === 0);
+  E.act(h, x.id, { type: 'pass' });
+  check('classic hex: everyone else passed or hexed, so it ends', h.phase !== 'bid' && h.leader === 1, h.phase);
+}
+{ // stale face-up row (§5.6 house rule): 4 identical cards are replaced, at most 3 times
+  const g = atBid(3);
+  g.row = [null, 'jungle', 'jungle', 'jungle']; g.deck.push('jungle');
+  E.refillRow(g);
+  check('stale row: redealt', !g.row.every(c => c === g.row[0]) && g.stats.staleRows >= 1);
+  const h = atBid(3); h.discardPile = []; h.deck = Array(40).fill('sand'); h.row = [null, 'sand', 'sand', 'sand'];
+  E.refillRow(h);
+  check('stale row: gives up after 3 redeals', h.stats.staleRows === 3 && h.row.every(c => c === 'sand'));
+}
+{ // lobby option
+  const g = E.newGame(); ['h', 'x', 'y'].forEach(id => E.addPlayer(g, id, id, id));
+  check('option: default is shared', g.options.bidding === 'shared');
+  check('option: only the host may change it', throws(() => E.act(g, 'x', { type: 'setOption', key: 'bidding', value: 'classic' })));
+  E.act(g, 'h', { type: 'setOption', key: 'bidding', value: 'classic' });
+  E.start(g); g.players.forEach(p => E.act(g, p.id, { type: 'pick', keep: g.picks[p.id].options.slice(0, 2) }));
+  check('option: classic game', g.bid.mode === 'classic');
+  g.phase = 'over'; E.rematch(g);
+  check('option: kept for the rematch', g.options.bidding === 'classic');
 }
 { // hidden information
   const g = atBid(3);
