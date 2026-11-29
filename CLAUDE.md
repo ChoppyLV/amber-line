@@ -38,7 +38,8 @@ Hex-island trading/building game (base rules of the classic genre), 3–4 player
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
 - Networking is a **copy** of Amber Line's (peer prefix `driftholm-v1-`, storage keys `drift-*`, same Metered TURN credentials). PeerJS transport only: the self-hosted `ws` transport and `server/server.js` cover Amber Line only. Not shared code yet, on purpose.
 - `home/index.html` links both games. Amber Line stays at the repo root.
-- Theme names: timber/clay/fleece/barley/stone; trail, hamlet, town.
+- Theme names: timber/clay/fleece/barley/stone; trail, hamlet, town; raiders (robber); harbours (ports); charters (dev cards: guard, monument, causeway, bounty, embargo); Strongest Watch (largest army); Longest Trail (longest road).
+- `?sandbox` = you + 2 bots on one device. Bots wait for you to answer their trade offers.
 
 ## Changelog
 - 2026-11-29: Added the self-hosted `ws` transport + `server/server.js` (works without VPN or third-party services, e.g. from Russia). PeerJS mode on GitHub Pages is unchanged. Both modes pass the 3-player browser test; ws mode also passes host reload/resume and server restart.

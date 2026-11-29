@@ -81,7 +81,15 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 .r-fleece{background:linear-gradient(160deg,#bfe07f,#7fae3e)}.r-barley{background:linear-gradient(160deg,#f3da78,#c9a42c)}
 .r-stone{background:linear-gradient(160deg,#aeb3bb,#6d737c)}
 .r-fleece,.r-barley{color:#2a2a1a;text-shadow:none}
-.costs{font-size:12px;color:var(--muted);line-height:1.7}
+#charters{display:flex;gap:8px}
+.dcard{position:relative;width:86px;height:84px;border-radius:8px;border:2px solid #0006;background:linear-gradient(160deg,#f3e6c4,#d8c493);color:#3a2a14;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700;flex:none;box-shadow:0 2px 6px #0007;text-align:center}
+.dcard .ic{font-size:22px}
+.dcard .n{position:absolute;top:-8px;right:-8px;background:#111;color:#fff;border:2px solid var(--accent);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px}
+.dcard button{padding:2px 8px;font-size:11px;margin-top:2px}
+.dcard .new{font-size:10px;color:#8a6a2a;font-weight:600}
+.bonus{font-size:10.5px;padding:1px 6px;border-radius:10px;background:var(--accent);color:#2a1a05;margin-left:6px;font-weight:700}
+.costs{min-width:240px;flex:1;font-size:12px;color:var(--muted);line-height:1.7}
 
 /* modal */
 #modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -175,6 +183,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
     <section style="flex:1;display:flex;flex-direction:column;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
   </div>
   <div id="hand"><div><h3 style="font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Your resources</h3><div id="cards"></div></div>
+    <div id="chWrap"><h3 style="font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Your charters</h3><div id="charters"></div></div>
     <div class="costs" id="costs"></div></div>
 </div>
 
@@ -190,7 +199,12 @@ const Engine = (function () {
     trail: { timber: 1, clay: 1 },
     hamlet: { timber: 1, clay: 1, fleece: 1, barley: 1 },
     town: { barley: 2, stone: 3 },
+    charter: { fleece: 1, barley: 1, stone: 1 },
   };
+  // charters (development cards)
+  const DEV = ['guard', 'monument', 'causeway', 'bounty', 'embargo'];
+  const DEV_COUNT = { guard: 14, monument: 5, causeway: 2, bounty: 2, embargo: 2 };
+  const ARMY_MIN = 3, TRAIL_MIN = 5, BONUS_VP = 2;
   const PIECES = { trail: 15, hamlet: 5, town: 4 };
   const BANK_EACH = 19, WIN_VP = 10, MIN_PLAYERS = 3, MAX_PLAYERS = 4;
   const PLAYER_COLORS = ['#d8413a', '#2d6ad3', '#f1ece0', '#e08a1a'];
@@ -236,6 +250,7 @@ const Engine = (function () {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
+  const emptyDev = () => { const o = {}; DEV.forEach(d => o[d] = 0); return o; };
   const emptyRes = () => { const o = {}; RES.forEach(r => o[r] = 0); return o; };
   const total = res => RES.reduce((s, r) => s + (res[r] || 0), 0);
 
@@ -259,7 +274,8 @@ const Engine = (function () {
 
   function newGame() {
     return { phase: 'lobby', players: [], board: null, buildings: {}, trails: {}, bank: null,
-      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, offer: null, turnOffers: 0, log: [], seq: 0, winner: null, results: null };
+      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, offer: null, turnOffers: 0,
+      devDeck: [], devPlayed: false, freeTrails: 0, army: null, longest: null, log: [], seq: 0, winner: null, results: null };
   }
   function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
 
@@ -267,7 +283,7 @@ const Engine = (function () {
     if (g.phase !== 'lobby') throw new Error('Game already started');
     if (g.players.length >= MAX_PLAYERS) throw new Error(`Game is full (${MAX_PLAYERS} players)`);
     g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, res: emptyRes(),
-      left: { ...PIECES }, online: true });
+      left: { ...PIECES }, online: true, dev: emptyDev(), newDev: emptyDev(), guards: 0 });
   }
 
   function rematch(g) {
@@ -287,6 +303,7 @@ const Engine = (function () {
     g.players.forEach((p, i) => p.color = PLAYER_COLORS[i]);
     g.board = makeBoard();
     g.bank = {}; RES.forEach(r => g.bank[r] = BANK_EACH);
+    g.devDeck = shuffle([].concat(...DEV.map(d => Array(DEV_COUNT[d]).fill(d))));
     const n = g.players.length, order = [];
     for (let i = 0; i < n; i++) order.push(i);
     for (let i = n - 1; i >= 0; i--) order.push(i);
@@ -333,10 +350,51 @@ const Engine = (function () {
   }
   function gain(g, p, r, n) { n = Math.min(n, g.bank[r]); p.res[r] += n; g.bank[r] -= n; return n; }
 
-  function vp(g, p) {
+  function publicVp(g, p) {
     let n = 0;
     for (const v in g.buildings) { const b = g.buildings[v]; if (b.owner === p.id) n += b.type === 'town' ? 2 : 1; }
+    if (g.army === p.id) n += BONUS_VP;
+    if (g.longest === p.id) n += BONUS_VP;
     return n;
+  }
+  function vp(g, p) { return publicVp(g, p) + (p.dev ? p.dev.monument : 0); }
+
+  // ---- longest trail: longest simple path over a player's trails; an opponent's building cuts it ----
+  function trailLength(g, pid) {
+    const mine = GEO.edges.map((E, i) => i).filter(e => g.trails[e] === pid);
+    if (!mine.length) return 0;
+    const used = new Set(); let best = 0;
+    const blocked = v => g.buildings[v] && g.buildings[v].owner !== pid;
+    function dfs(v, len) {
+      if (len > best) best = len;
+      if (len > 0 && blocked(v)) return; // can end at an opponent's building, not pass through
+      GEO.verts[v].edges.forEach(e => {
+        if (g.trails[e] !== pid || used.has(e)) return;
+        used.add(e); const E = GEO.edges[e]; dfs(E.a === v ? E.b : E.a, len + 1); used.delete(e);
+      });
+    }
+    const starts = new Set(); mine.forEach(e => { starts.add(GEO.edges[e].a); starts.add(GEO.edges[e].b); });
+    starts.forEach(v => dfs(v, 0));
+    return best;
+  }
+  function updateLongest(g) {
+    const len = {}; g.players.forEach(p => len[p.id] = trailLength(g, p.id));
+    const max = Math.max(...Object.values(len)), was = g.longest;
+    let now;
+    if (was && len[was] >= TRAIL_MIN && len[was] === max) now = was;           // holder keeps it on a tie
+    else if (max < TRAIL_MIN) now = null;
+    else { const top = g.players.filter(p => len[p.id] === max); now = top.length === 1 ? top[0].id : null; } // tie among others: nobody
+    if (now !== was) {
+      g.longest = now;
+      if (now) log(g, `${player(g, now).name} now has the Longest Trail (${len[now]}).`);
+      else log(g, 'Nobody holds the Longest Trail now.');
+    }
+  }
+  function updateArmy(g, p) {
+    const holder = g.army && player(g, g.army);
+    if (p.guards >= ARMY_MIN && g.army !== p.id && (!holder || p.guards > holder.guards)) {
+      g.army = p.id; log(g, `${p.name} now has the Strongest Watch (${p.guards} guards).`);
+    }
   }
 
   function produce(g, sum) {
@@ -367,7 +425,8 @@ const Engine = (function () {
   function finish(g, winner) {
     g.phase = 'over'; g.winner = winner.id;
     g.results = g.players.map(p => ({ id: p.id, name: p.name, color: p.color, vp: vp(g, p),
-      hamlets: PIECES.hamlet - p.left.hamlet, towns: PIECES.town - p.left.town })).sort((a, b) => b.vp - a.vp);
+      hamlets: PIECES.hamlet - p.left.hamlet, towns: PIECES.town - p.left.town, monuments: p.dev.monument,
+      army: g.army === p.id, longest: g.longest === p.id })).sort((a, b) => b.vp - a.vp);
     log(g, `${winner.name} reaches ${vp(g, winner)} points and wins!`);
   }
 
@@ -390,6 +449,7 @@ const Engine = (function () {
           if (needsSetup(g) !== 'hamlet') throw new Error('Place your trail first');
           if (v < 0 || v >= GEO.verts.length || !distanceOk(g, v)) throw new Error('Too close to another building');
           g.buildings[v] = { owner: p.id, type: 'hamlet' }; p.left.hamlet--; g.setup.last = v;
+          updateLongest(g);
           if (g.setup.step >= g.players.length) { // second hamlet: collect from its tiles
             const got = [];
             GEO.verts[v].hexes.forEach(hi => { const r = TERRAIN[g.board.hexes[hi].terrain]; if (r && gain(g, p, r, 1)) got.push(r); });
@@ -403,6 +463,7 @@ const Engine = (function () {
         pay(g, p, COST.hamlet);
         g.buildings[v] = { owner: p.id, type: 'hamlet' }; p.left.hamlet--;
         log(g, `${p.name} built a hamlet.`);
+        updateLongest(g);
         break;
       }
       case 'placeTrail': {
@@ -413,6 +474,7 @@ const Engine = (function () {
           if (!legal(g, pid, 'trail').includes(e)) throw new Error('The trail must touch the hamlet you just placed');
           g.trails[e] = p.id; p.left.trail--;
           log(g, `${p.name} placed a trail.`);
+          updateLongest(g);
           g.setup.last = null; g.setup.step++;
           if (g.setup.step >= g.setup.order.length) {
             g.phase = 'play'; g.setup = null; g.turn = 0; g.rolled = false;
@@ -420,12 +482,15 @@ const Engine = (function () {
           } else g.turn = g.setup.order[g.setup.step];
           break;
         }
-        requireMain(g, p);
+        const free = g.freeTrails > 0 && g.phase === 'play' && current(g) === p && !g.discard && !g.mustRob;
+        if (!free) requireMain(g, p);
         if (!p.left.trail) throw new Error('No trails left');
         if (e < 0 || e >= GEO.edges.length || !trailOk(g, pid, e)) throw new Error('A trail must connect to your trails or buildings');
-        pay(g, p, COST.trail);
+        if (free) g.freeTrails--; else pay(g, p, COST.trail);
         g.trails[e] = p.id; p.left.trail--;
-        log(g, `${p.name} built a trail.`);
+        if (!p.left.trail) g.freeTrails = 0;
+        log(g, `${p.name} built a trail${free ? ' (Causeway)' : ''}.`);
+        updateLongest(g);
         break;
       }
       case 'upgrade': {
@@ -441,6 +506,8 @@ const Engine = (function () {
       case 'roll': {
         if (g.phase !== 'play' || current(g) !== p) throw new Error('Not your turn');
         if (g.rolled) throw new Error('Already rolled');
+        if (g.mustRob) throw new Error('Move the raiders first');
+        if (g.freeTrails) throw new Error('Place your free trails first');
         const d = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
         g.dice = d; g.rolled = true;
         const sum = d[0] + d[1];
@@ -526,6 +593,47 @@ const Engine = (function () {
         log(g, `${p.name} traded ${resText(o.give)} to ${q.name} for ${resText(o.want)}.`);
         break;
       }
+      case 'buyCharter': {
+        requireMain(g, p);
+        if (!g.devDeck.length) throw new Error('No charters left');
+        pay(g, p, COST.charter);
+        const d = g.devDeck.pop();
+        p.dev[d]++; p.newDev[d]++;
+        log(g, `${p.name} bought a charter.`);
+        break;
+      }
+      case 'playCharter': {
+        if (g.phase !== 'play' || current(g) !== p) throw new Error('Not your turn');
+        if (g.discard || g.mustRob) throw new Error('Finish the raiders first');
+        if (g.freeTrails) throw new Error('Place your free trails first');
+        const d = a.card;
+        if (!DEV.includes(d) || d === 'monument') throw new Error('You cannot play that');
+        if (g.devPlayed) throw new Error('Only one charter per turn');
+        if (p.dev[d] - p.newDev[d] < 1) throw new Error(p.dev[d] ? 'You cannot play a charter on the turn you bought it' : 'You do not have that charter');
+        if (d === 'guard') {
+          p.guards++; g.mustRob = true;
+          log(g, `${p.name} played a Guard: move the raiders.`);
+          updateArmy(g, p);
+        } else if (d === 'causeway') {
+          if (!p.left.trail || !legal(g, p.id, 'trail').length) throw new Error('You have nowhere to build a trail');
+          g.freeTrails = Math.min(2, p.left.trail);
+          log(g, `${p.name} played a Causeway: ${g.freeTrails} free trail${g.freeTrails > 1 ? 's' : ''}.`);
+        } else if (d === 'bounty') {
+          const take = (Array.isArray(a.res) ? a.res : []).slice(0, 2);
+          if (take.length !== 2 || !take.every(r => RES.includes(r))) throw new Error('Pick two resources');
+          const need = {}; take.forEach(r => need[r] = (need[r] || 0) + 1);
+          if (RES.some(r => (need[r] || 0) > g.bank[r])) throw new Error('The bank does not have those');
+          take.forEach(r => gain(g, p, r, 1));
+          log(g, `${p.name} played a Bounty and took ${take.join(' and ')} from the bank.`);
+        } else if (d === 'embargo') {
+          const r = a.res;
+          if (!RES.includes(r)) throw new Error('Pick a resource');
+          let n = 0; g.players.forEach(q => { if (q !== p) { n += q.res[r]; p.res[r] += q.res[r]; q.res[r] = 0; } });
+          log(g, `${p.name} played an Embargo on ${r} and collected ${n}.`);
+        }
+        p.dev[d]--; g.devPlayed = true;
+        break;
+      }
       case 'bankTrade': {
         requireMain(g, p);
         const give = a.give, get = a.get;
@@ -539,7 +647,9 @@ const Engine = (function () {
       }
       case 'endTurn': {
         requireMain(g, p);
-        g.rolled = false; g.dice = null; g.offer = null; g.turnOffers = 0;
+        if (g.freeTrails) throw new Error('Place your free trails first');
+        g.rolled = false; g.dice = null; g.offer = null; g.turnOffers = 0; g.devPlayed = false;
+        p.newDev = emptyDev();
         g.turn = (g.turn + 1) % g.players.length;
         log(g, `${current(g).name}'s turn.`);
         break;
@@ -570,19 +680,22 @@ const Engine = (function () {
   function view(g, pid) {
     const over = g.phase === 'over';
     return {
-      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob, offer: g.offer,
+      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob, offer: g.offer, devLeft: g.devDeck.length, devPlayed: g.devPlayed,
+      freeTrails: g.freeTrails, army: g.army, longest: g.longest,
       board: g.board, buildings: g.buildings, trails: g.trails, bank: g.bank,
       log: g.log.slice(-40), winner: g.winner, results: g.results, me: pid,
       players: g.players.map(p => {
         const mine = p.id === pid;
         return { id: p.id, name: p.name, color: p.color, online: p.online, left: p.left,
-          resCount: total(p.res), vp: vp(g, p), res: mine || over ? p.res : null };
+          resCount: total(p.res), vp: mine || over ? vp(g, p) : publicVp(g, p), guards: p.guards, trailLen: trailLength(g, p.id),
+          devCount: DEV.reduce((s, d) => s + p.dev[d], 0), res: mine || over ? p.res : null,
+          dev: mine || over ? p.dev : null, newDev: mine ? p.newDev : null };
       }),
     };
   }
 
   return { RES, TERRAIN, COST, PIECES, WIN_VP, MIN_PLAYERS, MAX_PLAYERS, PLAYER_COLORS, GEO,
-    newGame, addPlayer, start, rematch, act, view, legal, canPay, tradeRate, portsOf, robVictims, vp, total, needsSetup };
+    DEV, ARMY_MIN, TRAIL_MIN, newGame, addPlayer, start, rematch, act, view, legal, trailLength, publicVp, canPay, tradeRate, portsOf, robVictims, vp, total, needsSetup };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 </script>
@@ -629,7 +742,13 @@ const Bot = (function () {
       return { type: 'replyTrade', id: o.id, accept: ok };
     }
     if (g.players[g.turn].id !== pid || g.discard) return null;
-    if (!g.rolled) return { type: 'roll' };
+    const can = d => !g.devPlayed && !g.freeTrails && !g.mustRob && p.dev[d] - p.newDev[d] > 0;
+    if (!g.rolled && !g.mustRob && !g.freeTrails) {
+      // play a guard first if the raiders sit on one of our tiles
+      const hurt = E.GEO.hexes[g.board.robber].verts.some(v => g.buildings[v] && g.buildings[v].owner === pid);
+      if (can('guard') && hurt) return { type: 'playCharter', card: 'guard' };
+      return { type: 'roll' };
+    }
     if (g.mustRob) { // hit the tile that hurts opponents most and doesn't touch us
       let bestH = -1, bestS = -1;
       E.GEO.hexes.forEach((h, hi) => {
@@ -640,6 +759,7 @@ const Bot = (function () {
       });
       return { type: 'moveRobber', hex: bestH, victim: pick(E.robVictims(g, pid, bestH)) };
     }
+    if (g.freeTrails) return { type: 'placeTrail', e: pick(E.legal(g, pid, 'trail')) };
     if (o && o.from === pid) { // our own offer: take the first accepter, or withdraw once everyone answered
       const acc = Object.keys(o.replies).find(id => o.replies[id] === 'accept');
       if (acc) return { type: 'confirmTrade', with: acc };
@@ -650,6 +770,19 @@ const Bot = (function () {
     if (p.left.town && towns.length && E.canPay(p, E.COST.town)) return { type: 'upgrade', v: best(g, towns) };
     if (p.left.hamlet && ham.length && E.canPay(p, E.COST.hamlet)) return { type: 'placeHamlet', v: best(g, ham) };
     if (p.left.trail && tr.length && E.canPay(p, E.COST.trail) && (!ham.length || Math.random() < 0.3)) return { type: 'placeTrail', e: pick(tr) };
+    // charters: play one if useful, buy one with spare cards
+    if (can('causeway') && p.left.trail && tr.length) return { type: 'playCharter', card: 'causeway' };
+    if (can('guard') && Math.random() < 0.3) return { type: 'playCharter', card: 'guard' };
+    if (goal && can('bounty')) {
+      const need = E.RES.filter(r => (p.res[r] || 0) < (goal[r] || 0) && g.bank[r] > 0);
+      const take = [need[0] || pick(E.RES.filter(r => g.bank[r] > 1)), need[1] || need[0] || pick(E.RES.filter(r => g.bank[r] > 1))];
+      if (take[0] && take[1] && (take[0] !== take[1] || g.bank[take[0]] > 1)) return { type: 'playCharter', card: 'bounty', res: take };
+    }
+    if (can('embargo')) {
+      const r = E.RES.slice().sort((a, b) => g.players.reduce((s, q) => s + (q.id === pid ? 0 : q.res[b]), 0) - g.players.reduce((s, q) => s + (q.id === pid ? 0 : q.res[a]), 0))[0];
+      return { type: 'playCharter', card: 'embargo', res: r };
+    }
+    if (g.devDeck.length && E.canPay(p, E.COST.charter) && (!goal || Math.random() < 0.5)) return { type: 'buyCharter' };
     if (goal) {
       const lack = E.RES.filter(r => (p.res[r] || 0) < (goal[r] || 0));
       const spare = E.RES.filter(r => p.res[r] > (goal[r] || 0));
@@ -898,6 +1031,7 @@ function paintBoard(){
 function currentMode(){
   if(!V || !isMyTurn()) return null;
   if(V.phase==='setup') return Engine.needsSetup(V);
+  if(V.phase==='play' && V.freeTrails && !V.mustRob) return 'trail';
   if(V.phase==='play' && V.rolled) return mode;
   return null;
 }
@@ -953,20 +1087,23 @@ function render(){
   else if(V.discard){ const who=Object.keys(V.discard);
     if(V.discard[V.me]){ b.classList.add('mine'); b.textContent=`Raiders! Discard ${V.discard[V.me]} cards`; }
     else b.textContent='Waiting for '+who.map(id=>V.players.find(p=>p.id===id).name).join(', ')+' to discard…'; }
+  else if(V.freeTrails && V.phase==='play'){ if(isMyTurn()){ b.classList.add('mine'); b.textContent=`Causeway: place ${V.freeTrails} free trail${V.freeTrails>1?'s':''}`; } else b.textContent=`${cur.name} is building a causeway…`; }
   else if(V.mustRob){ if(isMyTurn()){ b.classList.add('mine'); b.textContent='Move the raiders: click a tile'; } else b.textContent=`${cur.name} is moving the raiders…`; }
   else if(isMyTurn()){ b.classList.add('mine'); b.textContent = !V.rolled ? 'Your turn: roll the dice' : mode ? `Click a glowing spot to build a ${mode} (or pick the button again to cancel)` : 'Build, trade, or end your turn'; }
   else b.textContent = `Waiting for ${cur.name}…`;
   // players
   $('players').innerHTML = V.players.map((p,i)=>`<div class="pl ${i===V.turn&&V.phase!=='over'?'turn':''}"><div class="bar" style="background:${p.color}"></div>
     <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
-    <div class="sc" title="Victory points">${p.vp}</div><div class="st"><span title="Resource cards">🂠 ${p.resCount}</span><span title="Hamlets / towns / trails left">🏠${p.left.hamlet} 🏘️${p.left.town} ➖${p.left.trail}</span></div></div>`).join('');
+    <div class="sc" title="Victory points">${p.vp}</div><div class="st"><span title="Resource cards">🂠 ${p.resCount}</span><span title="Charters in hand">📜 ${p.devCount}</span><span title="Guards played">🛡️ ${p.guards}</span><span title="Longest trail">🛤️ ${p.trailLen}</span><span title="Hamlets / towns / trails left">🏠${p.left.hamlet} 🏘️${p.left.town} ➖${p.left.trail}</span>
+    ${V.army===p.id?'<span class="bonus" title="Strongest Watch: most guards (3+), 2 points">Watch +2</span>':''}${V.longest===p.id?'<span class="bonus" title="Longest Trail: 5+ trails in a row, 2 points">Trail +2</span>':''}</div></div>`).join('');
   renderActions(me);
   renderOffer(me);
   // log
   const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
   // hand
   $('cards').innerHTML = RES.map(r=>rcard(r, me.res[r], me.res[r]?'':'zero')).join('');
-  $('costs').innerHTML = `<b style="color:var(--text)">Costs</b><br>Trail ${costHTML(Engine.COST.trail)} · Hamlet ${costHTML(Engine.COST.hamlet)} (1 pt)<br>Town ${costHTML(Engine.COST.town)} (2 pts) · First to ${Engine.WIN_VP} points wins`;
+  renderCharters(me);
+  $('costs').innerHTML = `<b style="color:var(--text)">Costs</b><br>Trail ${costHTML(Engine.COST.trail)} · Hamlet ${costHTML(Engine.COST.hamlet)} (1 pt)<br>Town ${costHTML(Engine.COST.town)} (2 pts) · Charter ${costHTML(Engine.COST.charter)}<br>First to ${Engine.WIN_VP} points wins`;
   $('btnAgain').classList.toggle('hidden', !(V.phase==='over' && NET.role==='host'));
   if(V.phase==='play' && V.discard && V.discard[V.me]) showDiscard(me);
   else if(modalKind==='discard') closeModal();
@@ -981,7 +1118,8 @@ function renderActions(me){
   const A=$('actions');
   const dice = V.dice ? `<div id="dice"><div class="die">${V.dice[0]}</div><div class="die">${V.dice[1]}</div><span style="color:var(--muted)">= ${V.dice[0]+V.dice[1]}</span></div>` : '';
   if(V.phase!=='play' || !isMyTurn()){ A.innerHTML = dice || '<span style="color:var(--muted)">Not your turn.</span>'; return; }
-  if(!V.rolled){ A.innerHTML = '<button class="primary" id="aRoll" style="width:100%">🎲 Roll dice</button>'; $('aRoll').onclick=()=>send({type:'roll'}); return; }
+  if(V.freeTrails){ A.innerHTML = dice + '<span style="color:var(--muted)">Click a glowing edge to place a free trail.</span>'; return; }
+  if(!V.rolled && !V.mustRob){ A.innerHTML = '<button class="primary" id="aRoll" style="width:100%">🎲 Roll dice</button>'+(canPlayAny(me)?'<div class="note" style="margin-top:6px">You may play one charter before rolling.</div>':''); $('aRoll').onclick=()=>send({type:'roll'}); return; }
   if(V.discard || V.mustRob){ A.innerHTML = dice + `<span style="color:var(--muted)">${V.discard?'Waiting for discards…':'Click a tile on the map to send the raiders there.'}</span>`; return; }
   const can = k => me.left[k] && Engine.canPay(me, Engine.COST[k]) && Engine.legal(V, V.me, k).length;
   A.innerHTML = dice + `<div class="btns">
@@ -989,15 +1127,44 @@ function renderActions(me){
     <button id="bHamlet" ${can('hamlet')?'':'disabled'}>Hamlet<small>${costHTML(Engine.COST.hamlet)}</small></button>
     <button id="bTown" ${can('town')?'':'disabled'}>Town<small>${costHTML(Engine.COST.town)}</small></button>
     <button id="bBank">Bank trade<small>${bankRates(me)}</small></button>
+    <button id="bBuy" style="grid-column:1/3" ${Engine.canPay(me,Engine.COST.charter)&&V.devLeft?'':'disabled'}>Buy a charter<small>${costHTML(Engine.COST.charter)} · ${V.devLeft} left</small></button>
     <button id="bOffer" style="grid-column:1/3" ${Engine.total(me.res)?'':'disabled'}>Offer a trade to players<small>everyone can accept or decline</small></button></div>
     <button class="primary" id="bEnd">End turn</button>`;
   [['bTrail','trail'],['bHamlet','hamlet'],['bTown','town']].forEach(([id,k])=>{ const b=$(id); b.classList.toggle('on', mode===k);
     b.onclick=()=>{ mode = mode===k ? null : k; render(); }; });
   $('bBank').onclick=openBank;
   $('bOffer').onclick=openOffer;
+  $('bBuy').onclick=()=>send({type:'buyCharter'});
   $('bEnd').onclick=()=>{ mode=null; send({type:'endTurn'}); };
 }
 
+const CH = { guard:{ic:'🛡️',n:'Guard',d:'Move the raiders and steal a card. Counts towards the Strongest Watch.'},
+  monument:{ic:'🗿',n:'Monument',d:'+1 point, kept secret until the game ends.'},
+  causeway:{ic:'🛤️',n:'Causeway',d:'Build 2 trails for free.'},
+  bounty:{ic:'🎁',n:'Bounty',d:'Take any 2 resource cards from the bank.'},
+  embargo:{ic:'⚓',n:'Embargo',d:'Name a resource: every other player gives you all of theirs.'} };
+function canPlay(me, d){ return d!=='monument' && isMyTurn() && V.phase==='play' && !V.devPlayed && !V.discard && !V.mustRob && !V.freeTrails && me.dev[d]-me.newDev[d]>0; }
+function canPlayAny(me){ return Engine.DEV.some(d=>canPlay(me,d)); }
+function renderCharters(me){
+  const held=Engine.DEV.filter(d=>me.dev[d]>0);
+  $('charters').innerHTML = held.map(d=>`<div class="dcard" title="${CH[d].d}"><span class="ic">${CH[d].ic}</span>${CH[d].n}<span class="n">${me.dev[d]}</span>
+    ${d==='monument'?'<span class="new">+1 point</span>':me.dev[d]===me.newDev[d]?'<span class="new">new: next turn</span>':`<button class="primary" data-play="${d}" ${canPlay(me,d)?'':'disabled'}>Play</button>`}</div>`).join('')
+    || '<span style="color:var(--muted)">None yet</span>';
+  $('charters').querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>playCharter(b.dataset.play));
+}
+function playCharter(d){
+  if(d==='guard' || d==='causeway'){ send({type:'playCharter', card:d}); return; }
+  const pickRes=(title,note,n,done)=>{ const sel=[];
+    const draw=()=>{ $('modalBox').innerHTML=`<h2>${title}</h2><div class="note">${note}</div>
+      <div class="pickrow" style="margin-top:12px">${RES.map(r=>rcard(r, d==='bounty'?V.bank[r]:null, (d==='bounty'&&V.bank[r]<=sel.filter(x=>x===r).length?'off':'')+(sel.includes(r)?' sel':''))).join('')}</div>
+      <div class="note" style="margin-top:0">${sel.length?'Chosen: '+sel.map(r=>ICON[r]+' '+r).join(', '):''}</div>
+      <div class="row" style="margin-top:14px"><button id="pcClose" style="flex:1">Cancel</button><button class="primary" id="pcDo" style="flex:1" ${sel.length===n?'':'disabled'}>Play ${CH[d].n}</button></div>`;
+      $('modalBox').querySelectorAll('.pickrow .rcard:not(.off)').forEach(c=>c.onclick=()=>{ if(sel.length>=n) sel.shift(); sel.push(c.dataset.r); draw(); });
+      $('pcClose').onclick=closeModal; $('pcDo').onclick=()=>{ closeModal(); done(sel); }; };
+    openModal('charter',''); draw(); };
+  if(d==='bounty') pickRes('Bounty','Take any 2 cards from the bank (click the same one twice for 2 of a kind). Numbers show what the bank has.',2,sel=>send({type:'playCharter',card:'bounty',res:sel}));
+  if(d==='embargo') pickRes('Embargo','Name a resource. Every other player gives you all their cards of that kind.',1,sel=>send({type:'playCharter',card:'embargo',res:sel[0]}));
+}
 function resChips(o){ return RES.filter(r=>o[r]).map(r=>`<span class="chip">${o[r]}×${ICON[r]}</span>`).join(' '); }
 function renderOffer(me){
   const o=V.offer, sec=$('offerSec');
@@ -1076,14 +1243,14 @@ function playCues(){
 let modalKind=null;
 function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
 function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); }
-$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank','rob','offer'].includes(modalKind)) closeModal(); });
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank','rob','offer','charter'].includes(modalKind)) closeModal(); });
 
 function showResults(){
   if(modalKind==='results' || modalKind==='resultsClosed') return;
   const R=V.results;
   openModal('results', `<h2>🏆 ${V.winner===V.me?'You win!':esc(R[0].name)+' wins!'}</h2>
-   <table class="res"><tr><th>Player</th><th>Hamlets</th><th>Towns</th><th>Points</th></tr>
-   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.hamlets}</td><td>${r.towns}</td><td><b>${r.vp}</b></td></tr>`).join('')}</table>
+   <table class="res"><tr><th>Player</th><th>Hamlets</th><th>Towns</th><th>Monuments</th><th>Bonuses</th><th>Points</th></tr>
+   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.hamlets}</td><td>${r.towns}</td><td>${r.monuments||0}</td><td>${[r.army?'Watch +2':'',r.longest?'Trail +2':''].filter(Boolean).join(', ')||'—'}</td><td><b>${r.vp}</b></td></tr>`).join('')}</table>
    ${NET.role==='host' ? '' : '<div class="note">The host can start a rematch with the same players.</div>'}
    <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
      ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
@@ -1106,7 +1273,7 @@ function renderLobby(){
 }
 
 function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
- <p><b>Goal:</b> be the first to reach <b>${Engine.WIN_VP} points</b> on your own turn. Hamlets are worth 1, towns 2.</p>
+ <p><b>Goal:</b> be the first to reach <b>${Engine.WIN_VP} points</b> on your own turn. Hamlets are worth 1, towns 2, Strongest Watch and Longest Trail 2 each, Monuments 1.</p>
  <p><b>Setup:</b> each player places a hamlet and a trail next to it, then everyone does it again in reverse order. Your second hamlet gives you one card from each tile it touches.</p>
  <p><b>Your turn:</b> roll the dice. Every tile showing that number pays its resource to each hamlet (1) and town (2) on its corners — for everyone. Then build and trade as much as you like, and end your turn.</p>
  <ul><li><b>Trail</b> ${costHTML(Engine.COST.trail)} — along an edge, connected to your trails or buildings. Another player's building cuts your line.</li>
@@ -1115,6 +1282,10 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <li><b>Bank trade</b> — give 4 of one resource for 1 of another.</li></ul>
  <p><b>Trading with players:</b> on your turn (after rolling) you can offer cards to everyone. Each player accepts or declines; you then pick one of the players who accepted. Offers can't be countered, but you can withdraw and make a new one. Offers end with your turn.</p>
  <p><b>Harbours:</b> a hamlet or town on a harbour's corner improves your bank rate: <b>3:1</b> harbours take any 3 identical cards, <b>2:1</b> harbours take 2 of the shown resource.</p>
+ <p><b>Charters</b> ${costHTML(Engine.COST.charter)}: buy a random card from the deck of 25. You may play one per turn (not on the turn you bought it), even before rolling.
+ 🛡️ <b>Guard</b> (14): move the raiders and steal. 🛤️ <b>Causeway</b> (2): 2 free trails. 🎁 <b>Bounty</b> (2): take 2 cards from the bank. ⚓ <b>Embargo</b> (2): name a resource, everyone gives you all of theirs. 🗿 <b>Monument</b> (5): +1 point, secret until the end.</p>
+ <p><b>Strongest Watch</b> (+2 points): the first player to play 3 guards. Another player takes it by playing more guards than the holder.
+ <b>Longest Trail</b> (+2 points): the first player with 5+ trails in an unbroken line. Another player takes it with a strictly longer line. Another player's hamlet or town on your line breaks it.</p>
  <p><b>Seven — raiders!</b> Nothing is produced. Everyone holding more than 7 cards discards half (rounded down). Then the player who rolled moves the raiders ⚔️ to another tile and steals one random card from a player with a building on it. The raided tile produces nothing until the raiders move again.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
 $('btnRules').onclick=()=>openModal('rules', rulesHTML());

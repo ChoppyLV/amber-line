@@ -41,7 +41,13 @@ const Bot = (function () {
       return { type: 'replyTrade', id: o.id, accept: ok };
     }
     if (g.players[g.turn].id !== pid || g.discard) return null;
-    if (!g.rolled) return { type: 'roll' };
+    const can = d => !g.devPlayed && !g.freeTrails && !g.mustRob && p.dev[d] - p.newDev[d] > 0;
+    if (!g.rolled && !g.mustRob && !g.freeTrails) {
+      // play a guard first if the raiders sit on one of our tiles
+      const hurt = E.GEO.hexes[g.board.robber].verts.some(v => g.buildings[v] && g.buildings[v].owner === pid);
+      if (can('guard') && hurt) return { type: 'playCharter', card: 'guard' };
+      return { type: 'roll' };
+    }
     if (g.mustRob) { // hit the tile that hurts opponents most and doesn't touch us
       let bestH = -1, bestS = -1;
       E.GEO.hexes.forEach((h, hi) => {
@@ -52,6 +58,7 @@ const Bot = (function () {
       });
       return { type: 'moveRobber', hex: bestH, victim: pick(E.robVictims(g, pid, bestH)) };
     }
+    if (g.freeTrails) return { type: 'placeTrail', e: pick(E.legal(g, pid, 'trail')) };
     if (o && o.from === pid) { // our own offer: take the first accepter, or withdraw once everyone answered
       const acc = Object.keys(o.replies).find(id => o.replies[id] === 'accept');
       if (acc) return { type: 'confirmTrade', with: acc };
@@ -62,6 +69,19 @@ const Bot = (function () {
     if (p.left.town && towns.length && E.canPay(p, E.COST.town)) return { type: 'upgrade', v: best(g, towns) };
     if (p.left.hamlet && ham.length && E.canPay(p, E.COST.hamlet)) return { type: 'placeHamlet', v: best(g, ham) };
     if (p.left.trail && tr.length && E.canPay(p, E.COST.trail) && (!ham.length || Math.random() < 0.3)) return { type: 'placeTrail', e: pick(tr) };
+    // charters: play one if useful, buy one with spare cards
+    if (can('causeway') && p.left.trail && tr.length) return { type: 'playCharter', card: 'causeway' };
+    if (can('guard') && Math.random() < 0.3) return { type: 'playCharter', card: 'guard' };
+    if (goal && can('bounty')) {
+      const need = E.RES.filter(r => (p.res[r] || 0) < (goal[r] || 0) && g.bank[r] > 0);
+      const take = [need[0] || pick(E.RES.filter(r => g.bank[r] > 1)), need[1] || need[0] || pick(E.RES.filter(r => g.bank[r] > 1))];
+      if (take[0] && take[1] && (take[0] !== take[1] || g.bank[take[0]] > 1)) return { type: 'playCharter', card: 'bounty', res: take };
+    }
+    if (can('embargo')) {
+      const r = E.RES.slice().sort((a, b) => g.players.reduce((s, q) => s + (q.id === pid ? 0 : q.res[b]), 0) - g.players.reduce((s, q) => s + (q.id === pid ? 0 : q.res[a]), 0))[0];
+      return { type: 'playCharter', card: 'embargo', res: r };
+    }
+    if (g.devDeck.length && E.canPay(p, E.COST.charter) && (!goal || Math.random() < 0.5)) return { type: 'buyCharter' };
     if (goal) {
       const lack = E.RES.filter(r => (p.res[r] || 0) < (goal[r] || 0));
       const spare = E.RES.filter(r => p.res[r] > (goal[r] || 0));

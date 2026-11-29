@@ -7,7 +7,12 @@ const Engine = (function () {
     trail: { timber: 1, clay: 1 },
     hamlet: { timber: 1, clay: 1, fleece: 1, barley: 1 },
     town: { barley: 2, stone: 3 },
+    charter: { fleece: 1, barley: 1, stone: 1 },
   };
+  // charters (development cards)
+  const DEV = ['guard', 'monument', 'causeway', 'bounty', 'embargo'];
+  const DEV_COUNT = { guard: 14, monument: 5, causeway: 2, bounty: 2, embargo: 2 };
+  const ARMY_MIN = 3, TRAIL_MIN = 5, BONUS_VP = 2;
   const PIECES = { trail: 15, hamlet: 5, town: 4 };
   const BANK_EACH = 19, WIN_VP = 10, MIN_PLAYERS = 3, MAX_PLAYERS = 4;
   const PLAYER_COLORS = ['#d8413a', '#2d6ad3', '#f1ece0', '#e08a1a'];
@@ -53,6 +58,7 @@ const Engine = (function () {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
+  const emptyDev = () => { const o = {}; DEV.forEach(d => o[d] = 0); return o; };
   const emptyRes = () => { const o = {}; RES.forEach(r => o[r] = 0); return o; };
   const total = res => RES.reduce((s, r) => s + (res[r] || 0), 0);
 
@@ -76,7 +82,8 @@ const Engine = (function () {
 
   function newGame() {
     return { phase: 'lobby', players: [], board: null, buildings: {}, trails: {}, bank: null,
-      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, offer: null, turnOffers: 0, log: [], seq: 0, winner: null, results: null };
+      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, offer: null, turnOffers: 0,
+      devDeck: [], devPlayed: false, freeTrails: 0, army: null, longest: null, log: [], seq: 0, winner: null, results: null };
   }
   function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
 
@@ -84,7 +91,7 @@ const Engine = (function () {
     if (g.phase !== 'lobby') throw new Error('Game already started');
     if (g.players.length >= MAX_PLAYERS) throw new Error(`Game is full (${MAX_PLAYERS} players)`);
     g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, res: emptyRes(),
-      left: { ...PIECES }, online: true });
+      left: { ...PIECES }, online: true, dev: emptyDev(), newDev: emptyDev(), guards: 0 });
   }
 
   function rematch(g) {
@@ -104,6 +111,7 @@ const Engine = (function () {
     g.players.forEach((p, i) => p.color = PLAYER_COLORS[i]);
     g.board = makeBoard();
     g.bank = {}; RES.forEach(r => g.bank[r] = BANK_EACH);
+    g.devDeck = shuffle([].concat(...DEV.map(d => Array(DEV_COUNT[d]).fill(d))));
     const n = g.players.length, order = [];
     for (let i = 0; i < n; i++) order.push(i);
     for (let i = n - 1; i >= 0; i--) order.push(i);
@@ -150,10 +158,51 @@ const Engine = (function () {
   }
   function gain(g, p, r, n) { n = Math.min(n, g.bank[r]); p.res[r] += n; g.bank[r] -= n; return n; }
 
-  function vp(g, p) {
+  function publicVp(g, p) {
     let n = 0;
     for (const v in g.buildings) { const b = g.buildings[v]; if (b.owner === p.id) n += b.type === 'town' ? 2 : 1; }
+    if (g.army === p.id) n += BONUS_VP;
+    if (g.longest === p.id) n += BONUS_VP;
     return n;
+  }
+  function vp(g, p) { return publicVp(g, p) + (p.dev ? p.dev.monument : 0); }
+
+  // ---- longest trail: longest simple path over a player's trails; an opponent's building cuts it ----
+  function trailLength(g, pid) {
+    const mine = GEO.edges.map((E, i) => i).filter(e => g.trails[e] === pid);
+    if (!mine.length) return 0;
+    const used = new Set(); let best = 0;
+    const blocked = v => g.buildings[v] && g.buildings[v].owner !== pid;
+    function dfs(v, len) {
+      if (len > best) best = len;
+      if (len > 0 && blocked(v)) return; // can end at an opponent's building, not pass through
+      GEO.verts[v].edges.forEach(e => {
+        if (g.trails[e] !== pid || used.has(e)) return;
+        used.add(e); const E = GEO.edges[e]; dfs(E.a === v ? E.b : E.a, len + 1); used.delete(e);
+      });
+    }
+    const starts = new Set(); mine.forEach(e => { starts.add(GEO.edges[e].a); starts.add(GEO.edges[e].b); });
+    starts.forEach(v => dfs(v, 0));
+    return best;
+  }
+  function updateLongest(g) {
+    const len = {}; g.players.forEach(p => len[p.id] = trailLength(g, p.id));
+    const max = Math.max(...Object.values(len)), was = g.longest;
+    let now;
+    if (was && len[was] >= TRAIL_MIN && len[was] === max) now = was;           // holder keeps it on a tie
+    else if (max < TRAIL_MIN) now = null;
+    else { const top = g.players.filter(p => len[p.id] === max); now = top.length === 1 ? top[0].id : null; } // tie among others: nobody
+    if (now !== was) {
+      g.longest = now;
+      if (now) log(g, `${player(g, now).name} now has the Longest Trail (${len[now]}).`);
+      else log(g, 'Nobody holds the Longest Trail now.');
+    }
+  }
+  function updateArmy(g, p) {
+    const holder = g.army && player(g, g.army);
+    if (p.guards >= ARMY_MIN && g.army !== p.id && (!holder || p.guards > holder.guards)) {
+      g.army = p.id; log(g, `${p.name} now has the Strongest Watch (${p.guards} guards).`);
+    }
   }
 
   function produce(g, sum) {
@@ -184,7 +233,8 @@ const Engine = (function () {
   function finish(g, winner) {
     g.phase = 'over'; g.winner = winner.id;
     g.results = g.players.map(p => ({ id: p.id, name: p.name, color: p.color, vp: vp(g, p),
-      hamlets: PIECES.hamlet - p.left.hamlet, towns: PIECES.town - p.left.town })).sort((a, b) => b.vp - a.vp);
+      hamlets: PIECES.hamlet - p.left.hamlet, towns: PIECES.town - p.left.town, monuments: p.dev.monument,
+      army: g.army === p.id, longest: g.longest === p.id })).sort((a, b) => b.vp - a.vp);
     log(g, `${winner.name} reaches ${vp(g, winner)} points and wins!`);
   }
 
@@ -207,6 +257,7 @@ const Engine = (function () {
           if (needsSetup(g) !== 'hamlet') throw new Error('Place your trail first');
           if (v < 0 || v >= GEO.verts.length || !distanceOk(g, v)) throw new Error('Too close to another building');
           g.buildings[v] = { owner: p.id, type: 'hamlet' }; p.left.hamlet--; g.setup.last = v;
+          updateLongest(g);
           if (g.setup.step >= g.players.length) { // second hamlet: collect from its tiles
             const got = [];
             GEO.verts[v].hexes.forEach(hi => { const r = TERRAIN[g.board.hexes[hi].terrain]; if (r && gain(g, p, r, 1)) got.push(r); });
@@ -220,6 +271,7 @@ const Engine = (function () {
         pay(g, p, COST.hamlet);
         g.buildings[v] = { owner: p.id, type: 'hamlet' }; p.left.hamlet--;
         log(g, `${p.name} built a hamlet.`);
+        updateLongest(g);
         break;
       }
       case 'placeTrail': {
@@ -230,6 +282,7 @@ const Engine = (function () {
           if (!legal(g, pid, 'trail').includes(e)) throw new Error('The trail must touch the hamlet you just placed');
           g.trails[e] = p.id; p.left.trail--;
           log(g, `${p.name} placed a trail.`);
+          updateLongest(g);
           g.setup.last = null; g.setup.step++;
           if (g.setup.step >= g.setup.order.length) {
             g.phase = 'play'; g.setup = null; g.turn = 0; g.rolled = false;
@@ -237,12 +290,15 @@ const Engine = (function () {
           } else g.turn = g.setup.order[g.setup.step];
           break;
         }
-        requireMain(g, p);
+        const free = g.freeTrails > 0 && g.phase === 'play' && current(g) === p && !g.discard && !g.mustRob;
+        if (!free) requireMain(g, p);
         if (!p.left.trail) throw new Error('No trails left');
         if (e < 0 || e >= GEO.edges.length || !trailOk(g, pid, e)) throw new Error('A trail must connect to your trails or buildings');
-        pay(g, p, COST.trail);
+        if (free) g.freeTrails--; else pay(g, p, COST.trail);
         g.trails[e] = p.id; p.left.trail--;
-        log(g, `${p.name} built a trail.`);
+        if (!p.left.trail) g.freeTrails = 0;
+        log(g, `${p.name} built a trail${free ? ' (Causeway)' : ''}.`);
+        updateLongest(g);
         break;
       }
       case 'upgrade': {
@@ -258,6 +314,8 @@ const Engine = (function () {
       case 'roll': {
         if (g.phase !== 'play' || current(g) !== p) throw new Error('Not your turn');
         if (g.rolled) throw new Error('Already rolled');
+        if (g.mustRob) throw new Error('Move the raiders first');
+        if (g.freeTrails) throw new Error('Place your free trails first');
         const d = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
         g.dice = d; g.rolled = true;
         const sum = d[0] + d[1];
@@ -343,6 +401,47 @@ const Engine = (function () {
         log(g, `${p.name} traded ${resText(o.give)} to ${q.name} for ${resText(o.want)}.`);
         break;
       }
+      case 'buyCharter': {
+        requireMain(g, p);
+        if (!g.devDeck.length) throw new Error('No charters left');
+        pay(g, p, COST.charter);
+        const d = g.devDeck.pop();
+        p.dev[d]++; p.newDev[d]++;
+        log(g, `${p.name} bought a charter.`);
+        break;
+      }
+      case 'playCharter': {
+        if (g.phase !== 'play' || current(g) !== p) throw new Error('Not your turn');
+        if (g.discard || g.mustRob) throw new Error('Finish the raiders first');
+        if (g.freeTrails) throw new Error('Place your free trails first');
+        const d = a.card;
+        if (!DEV.includes(d) || d === 'monument') throw new Error('You cannot play that');
+        if (g.devPlayed) throw new Error('Only one charter per turn');
+        if (p.dev[d] - p.newDev[d] < 1) throw new Error(p.dev[d] ? 'You cannot play a charter on the turn you bought it' : 'You do not have that charter');
+        if (d === 'guard') {
+          p.guards++; g.mustRob = true;
+          log(g, `${p.name} played a Guard: move the raiders.`);
+          updateArmy(g, p);
+        } else if (d === 'causeway') {
+          if (!p.left.trail || !legal(g, p.id, 'trail').length) throw new Error('You have nowhere to build a trail');
+          g.freeTrails = Math.min(2, p.left.trail);
+          log(g, `${p.name} played a Causeway: ${g.freeTrails} free trail${g.freeTrails > 1 ? 's' : ''}.`);
+        } else if (d === 'bounty') {
+          const take = (Array.isArray(a.res) ? a.res : []).slice(0, 2);
+          if (take.length !== 2 || !take.every(r => RES.includes(r))) throw new Error('Pick two resources');
+          const need = {}; take.forEach(r => need[r] = (need[r] || 0) + 1);
+          if (RES.some(r => (need[r] || 0) > g.bank[r])) throw new Error('The bank does not have those');
+          take.forEach(r => gain(g, p, r, 1));
+          log(g, `${p.name} played a Bounty and took ${take.join(' and ')} from the bank.`);
+        } else if (d === 'embargo') {
+          const r = a.res;
+          if (!RES.includes(r)) throw new Error('Pick a resource');
+          let n = 0; g.players.forEach(q => { if (q !== p) { n += q.res[r]; p.res[r] += q.res[r]; q.res[r] = 0; } });
+          log(g, `${p.name} played an Embargo on ${r} and collected ${n}.`);
+        }
+        p.dev[d]--; g.devPlayed = true;
+        break;
+      }
       case 'bankTrade': {
         requireMain(g, p);
         const give = a.give, get = a.get;
@@ -356,7 +455,9 @@ const Engine = (function () {
       }
       case 'endTurn': {
         requireMain(g, p);
-        g.rolled = false; g.dice = null; g.offer = null; g.turnOffers = 0;
+        if (g.freeTrails) throw new Error('Place your free trails first');
+        g.rolled = false; g.dice = null; g.offer = null; g.turnOffers = 0; g.devPlayed = false;
+        p.newDev = emptyDev();
         g.turn = (g.turn + 1) % g.players.length;
         log(g, `${current(g).name}'s turn.`);
         break;
@@ -387,18 +488,21 @@ const Engine = (function () {
   function view(g, pid) {
     const over = g.phase === 'over';
     return {
-      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob, offer: g.offer,
+      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob, offer: g.offer, devLeft: g.devDeck.length, devPlayed: g.devPlayed,
+      freeTrails: g.freeTrails, army: g.army, longest: g.longest,
       board: g.board, buildings: g.buildings, trails: g.trails, bank: g.bank,
       log: g.log.slice(-40), winner: g.winner, results: g.results, me: pid,
       players: g.players.map(p => {
         const mine = p.id === pid;
         return { id: p.id, name: p.name, color: p.color, online: p.online, left: p.left,
-          resCount: total(p.res), vp: vp(g, p), res: mine || over ? p.res : null };
+          resCount: total(p.res), vp: mine || over ? vp(g, p) : publicVp(g, p), guards: p.guards, trailLen: trailLength(g, p.id),
+          devCount: DEV.reduce((s, d) => s + p.dev[d], 0), res: mine || over ? p.res : null,
+          dev: mine || over ? p.dev : null, newDev: mine ? p.newDev : null };
       }),
     };
   }
 
   return { RES, TERRAIN, COST, PIECES, WIN_VP, MIN_PLAYERS, MAX_PLAYERS, PLAYER_COLORS, GEO,
-    newGame, addPlayer, start, rematch, act, view, legal, canPay, tradeRate, portsOf, robVictims, vp, total, needsSetup };
+    DEV, ARMY_MIN, TRAIL_MIN, newGame, addPlayer, start, rematch, act, view, legal, trailLength, publicVp, canPay, tradeRate, portsOf, robVictims, vp, total, needsSetup };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

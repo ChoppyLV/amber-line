@@ -10,6 +10,8 @@ An island trading and building game for 3–4 players online, right in the brows
 
 Practice mode against two very dumb bots: `driftholm/index.html?sandbox`.
 
+Rules in short: roll for resources, build trails, hamlets and towns, trade with the bank, harbours and other players, buy charters. A 7 brings the raiders. First to 10 points on their own turn wins. The full rules are under **Rules** in the game.
+
 ## Development
 - `src/engine.js`: the rules engine (pure, host-authoritative). `src/bot.js`: a simple bot for tests and the sandbox.
 - `src/app.html`: UI plus networking. The networking is copied from Amber Line (peer id prefix `driftholm-v1-`, localStorage keys `drift-*`).
