@@ -497,6 +497,8 @@ const Engine = (function () {
         if (free) g.freeTrails--; else pay(g, p, COST.trail);
         g.trails[e] = p.id; p.left.trail--;
         if (!p.left.trail) g.freeTrails = 0;
+        // a Causeway's second trail may have nowhere to go: don't leave the turn stuck waiting for it
+        if (g.freeTrails && !legal(g, p.id, 'trail').length) { g.freeTrails = 0; log(g, `${p.name} has nowhere to build the second Causeway trail.`); }
         log(g, `${p.name} built a trail${free ? ' (Causeway)' : ''}.`);
         updateLongest(g);
         break;
