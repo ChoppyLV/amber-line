@@ -174,8 +174,40 @@ function pick(filter, n, maxUse) {
 const longT = pick(p => p[2] >= 18 && p[2] <= 24, 6, 1);
 const regT = pick(p => p[2] >= 5 && p[2] <= 13, 34, 3);
 const tickets = [...regT, ...longT].map((p, i) => ({ id: i, a: p[0], b: p[1], pts: p[2], long: p[2] >= 18 }));
-console.log('tickets', tickets.length, tickets.map(t => t.pts).sort((a, b) => a - b).join(','));
 console.log('unused cities', ids.filter(i => use[i] === 0));
+
+// ---- map balance additions (2026-11-29, from the chokepoint analysis in tests/test.js) ----
+// Appended AFTER the colour assignment and the ticket picking above, so every existing route keeps its id
+// and colour and every ticket stays the same. New routes get fixed colours. Ticket points are then
+// recomputed on the full graph (shortest paths change).
+const routeLen = (a, b) => { const A = outCities[a], B = outCities[b]; return Math.max(1, Math.min(6, Math.round((Math.hypot(A.x - B.x, A.y - B.y) - 30) / SEG))); };
+const EXTRA = [
+  // Stockholm–Tallinn sea route: Stockholm→Turku with Mariehamn blocked was a 21-train detour
+  { a: 'STO', b: 'TLL', color: 'gray', sea: true },
+  // Gdańsk–Königsberg becomes a double route (second lane): 8 tickets depended on the single 1-train lane.
+  // Blue: not the twin's yellow, not used at Gdańsk or Königsberg, least-used free colour.
+  { twinOf: ['GDA', 'KGD'], color: 'blue' },
+];
+for (const x of EXTRA) {
+  if (x.twinOf) {
+    const [a, b] = x.twinOf, base = routes.find(r => r.a === a && r.b === b && r.twin === null);
+    if (!base) throw new Error('no single route ' + a + '-' + b);
+    if (base.color === x.color) throw new Error('twin colour clash ' + a + '-' + b);
+    const r = { id: rid++, a, b, len: base.len, color: x.color, lane: 1, twin: base.id, sea: base.sea };
+    base.lane = -1; base.twin = r.id; routes.push(r);
+  } else {
+    if (routes.some(r => (r.a === x.a && r.b === x.b) || (r.a === x.b && r.b === x.a))) throw new Error('route exists ' + x.a + '-' + x.b);
+    routes.push({ id: rid++, a: x.a, b: x.b, len: routeLen(x.a, x.b), color: x.color, lane: 0, twin: null, sea: !!x.sea });
+  }
+  const r = routes[routes.length - 1];
+  console.log('added route', r.id, r.a + '-' + r.b, 'len', r.len, r.color, r.twin !== null ? '(second lane of ' + r.twin + ')' : '');
+}
+// recompute ticket points on the full graph
+ids.forEach(i => adj[i] = []);
+routes.forEach(r => { adj[r.a].push([r.b, r.len]); adj[r.b].push([r.a, r.len]); });
+ids.forEach(i => D[i] = dijkstra(i));
+tickets.forEach(t => { const p = D[t.a][t.b]; if (p !== t.pts) console.log('ticket', t.id, t.a + '-' + t.b, t.pts, '→', p); t.pts = p; });
+console.log('routes', routes.length, 'tickets', tickets.length, tickets.map(t => t.pts).sort((a, b) => a - b).join(','));
 
 const polys = (arr) => arr.map(poly => poly.map(([lon, lat]) => tr(proj(lon, lat))));
 const map = { W, H, cities: outCities, routes, tickets, sea: polys(sea), islands: polys(islands), lakes: polys(lakes) };

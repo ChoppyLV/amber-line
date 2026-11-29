@@ -44,5 +44,25 @@ const v=E.view(g,'a'); const hid=v.players.find(p=>p.id==='b').hand===null, vis=
     && Object.keys(g.claimed).length===0 && g.results===null && g.deck.length===0;
   E.start(g); console.log('rematch ok:', ok && g.phase==='setup'); if(!(ok && g.phase==='setup')) bad++;
 }
+// ---------------- map chokepoints ----------------
+// Cut each route (one lane; the other lane of a double stays open, as in 4–5 player games) and measure, for every
+// ticket, how many extra trains its shortest connection needs. Printed so map edits show their effect.
+function chokepoints(map, cut) {
+  const ids = Object.keys(map.cities), adj = {}; ids.forEach(i => adj[i] = []);
+  map.routes.forEach(r => { if (cut && cut.includes(r.id)) return; adj[r.a].push([r.b, r.len]); adj[r.b].push([r.a, r.len]); });
+  const dist = src => { const d = Object.fromEntries(ids.map(i => [i, Infinity])), done = new Set(); d[src] = 0;
+    while (done.size < ids.length) { let u = null; for (const i of ids) if (!done.has(i) && (u === null || d[i] < d[u])) u = i; if (d[u] === Infinity) break; done.add(u); for (const [v, w] of adj[u]) if (d[u] + w < d[v]) d[v] = d[u] + w; }
+    return d; };
+  const cache = {}; return t => { cache[t.a] = cache[t.a] || dist(t.a); return cache[t.a][t.b]; };
+}
+const base = chokepoints(MAP);
+const choke = MAP.routes.map(r => {
+  const f = chokepoints(MAP, [r.id]); let n = 0, extra = 0, worst = 0, cutOff = 0;
+  MAP.tickets.forEach(t => { const d = f(t) - base(t); if (d > 0) { n++; if (d === Infinity) cutOff++; else { extra += d; worst = Math.max(worst, d); } } });
+  return { r, n, extra, worst, cutOff };
+}).filter(x => x.n).sort((a, b) => b.n - a.n || b.extra - a.extra);
+console.log('top 5 chokepoints (route cut → tickets affected, extra trains in total / worst ticket):');
+choke.slice(0, 5).forEach(x => console.log(`  ${MAP.cities[x.r.a].name}–${MAP.cities[x.r.b].name} (${x.r.len}, ${x.r.color}${x.r.twin !== null ? ', one lane of a double' : ''}): ${x.n} tickets, +${x.extra} trains, worst +${x.worst}${x.cutOff ? ', ' + x.cutOff + ' cut off!' : ''}`));
+if (choke.some(x => x.cutOff)) { bad++; console.log('A single route cut disconnects a ticket'); }
 // exit code for npm test
 if(errors||early||bad){ console.log('FAILED', {errors, early, bad}); process.exit(1); }
