@@ -503,6 +503,65 @@ const ICE = { iceServers: [
 ], ...(/[?&]relay\b/.test(location.search) ? { iceTransportPolicy: 'relay' } : {}) };
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 
+
+// ---------------- TRANSPORT ----------------
+// Two interchangeable transports with the same small PeerJS-like API:
+//  * 'peer' (default, e.g. on GitHub Pages): PeerJS public broker + WebRTC + Metered TURN.
+//  * 'ws'   (self-hosted, server/server.js): every message goes through our own WebSocket relay
+//           on the same server that serves the page. No third-party services, no WebRTC, works
+//           behind any NAT and where PeerJS/Metered are blocked.
+// server/server.js injects window.AMBER_TRANSPORT='ws'. Override with ?transport=ws|peer.
+const TRANSPORT = (location.search.match(/[?&]transport=(ws|peer)\b/)||[])[1] || window.AMBER_TRANSPORT || 'peer';
+function Emitter(){ const h={}; return { on(ev,fn){ (h[ev]=h[ev]||[]).push(fn); return this; }, emit(ev,...a){ (h[ev]||[]).slice().forEach(fn=>{ try{ fn(...a); }catch(e){ console.error(e); } }); } }; }
+function wsUrl(){ return (location.protocol==='https:'?'wss://':'ws://') + location.host + '/ws'; }
+// Host side: one WebSocket registers the room; each joined player is a virtual connection.
+function WsPeer(id){
+  const self = Object.assign(Emitter(), { id, destroyed:false, conns:new Map(), ws:null });
+  function hostConn(cid){
+    const c = Object.assign(Emitter(), { open:true, peer:cid,
+      send(data){ if(self.ws && self.ws.readyState===1) self.ws.send(JSON.stringify({op:'msg', to:cid, data})); },
+      close(){ if(!c.open) return; c.open=false; if(self.ws && self.ws.readyState===1) self.ws.send(JSON.stringify({op:'kick', id:cid})); c.emit('close'); } });
+    return c;
+  }
+  function dropAll(){ for(const c of self.conns.values()){ if(c.open){ c.open=false; c.emit('close'); } } self.conns.clear(); }
+  function openSocket(){
+    let opened=false;
+    const ws = new WebSocket(wsUrl()); self.ws = ws;
+    ws.onopen = ()=>{ if(id) ws.send(JSON.stringify({op:'host', room:id})); else { opened=true; self.emit('open', null); } };
+    ws.onmessage = ev=>{
+      let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+      if(m.op==='hosted'){ opened=true; self.emit('open', id); }
+      else if(m.op==='error' && m.code==='taken'){ self.emit('error', {type:'unavailable-id'}); }
+      else if(m.op==='peer-open'){ const c=hostConn(m.id); self.conns.set(m.id,c); self.emit('connection', c); setTimeout(()=>c.emit('open'),0); }
+      else if(m.op==='peer-close'){ const c=self.conns.get(m.id); if(c){ self.conns.delete(m.id); if(c.open){ c.open=false; c.emit('close'); } } }
+      else if(m.op==='msg'){ const c=self.conns.get(m.from); if(c) c.emit('data', m.data); }
+    };
+    ws.onclose = ()=>{ if(self.ws!==ws) return; dropAll(); if(self.destroyed) return;
+      if(opened) self.emit('disconnected'); else self.emit('error', {type:'network'}); };
+  }
+  self.reconnect = ()=>{ if(!self.destroyed){ try{ self.ws && self.ws.close(); }catch(e){} openSocket(); } };
+  self.destroy = ()=>{ self.destroyed=true; dropAll(); try{ self.ws && self.ws.close(); }catch(e){} };
+  // Client side: each connection to a host is its own WebSocket.
+  self.connect = (room)=>{
+    const ws = new WebSocket(wsUrl());
+    const c = Object.assign(Emitter(), { open:false, peer:room,
+      send(data){ if(ws.readyState===1) ws.send(JSON.stringify({op:'msg', data})); },
+      close(){ try{ ws.close(); }catch(e){} } });
+    ws.onopen = ()=>ws.send(JSON.stringify({op:'join', room}));
+    ws.onmessage = ev=>{
+      let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+      if(m.op==='joined'){ c.open=true; c.emit('open'); }
+      else if(m.op==='error' && m.code==='no-room'){ self.emit('error', {type:'peer-unavailable'}); try{ ws.close(); }catch(e){} }
+      else if(m.op==='msg'){ c.emit('data', m.data); }
+    };
+    ws.onclose = ()=>{ const was=c.open; c.open=false; if(was) c.emit('close'); };
+    return c;
+  };
+  setTimeout(openSocket, 0);
+  return self;
+}
+const PeerImpl = TRANSPORT==='ws' ? WsPeer : (typeof Peer==='undefined' ? null : Peer);
+
 let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
 let G = null;      // host only: full state
 let V = null;      // the view we render
@@ -524,8 +583,8 @@ function hostStart(name, resume){
   getIce().then(ice=>{ NET.ice = ice; openHostPeer(code, 0); });
 }
 function openHostPeer(code, attempt){
-  if(typeof Peer==='undefined'){ toast('Could not load the networking library — check your internet connection.'); return; }
-  const peer = new Peer(PREFIX+code, { config: NET.ice || ICE, ...PEER_OPTS });
+  if(!PeerImpl){ toast('Could not load the networking library — check your internet connection.'); return; }
+  const peer = TRANSPORT==='ws' ? new WsPeer(PREFIX+code) : new Peer(PREFIX+code, { config: NET.ice || ICE, ...PEER_OPTS });
   NET.peer = peer;
   peer.on('open', ()=>{ NET.code=code; hostBroadcast(); toast('Game hosted — code '+code, true); });
   peer.on('error', e=>{
@@ -585,19 +644,19 @@ function joinFail(msg){
   NET.role=null; NET.stage=0; $('btnJoin').disabled=false; $('btnJoin').textContent='Join';
 }
 async function clientJoin(code, name){
-  if(typeof Peer==='undefined'){ joinFail('Could not load the networking library — check your internet connection.'); return; }
+  if(!PeerImpl){ joinFail('Could not load the networking library — check your internet connection.'); return; }
   if(NET.role) return;
   NET.role='client'; NET.code=code; NET.stage=0;
   $('btnJoin').disabled=true; $('btnJoin').textContent='Joining…';
   joinStatus('Step 1/3: contacting the matchmaking server…');
   let token = store.get('amber-token-'+code); if(!token){ token=rid()+rid(); store.set('amber-token-'+code, token); }
   NET.ice = await getIce();
-  NET.peer = new Peer(undefined, { config: NET.ice, ...PEER_OPTS });
+  NET.peer = TRANSPORT==='ws' ? new WsPeer(undefined) : new Peer(undefined, { config: NET.ice, ...PEER_OPTS });
   clearTimeout(NET.joinTimer);
   NET.joinTimer = setTimeout(()=>{
     if(V) return;
-    if(NET.stage===0) joinFail('Could not reach the matchmaking server. Check your internet, turn off adblock/VPN for this page, and try again.');
-    else if(NET.stage===1) joinFail('Found game '+code+' but could not connect to the host. Your networks are blocking a direct connection (common on mobile data and work Wi-Fi). Try again, or try a different network.');
+    if(NET.stage===0) joinFail(TRANSPORT==='ws' ? 'Could not reach the game server. Check your internet and try again.' : 'Could not reach the matchmaking server. Check your internet, turn off adblock/VPN for this page, and try again.');
+    else if(NET.stage===1) joinFail(TRANSPORT==='ws' ? 'Reached the game server but could not join game '+code+'. Try again.' : 'Found game '+code+' but could not connect to the host. Your networks are blocking a direct connection (common on mobile data and work Wi-Fi). Try again, or try a different network.');
     else joinFail('Connected, but the host did not answer. Ask the host to reload and resume the game.');
   }, 20000);
   NET.peer.on('open', ()=>{ NET.stage=1; joinStatus('Step 2/3: found the server, connecting to host '+code+'…'); connectToHost(name, token); });

@@ -1,9 +1,10 @@
 import asyncio
 from playwright.async_api import async_playwright
-URL='http://127.0.0.1:8080/index.html?peerhost=127.0.0.1:9000'
+import os
+URL=os.environ.get('URL','http://127.0.0.1:8080/index.html?peerhost=127.0.0.1:9000')
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await p.chromium.launch(**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {}))
         errs=[]
         async def mk(name):
             ctx = await b.new_context(viewport={'width':1300,'height':900})

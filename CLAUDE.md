@@ -8,16 +8,33 @@ Train-route board game (base rules of the classic genre) on an original Baltic-c
 - `src/app.html` — UI + networking template. Placeholders `__MAP__` and `__ENGINE__` are filled in by the build.
 - `src/build.js` — inlines PeerJS + map + engine → **`index.html`** at the repo root (that's what GitHub Pages serves). Run: `npm run build`
 - `tests/test.js` — 600 simulated bot games, checks for invariant violations. Run: `npm test`
-- `tests/p2p.py`, `tests/end.py` — Playwright browser tests. They need a local PeerJS server (`npm run peer-server`, port 9000) and `python3 -m http.server 8080`. The page uses a local peer server when given `?peerhost=127.0.0.1:9000`.
+- `server/server.js` — self-hosted server: serves `index.html` + WebSocket message relay (see Networking). Run: `npm start`
+- `tests/p2p.py`, `tests/end.py` — Playwright browser tests. PeerJS mode needs a local PeerJS server (`npm run peer-server`, port 9000) and `python3 -m http.server 8080`. The page uses a local peer server when given `?peerhost=127.0.0.1:9000`. Self-hosted mode: `PORT=8090 npm start`, then `URL=http://127.0.0.1:8090/ python3 tests/p2p.py`. Set `CHROME=/path/to/chrome` if Playwright's bundled browser isn't installed.
 
 ## Networking
-- PeerJS public broker for signalling. The host's browser holds the full game state and runs the engine. Clients send actions and get back per-player views.
-- Peer id: `amberline-v1-<CODE>`. Clients reconnect using a token stored in localStorage. The host autosaves to localStorage, and the landing page offers "Resume".
-- TURN relay: Metered (workspace "choppy", trial tier) with static credentials in `app.html`. `?relay` forces relay-only, for testing.
-- `?sandbox` = solo practice game against a dumb bot.
+The host's browser holds the full game state and runs the engine. Clients send actions and get back per-player views. There are two interchangeable **transports** in `src/app.html` (section "TRANSPORT"). Both expose the same small PeerJS-like API (`peer.on('open'|'connection'|'error'|'disconnected')`, `peer.connect()`, `conn.send/on('data'|'open'|'close')`), so the game code doesn't care which one is used:
+
+1. **`peer`** (default; used on GitHub Pages): PeerJS public broker (`0.peerjs.com`) for signalling, then direct WebRTC between browsers. TURN relay is Metered (workspace "choppy", trial tier) with static credentials in `app.html`. `?relay` forces relay-only, for testing. `?peerhost=host:port` points at a custom PeerJS server (used by the tests).
+2. **`ws`** (self-hosted; no third-party services): `server/server.js` serves `index.html` and relays every game message over its own WebSocket (`/ws`). No PeerJS, no WebRTC, no STUN/TURN, no Metered. It works behind any NAT and in countries where PeerJS/Metered are blocked (e.g. Russia). The server injects `window.AMBER_TRANSPORT="ws"` into the page, so players just open the server's URL. `?transport=ws|peer` overrides.
+
+Common to both:
+- Room id: `amberline-v1-<CODE>`. Clients reconnect using a token stored in localStorage. The host autosaves to localStorage, and the landing page offers "Resume".
+- `?sandbox` = solo practice game against a dumb bot (no network).
+
+### Self-hosted server (`server/server.js`)
+- Run: `npm install --omit=dev` then `PORT=8080 node server/server.js` (or `npm start`). Env: `PORT` (default 8080), `HOST` (default 0.0.0.0).
+- Serves only `/` (`index.html`, read on every request, so `git pull` goes live without a restart) and `/health`. Everything else is 404.
+- WS protocol (JSON): host → `{op:'host', room}` ← `{op:'hosted'}` / `{op:'error', code:'taken'}`; player → `{op:'join', room}` ← `{op:'joined'}` / `{op:'error', code:'no-room'}`; server → host `{op:'peer-open'|'peer-close', id}`; messages `{op:'msg', data}` (player→host, server adds `from`) and `{op:'msg', to, data}` (host→player).
+- If the host disconnects, the room is closed. Players keep retrying, so when the host reloads and clicks "Resume", everyone reconnects automatically. A server restart recovers the same way (tested).
+- Limits: 512 KB per message, 8 connections per room, 200 rooms. Heartbeat ping every 30 s drops dead sockets.
+- HTTPS: put it behind Caddy/nginx with TLS. The page then uses `wss://` automatically. The proxy must forward WebSocket upgrades on `/ws`.
+- Keep it running with systemd/pm2/Docker. Never run `npm install` or repo scripts automatically on `git pull`; only `index.html` changes need to go live.
 
 ## Workflow
 Edit `src/`, run `npm run build`, run `npm test`, commit `index.html` together with the source. Don't push mid-playtest. Keep scope small. See TODO.md.
+
+## Changelog
+- 2026-11-29: Added the self-hosted `ws` transport + `server/server.js` (works without VPN or third-party services, e.g. from Russia). PeerJS mode on GitHub Pages is unchanged. Both modes pass the 3-player browser test; ws mode also passes host reload/resume and server restart.
 
 ## Working rules
 - You may push to amber-line without asking.
