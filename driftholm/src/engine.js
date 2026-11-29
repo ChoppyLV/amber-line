@@ -2,6 +2,7 @@
 const Engine = (function () {
   const RES = ['timber', 'clay', 'fleece', 'barley', 'stone'];
   const TERRAIN = { forest: 'timber', claypit: 'clay', meadow: 'fleece', field: 'barley', crag: 'stone', dunes: null };
+  const TERRAIN_NAME = { forest: 'Pinewood', claypit: 'Claybank', meadow: 'Meadow', field: 'Barley field', crag: 'Crag', dunes: 'Dunes' };
   const COST = {
     trail: { timber: 1, clay: 1 },
     hamlet: { timber: 1, clay: 1, fleece: 1, barley: 1 },
@@ -66,12 +67,16 @@ const Engine = (function () {
       if (!GEO.hexes.some((h, i) => hot(i) && h.nb.some(j => hot(j)))) break; // no adjacent 6/8
     }
     const hexes = terr.map((t, i) => ({ terrain: t, num: nums[i] }));
-    return { hexes, robber: terr.indexOf('dunes') };
+    // 9 harbours spread evenly around the coast (every 3–4 coastal edges, so no two share a corner)
+    const types = shuffle(['any', 'any', 'any', 'any'].concat(RES));
+    const k = Math.floor(Math.random() * GEO.coast.length);
+    const ports = types.map((type, i) => ({ edge: GEO.coast[(Math.round(i * GEO.coast.length / 9) + k) % GEO.coast.length], type }));
+    return { hexes, robber: terr.indexOf('dunes'), ports };
   }
 
   function newGame() {
     return { phase: 'lobby', players: [], board: null, buildings: {}, trails: {}, bank: null,
-      turn: 0, rolled: false, dice: null, setup: null, log: [], seq: 0, winner: null, results: null };
+      turn: 0, rolled: false, dice: null, setup: null, discard: null, mustRob: false, log: [], seq: 0, winner: null, results: null };
   }
   function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
 
@@ -187,6 +192,8 @@ const Engine = (function () {
     if (g.phase !== 'play') throw new Error('Not in play');
     if (current(g) !== p) throw new Error('Not your turn');
     if (!g.rolled) throw new Error('Roll the dice first');
+    if (g.discard) throw new Error('Waiting for players to discard');
+    if (g.mustRob) throw new Error('Move the raiders first');
   }
 
   function act(g, pid, a) {
@@ -255,8 +262,45 @@ const Engine = (function () {
         g.dice = d; g.rolled = true;
         const sum = d[0] + d[1];
         log(g, `${p.name} rolled ${sum}.`);
-        if (sum !== 7) produce(g, sum);
-        else log(g, 'Seven! Calm seas this time — nothing happens.');
+        if (sum !== 7) { produce(g, sum); break; }
+        // seven: everyone holding more than 7 cards discards half, then the raiders move
+        const dis = {};
+        g.players.forEach(q => { const n = total(q.res); if (n > 7) dis[q.id] = Math.floor(n / 2); });
+        g.discard = Object.keys(dis).length ? dis : null;
+        g.mustRob = true;
+        log(g, 'Seven! Raiders land.' + (g.discard ? ' ' + Object.keys(dis).map(id => `${player(g, id).name} must discard ${dis[id]}`).join(', ') + '.' : ''));
+        break;
+      }
+      case 'discard': {
+        const need = g.discard && g.discard[p.id];
+        if (!need) throw new Error('You do not need to discard');
+        const give = {}; let n = 0;
+        RES.forEach(r => { const k = Math.max(0, a.res && a.res[r] | 0); give[r] = k; n += k; });
+        if (n !== need) throw new Error(`Discard exactly ${need} cards`);
+        pay(g, p, give);
+        delete g.discard[p.id];
+        if (!Object.keys(g.discard).length) g.discard = null;
+        log(g, `${p.name} discarded ${need} cards.`);
+        break;
+      }
+      case 'moveRobber': {
+        if (g.phase !== 'play' || current(g) !== p) throw new Error('Not your turn');
+        if (!g.mustRob) throw new Error('You cannot move the raiders now');
+        if (g.discard) throw new Error('Waiting for players to discard');
+        const h = a.hex | 0;
+        if (h < 0 || h >= GEO.hexes.length || h === g.board.robber) throw new Error('Move the raiders to a different tile');
+        const vics = robVictims(g, p.id, h);
+        let msg = `${p.name} sent the raiders to the ${TERRAIN_NAME[g.board.hexes[h].terrain]} (${g.board.hexes[h].num || "–"})`;
+        if (vics.length) {
+          if (!vics.includes(a.victim)) throw new Error('Pick a player to rob');
+          const v = player(g, a.victim);
+          const bag = []; RES.forEach(r => { for (let i = 0; i < v.res[r]; i++) bag.push(r); });
+          const r = bag[Math.floor(Math.random() * bag.length)];
+          v.res[r]--; p.res[r]++;
+          msg += ` and stole a card from ${v.name}`;
+        }
+        g.board.robber = h; g.mustRob = false;
+        log(g, msg + '.');
         break;
       }
       case 'bankTrade': {
@@ -283,13 +327,25 @@ const Engine = (function () {
     g.seq++;
   }
 
-  function tradeRate(g, p, res) { return 4; }
+  // players (other than pid) with a building on hex h and at least one card (works on state or view)
+  function robVictims(g, pid, h) {
+    const ids = new Set();
+    GEO.hexes[h].verts.forEach(v => { const b = g.buildings[v]; if (b && b.owner !== pid) ids.add(b.owner); });
+    return g.players.filter(q => ids.has(q.id) && (q.res ? total(q.res) : q.resCount) > 0).map(q => q.id);
+  }
+  function portsOf(g, pid) {
+    return (g.board.ports || []).filter(pt => { const E = GEO.edges[pt.edge]; return [E.a, E.b].some(v => g.buildings[v] && g.buildings[v].owner === pid); }).map(pt => pt.type);
+  }
+  function tradeRate(g, p, res) {
+    const ps = portsOf(g, p.id);
+    return ps.includes(res) ? 2 : ps.includes('any') ? 3 : 4;
+  }
 
   // what a given player is allowed to see
   function view(g, pid) {
     const over = g.phase === 'over';
     return {
-      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup,
+      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup, discard: g.discard, mustRob: g.mustRob,
       board: g.board, buildings: g.buildings, trails: g.trails, bank: g.bank,
       log: g.log.slice(-40), winner: g.winner, results: g.results, me: pid,
       players: g.players.map(p => {
@@ -301,6 +357,6 @@ const Engine = (function () {
   }
 
   return { RES, TERRAIN, COST, PIECES, WIN_VP, MIN_PLAYERS, MAX_PLAYERS, PLAYER_COLORS, GEO,
-    newGame, addPlayer, start, rematch, act, view, legal, canPay, tradeRate, vp, total, needsSetup };
+    newGame, addPlayer, start, rematch, act, view, legal, canPay, tradeRate, portsOf, robVictims, vp, total, needsSetup };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

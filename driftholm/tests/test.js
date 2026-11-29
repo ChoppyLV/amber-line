@@ -41,16 +41,17 @@ for (let i = 0; i < 200; i++) {
 }
 
 // ---- simulated games ----
-let games = 0, stuck = 0, errors = 0, turnsTot = 0;
+let games = 0, stuck = 0, errors = 0, turnsTot = 0, sevens = 0;
 for (let n = 0; n < 400; n++) {
   const N = 3 + (n % 2);
   const g = newStarted(N);
   let steps = 0;
   while (g.phase !== 'over' && steps < 20000) {
     steps++;
-    const p = g.players[g.turn];
+    const p = g.discard ? g.players.find(q => g.discard[q.id]) : g.players[g.turn];
     const a = Bot.next(g, p.id);
-    try { E.act(g, p.id, a); } catch (e) { errors++; if (errors < 8) console.log('ERR', e.message, JSON.stringify(a)); E.act(g, p.id, g.rolled ? { type: 'endTurn' } : { type: 'roll' }); }
+    try { E.act(g, p.id, a); } catch (e) { errors++; if (errors < 8) console.log('ERR', e.message, JSON.stringify(a)); break; }
+    if (a.type === 'roll' && g.dice[0] + g.dice[1] === 7) sevens++;
     if (a.type === 'endTurn') turnsTot++;
     if (steps % 50 === 0) invariants(g, 'game' + n);
   }
@@ -61,10 +62,11 @@ for (let n = 0; n < 400; n++) {
   check('winner has 10+', E.vp(g, w) >= 10);
   JSON.stringify(E.view(g, 'p0'));
 }
-// M1 has no discarding on 7 and no extra VP sources, so dumb bots can hoard the bank dry or box themselves in.
-check('games mostly finish', stuck <= 40, stuck);
+// No extra VP sources yet (dev cards come in M4), so dumb bots can still box themselves in now and then.
+check('games mostly finish', stuck <= 20, stuck);
+check('sevens happened', sevens > 100, sevens);
 check('no bot errors', errors === 0, errors);
-console.log({ games, stuck, errors, avgTurns: (turnsTot / Math.max(1, games)).toFixed(0) });
+console.log({ games, stuck, errors, sevens, avgTurns: (turnsTot / Math.max(1, games)).toFixed(0) });
 
 // ---- targeted rules ----
 { // setup: snake order, second hamlet pays out, trail must touch the new hamlet
@@ -129,6 +131,79 @@ console.log({ games, stuck, errors, avgTurns: (turnsTot / Math.max(1, games)).to
   const legal = E.legal(g, 'a', 'trail');
   check('opponent building blocks trail', beyondB.every(e => !legal.includes(e)));
   check('trail extends from free end', G.verts[E0.a].edges.filter(e => e !== e0).every(e => legal.includes(e)));
+}
+{ // seven: discard half (rounded down) if over 7, then the raiders move and steal
+  const g = newStarted(3);
+  while (g.phase === 'setup') { const p = g.players[g.turn]; E.act(g, p.id, Bot.next(g, p.id)); }
+  const [a, b, c] = g.players;
+  const give = (p, res) => E.RES.forEach(r => { g.bank[r] += p.res[r]; p.res[r] = 0; const n = res[r] || 0; p.res[r] = n; g.bank[r] -= n; });
+  give(a, { timber: 9 }); give(b, { clay: 4, stone: 3 }); give(c, { fleece: 5, barley: 4 });
+  const rnd = Math.random; let k = 0; Math.random = () => [0.1, 0.99][k++ % 2]; // 1 + 6
+  E.act(g, a.id, { type: 'roll' }); Math.random = rnd;
+  check('rolled 7', g.dice[0] + g.dice[1] === 7);
+  check('discard list', g.discard && g.discard[a.id] === 4 && g.discard[c.id] === 4 && !g.discard[b.id], JSON.stringify(g.discard));
+  let t1 = false; try { E.act(g, a.id, { type: 'endTurn' }); } catch (e) { t1 = true; }
+  check('cannot end turn before discards', t1);
+  let t2 = false; try { E.act(g, c.id, { type: 'discard', res: { fleece: 3 } }); } catch (e) { t2 = true; }
+  check('must discard exact count', t2);
+  let t3 = false; try { E.act(g, b.id, { type: 'discard', res: { clay: 1 } }); } catch (e) { t3 = true; }
+  check('only listed players discard', t3);
+  E.act(g, a.id, { type: 'discard', res: { timber: 4 } });
+  let t4 = false; try { E.act(g, a.id, { type: 'moveRobber', hex: 0 }); } catch (e) { t4 = true; }
+  check('raiders wait for all discards', t4);
+  E.act(g, c.id, { type: 'discard', res: { fleece: 2, barley: 2 } });
+  check('discards done', g.discard === null && a.res.timber === 5 && E.total(c.res) === 5);
+  // move onto a tile next to b's building and steal
+  const bv = +Object.keys(g.buildings).find(v => g.buildings[v].owner === b.id);
+  const h = E.GEO.verts[bv].hexes.find(hi => hi !== g.board.robber && !E.GEO.hexes[hi].verts.some(v => g.buildings[v] && g.buildings[v].owner === a.id));
+  if (h !== undefined) {
+    let t5 = false; try { E.act(g, a.id, { type: 'moveRobber', hex: g.board.robber }); } catch (e) { t5 = true; }
+    check('raiders must move', t5);
+    let t6 = false; try { E.act(g, a.id, { type: 'moveRobber', hex: h, victim: a.id }); } catch (e) { t6 = true; }
+    check('cannot rob yourself', t6);
+    const before = E.total(a.res);
+    E.act(g, a.id, { type: 'moveRobber', hex: h, victim: b.id });
+    check('stole one card', E.total(a.res) === before + 1 && E.total(b.res) === 6 && g.board.robber === h && !g.mustRob);
+    invariants(g, 'seven');
+  }
+}
+{ // a raided tile produces nothing; the same number elsewhere still pays
+  const g = newStarted(3);
+  g.phase = 'play'; g.setup = null; g.turn = 0;
+  const p = g.players[0];
+  const h = g.board.hexes.findIndex((H, hi) => H.num && H.num !== 7 && g.board.hexes.some((K, ki) => ki !== hi && K.num === H.num));
+  const other = g.board.hexes.findIndex((K, ki) => ki !== h && K.num === g.board.hexes[h].num);
+  const v1 = E.GEO.hexes[h].verts.find(v => E.GEO.verts[v].hexes.every(x => x === h || g.board.hexes[x].num !== g.board.hexes[h].num));
+  const v2 = E.GEO.hexes[other].verts.find(v => E.GEO.verts[v].hexes.every(x => x === other || g.board.hexes[x].num !== g.board.hexes[h].num) && !E.GEO.verts[v].adj.includes(v1) && v !== v1);
+  g.buildings[v1] = { owner: p.id, type: 'hamlet' }; g.buildings[v2] = { owner: p.id, type: 'hamlet' };
+  g.board.robber = h;
+  const num = g.board.hexes[h].num, d1 = Math.min(6, num - 1), d2 = num - d1;
+  const rnd = Math.random; let j = 0; Math.random = () => [(d1 - 1) / 6 + 0.01, (d2 - 1) / 6 + 0.01][j++ % 2];
+  E.act(g, p.id, { type: 'roll' }); Math.random = rnd;
+  const rH = E.TERRAIN[g.board.hexes[h].terrain], rO = E.TERRAIN[g.board.hexes[other].terrain];
+  check('rolled the raided number', g.dice[0] + g.dice[1] === num);
+  check('raided tile blocked, other pays', E.total(p.res) === 1 && p.res[rO] === 1 && (rH === rO || p.res[rH] === 0), JSON.stringify(p.res));
+}
+{ // ports: 9 on the coast, no shared corners; rates 3:1 and 2:1
+  for (let i = 0; i < 100; i++) {
+    const g = newStarted(3), P = g.board.ports;
+    const vs = P.flatMap(pt => [E.GEO.edges[pt.edge].a, E.GEO.edges[pt.edge].b]);
+    if (P.length !== 9 || new Set(vs).size !== 18 || !P.every(pt => E.GEO.coast.includes(pt.edge))) { check('port layout', false, JSON.stringify(P)); break; }
+    if (P.filter(pt => pt.type === 'any').length !== 4 || E.RES.some(r => P.filter(pt => pt.type === r).length !== 1)) { check('port types', false); break; }
+  }
+  const g = newStarted(3);
+  g.phase = 'play'; g.setup = null; g.rolled = true; g.turn = 0;
+  const p = g.players[0];
+  check('default rate 4', E.tradeRate(g, p, 'clay') === 4);
+  const any = g.board.ports.find(pt => pt.type === 'any'), two = g.board.ports.find(pt => pt.type === 'stone');
+  g.buildings[E.GEO.edges[any.edge].a] = { owner: p.id, type: 'hamlet' };
+  check('3:1 harbour', E.tradeRate(g, p, 'clay') === 3 && E.tradeRate(g, p, 'stone') === 3);
+  g.buildings[E.GEO.edges[two.edge].b] = { owner: p.id, type: 'town' };
+  check('2:1 harbour', E.tradeRate(g, p, 'stone') === 2 && E.tradeRate(g, p, 'clay') === 3);
+  E.RES.forEach(r => { g.bank[r] += p.res[r]; p.res[r] = 0; });
+  p.res.stone = 2; g.bank.stone -= 2;
+  E.act(g, p.id, { type: 'bankTrade', give: 'stone', get: 'barley' });
+  check('2:1 trade', p.res.stone === 0 && p.res.barley === 1);
 }
 { // view hides other hands
   const g = newStarted(3);

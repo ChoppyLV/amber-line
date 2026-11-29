@@ -104,6 +104,15 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 .spot:hover{fill:#fff8}.espot:hover{stroke:#fff}
 @keyframes breath{50%{opacity:.45}}
 .bld{stroke:#111;stroke-width:3;stroke-linejoin:round;pointer-events:none}
+.hspot{fill:#ffffff10;stroke:#fff;stroke-width:6;stroke-linejoin:round;cursor:pointer;animation:breath 1.4s ease-in-out infinite}
+.hspot:hover{fill:#ffffff55}
+.port line{stroke:#7a5a32;stroke-width:6;stroke-linecap:round}
+.port circle{fill:#f4ecd8;stroke:#7a5a32;stroke-width:3}
+.port text{font:700 19px system-ui;text-anchor:middle;fill:#3a2a14}
+.raid{pointer-events:none}
+.step{display:flex;align-items:center;gap:6px;margin:4px 0}
+.step button{padding:4px 10px}
+.step .cnt{width:24px;text-align:center;font:700 18px Georgia,serif}
 
 @media (max-width:860px){
   #game{grid-template-columns:1fr;grid-template-rows:auto 56vh auto auto;grid-template-areas:"top" "board" "hand" "side";height:auto;min-height:100%}
@@ -338,13 +347,23 @@ function buildBoard(){
       const n=PIPS[H.num]; for(let i=0;i<n;i++) el('circle',{class:'pip',cx:h.x+(i-(n-1)/2)*7,cy:h.y+39,r:2.5},tk);
     }
   });
-  boardKey = JSON.stringify(V.board.hexes);
+  (V.board.ports||[]).forEach(pt=>{
+    const E=GEO.edges[pt.edge], A=GEO.verts[E.a], B=GEO.verts[E.b];
+    const mx=(A.x+B.x)/2, my=(A.y+B.y)/2, d=Math.hypot(mx,my), px=mx+mx/d*62, py=my+my/d*62;
+    const g=el('g',{class:'port'},layers.ports);
+    el('line',{x1:A.x,y1:A.y,x2:px,y2:py},g); el('line',{x1:B.x,y1:B.y,x2:px,y2:py},g);
+    el('circle',{cx:px,cy:py,r:30},g);
+    const t=el('text',{x:px,y:pt.type==='any'?py+7:py-2},g); t.textContent=pt.type==='any'?'3:1':'2:1';
+    if(pt.type!=='any'){ const i=el('text',{x:px,y:py+20,style:'font-size:17px'},g); i.textContent=ICON[pt.type]; }
+    const tt=el('title',{},g); tt.textContent = pt.type==='any' ? 'Harbour: trade any 3 identical cards for 1' : 'Harbour: trade 2 '+pt.type+' for 1 of anything';
+  });
+  boardKey = JSON.stringify(V.board.hexes)+JSON.stringify(V.board.ports||[]);
 }
 function housePath(x,y,s){ return `M${x-s},${y+s*.8} L${x-s},${y-s*.2} L${x},${y-s} L${x+s},${y-s*.2} L${x+s},${y+s*.8} Z`; }
 function townPath(x,y,s){ return `M${x-s*1.3},${y+s*.9} L${x-s*1.3},${y-s*.1} L${x-s*.4},${y-s*.9} L${x+s*.4},${y-s*.1} L${x+s*.4},${y-s*.4} L${x+s*1.3},${y-s*.4} L${x+s*1.3},${y+s*.9} Z`; }
 function pcolor(pid){ const p=V.players.find(p=>p.id===pid); return p?p.color:'#777'; }
 function paintBoard(){
-  if(!layers || boardKey!==JSON.stringify(V.board.hexes)) buildBoard();
+  if(!layers || boardKey!==JSON.stringify(V.board.hexes)+JSON.stringify(V.board.ports||[])) buildBoard();
   layers.trails.innerHTML=''; layers.bld.innerHTML=''; layers.spots.innerHTML='';
   for(const e in V.trails){ const E=GEO.edges[e], A=GEO.verts[E.a], B=GEO.verts[E.b];
     const sx=A.x+(B.x-A.x)*.12, sy=A.y+(B.y-A.y)*.12, ex=B.x-(B.x-A.x)*.12, ey=B.y-(B.y-A.y)*.12;
@@ -363,6 +382,18 @@ function paintBoard(){
       const c=el('circle',{cx:P.x,cy:P.y,r:m==='town'?28:17,class:'spot'},layers.spots);
       c.addEventListener('click',()=>place(m,v)); });
   }
+  // raiders: darken their tile and put a marker on it
+  { const h=GEO.hexes[V.board.robber];
+    el('polygon',{points:h.verts.map(v=>GEO.verts[v].x+','+GEO.verts[v].y).join(' '),fill:'#00000055',class:'raid'},layers.spots);
+    const g=el('g',{class:'raid'},layers.spots);
+    el('circle',{cx:h.x-52,cy:h.y+14,r:24,fill:'#1d1d1d',stroke:'#f4ecd8','stroke-width':3},g);
+    const t=el('text',{x:h.x-52,y:h.y+23,'text-anchor':'middle',style:'font-size:24px'},g); t.textContent='⚔️'; }
+  // moving the raiders: every other tile is a target
+  if(isMyTurn() && V.phase==='play' && V.mustRob && !V.discard){
+    GEO.hexes.forEach((h,hi)=>{ if(hi===V.board.robber) return;
+      const p=el('polygon',{points:h.verts.map(v=>{ const P=GEO.verts[v]; return (h.x+(P.x-h.x)*.9)+','+(h.y+(P.y-h.y)*.9); }).join(' '),class:'hspot'},layers.spots);
+      p.addEventListener('click',()=>robHex(hi)); });
+  }
   // highlight tokens that just produced
   const sum = V.dice ? V.dice[0]+V.dice[1] : 0;
   svg.querySelectorAll('.tok').forEach(t=>t.classList.toggle('hl', V.rolled && V.board.hexes[t.dataset.hex].num===sum));
@@ -372,6 +403,27 @@ function currentMode(){
   if(V.phase==='setup') return Engine.needsSetup(V);
   if(V.phase==='play' && V.rolled) return mode;
   return null;
+}
+function robHex(h){
+  const vics = Engine.robVictims(V, V.me, h);
+  if(vics.length<=1){ send({type:'moveRobber', hex:h, victim:vics[0]}); return; }
+  openModal('rob', `<h2>Rob whom?</h2><div class="note">Take one random card from a player next to this tile.</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${vics.map(id=>{ const p=V.players.find(q=>q.id===id);
+      return `<button data-id="${id}" style="text-align:left"><span class="mini" style="background:${p.color}"></span>${esc(p.name)} <span style="color:var(--muted)">(${p.resCount} cards)</span></button>`; }).join('')}</div>
+    <button id="robCancel" style="width:100%;margin-top:12px">Pick another tile</button>`);
+  $('modalBox').querySelectorAll('button[data-id]').forEach(b=>b.onclick=()=>{ closeModal(); send({type:'moveRobber', hex:h, victim:b.dataset.id}); });
+  $('robCancel').onclick=closeModal;
+}
+let discSel=null;
+function showDiscard(me){
+  const need=V.discard[V.me];
+  if(modalKind!=='discard'){ discSel={}; RES.forEach(r=>discSel[r]=0); }
+  const n=RES.reduce((s,r)=>s+discSel[r],0);
+  openModal('discard', `<h2>Raiders! Discard ${need} cards</h2><div class="note">You hold more than 7 cards, so you lose half (rounded down). Choose which.</div>
+    ${RES.map(r=>`<div class="step">${rcard(r, me.res[r]).replace('class="rcard','style="width:46px;height:60px" class="rcard')}<button data-r="${r}" data-d="-1" ${discSel[r]?'':'disabled'}>−</button><span class="cnt">${discSel[r]}</span><button data-r="${r}" data-d="1" ${discSel[r]<me.res[r]&&n<need?'':'disabled'}>+</button></div>`).join('')}
+    <button class="primary" id="discDo" style="width:100%;margin-top:12px" ${n===need?'':'disabled'}>Discard ${n} / ${need}</button>`);
+  $('modalBox').querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>{ discSel[b.dataset.r]+=+b.dataset.d; showDiscard(meP()); });
+  $('discDo').onclick=()=>{ const res={...discSel}; closeModal(); send({type:'discard', res}); };
 }
 function place(kind, id){
   mode=null; // clear before sending: the host renders synchronously
@@ -401,6 +453,10 @@ function render(){
     else b.textContent = `${cur.name} is placing…`;
   }
   else if(V.phase==='over') b.textContent = 'Game over — '+(V.winner===V.me?'you win!':V.players.find(p=>p.id===V.winner).name+' wins!');
+  else if(V.discard){ const who=Object.keys(V.discard);
+    if(V.discard[V.me]){ b.classList.add('mine'); b.textContent=`Raiders! Discard ${V.discard[V.me]} cards`; }
+    else b.textContent='Waiting for '+who.map(id=>V.players.find(p=>p.id===id).name).join(', ')+' to discard…'; }
+  else if(V.mustRob){ if(isMyTurn()){ b.classList.add('mine'); b.textContent='Move the raiders: click a tile'; } else b.textContent=`${cur.name} is moving the raiders…`; }
   else if(isMyTurn()){ b.classList.add('mine'); b.textContent = !V.rolled ? 'Your turn: roll the dice' : mode ? `Click a glowing spot to build a ${mode} (or pick the button again to cancel)` : 'Build, trade, or end your turn'; }
   else b.textContent = `Waiting for ${cur.name}…`;
   // players
@@ -414,22 +470,27 @@ function render(){
   $('cards').innerHTML = RES.map(r=>rcard(r, me.res[r], me.res[r]?'':'zero')).join('');
   $('costs').innerHTML = `<b style="color:var(--text)">Costs</b><br>Trail ${costHTML(Engine.COST.trail)} · Hamlet ${costHTML(Engine.COST.hamlet)} (1 pt)<br>Town ${costHTML(Engine.COST.town)} (2 pts) · First to ${Engine.WIN_VP} points wins`;
   $('btnAgain').classList.toggle('hidden', !(V.phase==='over' && NET.role==='host'));
+  if(V.phase==='play' && V.discard && V.discard[V.me]) showDiscard(me);
+  else if(modalKind==='discard') closeModal();
+  if(modalKind==='rob' && !(V.mustRob && isMyTurn())) closeModal();
   if(V.phase==='over') showResults();
   playCues();
   lastSeq = V.seq;
 }
 
+function bankRates(me){ const ps=Engine.portsOf(V, V.me); return ps.length ? ps.map(p=>p==='any'?'3:1':'2:1 '+ICON[p]).join(' · ') : '4 : 1'; }
 function renderActions(me){
   const A=$('actions');
   const dice = V.dice ? `<div id="dice"><div class="die">${V.dice[0]}</div><div class="die">${V.dice[1]}</div><span style="color:var(--muted)">= ${V.dice[0]+V.dice[1]}</span></div>` : '';
   if(V.phase!=='play' || !isMyTurn()){ A.innerHTML = dice || '<span style="color:var(--muted)">Not your turn.</span>'; return; }
   if(!V.rolled){ A.innerHTML = '<button class="primary" id="aRoll" style="width:100%">🎲 Roll dice</button>'; $('aRoll').onclick=()=>send({type:'roll'}); return; }
+  if(V.discard || V.mustRob){ A.innerHTML = dice + `<span style="color:var(--muted)">${V.discard?'Waiting for discards…':'Click a tile on the map to send the raiders there.'}</span>`; return; }
   const can = k => me.left[k] && Engine.canPay(me, Engine.COST[k]) && Engine.legal(V, V.me, k).length;
   A.innerHTML = dice + `<div class="btns">
     <button id="bTrail" ${can('trail')?'':'disabled'}>Trail<small>${costHTML(Engine.COST.trail)}</small></button>
     <button id="bHamlet" ${can('hamlet')?'':'disabled'}>Hamlet<small>${costHTML(Engine.COST.hamlet)}</small></button>
     <button id="bTown" ${can('town')?'':'disabled'}>Town<small>${costHTML(Engine.COST.town)}</small></button>
-    <button id="bBank">Bank trade<small>4 : 1</small></button></div>
+    <button id="bBank">Bank trade<small>${bankRates(me)}</small></button></div>
     <button class="primary" id="bEnd">End turn</button>`;
   [['bTrail','trail'],['bHamlet','hamlet'],['bTown','town']].forEach(([id,k])=>{ const b=$(id); b.classList.toggle('on', mode===k);
     b.onclick=()=>{ mode = mode===k ? null : k; render(); }; });
@@ -440,7 +501,7 @@ function renderActions(me){
 function openBank(){
   const me=meP(); let give=null, get=null;
   const draw=()=>{
-    $('modalBox').innerHTML = `<h2>Trade with the bank</h2>
+    $('modalBox').innerHTML = `<h2>Trade with the bank</h2><div class="note" style="margin-top:2px">Rates: 4:1, or better with a hamlet or town on a harbour (3:1 any, 2:1 one resource).</div>
       <div class="note">Give</div><div class="pickrow" id="bGive">${RES.map(r=>{ const rate=Engine.tradeRate(V,me,r); const ok=me.res[r]>=rate;
         return rcard(r, me.res[r], (ok?'':'off')+(give===r?' sel':'')).replace('</div>',`<span class="rate">${rate}:1</span></div>`); }).join('')}</div>
       <div class="note">Get 1</div><div class="pickrow" id="bGet">${RES.map(r=>rcard(r, V.bank[r], (V.bank[r]&&r!==give?'':'off')+(get===r?' sel':''))).join('')}</div>
@@ -475,7 +536,7 @@ function playCues(){
 let modalKind=null;
 function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
 function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); }
-$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank'].includes(modalKind)) closeModal(); });
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank','rob'].includes(modalKind)) closeModal(); });
 
 function showResults(){
   if(modalKind==='results' || modalKind==='resultsClosed') return;
@@ -512,7 +573,8 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <li><b>Hamlet</b> ${costHTML(Engine.COST.hamlet)} — on a corner touching your trail, with no building on any neighbouring corner.</li>
  <li><b>Town</b> ${costHTML(Engine.COST.town)} — upgrade one of your hamlets. It produces double.</li>
  <li><b>Bank trade</b> — give 4 of one resource for 1 of another.</li></ul>
- <p><b>Seven:</b> nothing is produced.</p></div>
+ <p><b>Harbours:</b> a hamlet or town on a harbour's corner improves your bank rate: <b>3:1</b> harbours take any 3 identical cards, <b>2:1</b> harbours take 2 of the shown resource.</p>
+ <p><b>Seven — raiders!</b> Nothing is produced. Everyone holding more than 7 cards discards half (rounded down). Then the player who rolled moves the raiders ⚔️ to another tile and steals one random card from a player with a building on it. The raided tile produces nothing until the raiders move again.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
 $('btnRules').onclick=()=>openModal('rules', rulesHTML());
 $('btnAgain').onclick=hostRematch;
@@ -541,7 +603,9 @@ if(/sandbox/.test(location.search)){
   window.__G=G; hostBroadcast();
   setInterval(()=>{
     if(G.phase==='over') return;
-    const p=G.players[G.turn]; if(p.id==='host') return;
+    // bots act when it's their turn, or when they owe a discard
+    const p = G.discard ? G.players.find(q=>q.id!=='host' && G.discard[q.id]) : G.players[G.turn];
+    if(!p || p.id==='host') return;
     const a=Bot.next(G,p.id); if(!a) return;
     try{ Engine.act(G,p.id,a); }catch(e){ console.warn(e.message); try{ Engine.act(G,p.id,G.rolled?{type:'endTurn'}:{type:'roll'}); }catch(e2){} }
     hostBroadcast(); }, 500);

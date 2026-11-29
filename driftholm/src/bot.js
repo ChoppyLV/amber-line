@@ -16,8 +16,24 @@ const Bot = (function () {
       if (need === 'hamlet') return { type: 'placeHamlet', v: best(g, E.legal(g, pid, 'hamlet')) };
       return { type: 'placeTrail', e: pick(E.legal(g, pid, 'trail')) };
     }
-    if (g.phase !== 'play' || g.players[g.turn].id !== pid) return null;
+    if (g.phase !== 'play') return null;
+    if (g.discard && g.discard[pid]) { // drop from the biggest piles
+      const res = {}, left = { ...p.res };
+      for (let n = g.discard[pid]; n > 0; n--) { const r = E.RES.slice().sort((a, b) => left[b] - left[a])[0]; left[r]--; res[r] = (res[r] || 0) + 1; }
+      return { type: 'discard', res };
+    }
+    if (g.players[g.turn].id !== pid || g.discard) return null;
     if (!g.rolled) return { type: 'roll' };
+    if (g.mustRob) { // hit the tile that hurts opponents most and doesn't touch us
+      let bestH = -1, bestS = -1;
+      E.GEO.hexes.forEach((h, hi) => {
+        if (hi === g.board.robber) return;
+        let s = Math.random();
+        h.verts.forEach(v => { const b = g.buildings[v]; if (b) s += (b.owner === pid ? -10 : (b.type === 'town' ? 2 : 1)) * (PIPS[g.board.hexes[hi].num] || 0); });
+        if (s > bestS) { bestS = s; bestH = hi; }
+      });
+      return { type: 'moveRobber', hex: bestH, victim: pick(E.robVictims(g, pid, bestH)) };
+    }
     const towns = E.legal(g, pid, 'town');
     if (p.left.town && towns.length && E.canPay(p, E.COST.town)) return { type: 'upgrade', v: best(g, towns) };
     const ham = E.legal(g, pid, 'hamlet');
