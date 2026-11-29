@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Amber Line — Baltic railway game</title>
+<script>(()=>{function e(e,t,n,r){Object.defineProperty(e,t,{get:n,set:r,enumerable:!0,configurable:!0})}function t(e){return e&&e.__esModule?e.default:e}class n{constructor(){this.chunkedMTU=16300,this._dataCount=1,this.chunk=e=>{let t=[],n=e.byteLength,r=Math.ceil(n/this.chunkedMTU),i=0,o=0;for(;o<n;){let s=Math.min(n,o+this.chunkedMTU),a=e.slice(o,s),c={__peerData:this._dataCount,n:i,data:a,total:r};t.push(c),o=s,i++}return this._dataCount++,t}}}class r{append_buffer(e){this.flush(),this._parts.push(e)}append(e){this._pieces.push(e)}flush(){if(this._pieces.length>0){let e=new Uint8Array(this._pieces);this._parts.push(e),this._pieces=[]}}toArrayBuffer(){let e=[];for(let t of this._parts)e.push(t);return function(e){let t=0;for(let n of e)t+=n.byteLength;let n=new Uint8Array(t),r=0;for(let t of e){let e=new Uint8Array(t.buffer,t.byteOffset,t.byteLength);n.set(e,r),r+=t.byteLength}return n}(e).buffer}constructor(){this.encoder=new TextEncoder,this._pieces=[],this._parts=[]}}function i(e){return new s(e).unpack()}function o(e){let t=new a,n=t.pack(e);return n instanceof Promise?n.then(()=>t.getBuffer()):t.getBuffer()}class s{unpack(){let e;let t=this.unpack_uint8();if(t<128)return t;if((224^t)<32)return(224^t)-32;if((e=160^t)<=15)return this.unpack_raw(e);if((e=176^t)<=15)return this.unpack_string(e);if((e=144^t)<=15)return this.unpack_array(e);if((e=128^t)<=15)return this.unpack_map(e);switch(t){case 192:return null;case 193:case 212:case 213:case 214:case 215:return;case 194:return!1;case 195:return!0;case 202:return this.unpack_float();case 203:return this.unpack_double();case 204:return this.unpack_uint8();case 205:return this.unpack_uint16();case 206:return this.unpack_uint32();case 207:return this.unpack_uint64();case 208:return this.unpack_int8();case 209:return this.unpack_int16();case 210:return this.unpack_int32();case 211:return this.unpack_int64();case 216:return e=this.unpack_uint16(),this.unpack_string(e);case 217:return e=this.unpack_uint32(),this.unpack_string(e);case 218:return e=this.unpack_uint16(),this.unpack_raw(e);case 219:return e=this.unpack_uint32(),this.unpack_raw(e);case 220:return e=this.unpack_uint16(),this.unpack_array(e);case 221:return e=this.unpack_uint32(),this.unpack_array(e);case 222:return e=this.unpack_uint16(),this.unpack_map(e);case 223:return e=this.unpack_uint32(),this.unpack_map(e)}}unpack_uint8(){let e=255&this.dataView[this.index];return this.index++,e}unpack_uint16(){let e=this.read(2),t=(255&e[0])*256+(255&e[1]);return this.index+=2,t}unpack_uint32(){let e=this.read(4),t=((256*e[0]+e[1])*256+e[2])*256+e[3];return this.index+=4,t}unpack_uint64(){let e=this.read(8),t=((((((256*e[0]+e[1])*256+e[2])*256+e[3])*256+e[4])*256+e[5])*256+e[6])*256+e[7];return this.index+=8,t}unpack_int8(){let e=this.unpack_uint8();return e<128?e:e-256}unpack_int16(){let e=this.unpack_uint16();return e<32768?e:e-65536}unpack_int32(){let e=this.unpack_uint32();return e<2147483648?e:e-4294967296}unpack_int64(){let e=this.unpack_uint64();return e<0x7fffffffffffffff?e:e-18446744073709552e3}unpack_raw(e){if(this.length<this.index+e)throw Error(`BinaryPackFailure: index is out of range ${this.index} ${e} ${this.length}`);let t=this.dataBuffer.slice(this.index,this.index+e);return this.index+=e,t}unpack_string(e){let t,n;let r=this.read(e),i=0,o="";for(;i<e;)(t=r[i])<160?(n=t,i++):(192^t)<32?(n=(31&t)<<6|63&r[i+1],i+=2):(224^t)<16?(n=(15&t)<<12|(63&r[i+1])<<6|63&r[i+2],i+=3):(n=(7&t)<<18|(63&r[i+1])<<12|(63&r[i+2])<<6|63&r[i+3],i+=4),o+=String.fromCodePoint(n);return this.index+=e,o}unpack_array(e){let t=Array(e);for(let n=0;n<e;n++)t[n]=this.unpack();return t}unpack_map(e){let t={};for(let n=0;n<e;n++)t[this.unpack()]=this.unpack();return t}unpack_float(){let e=this.unpack_uint32();return(0==e>>31?1:-1)*(8388607&e|8388608)*2**((e>>23&255)-127-23)}unpack_double(){let e=this.unpack_uint32(),t=this.unpack_uint32(),n=(e>>20&2047)-1023;return(0==e>>31?1:-1)*((1048575&e|1048576)*2**(n-20)+t*2**(n-52))}read(e){let t=this.index;if(t+e<=this.length)return this.dataView.subarray(t,t+e);throw Error("BinaryPackFailure: read index out of range")}constructor(e){this.index=0,this.dataBuffer=e,this.dataView=new Uint8Array(this.dataBuffer),this.length=this.dataBuffer.byteLength}}class a{getBuffer(){return this._bufferBuilder.toArrayBuffer()}pack(e){if("string"==typeof e)this.pack_string(e);else if("number"==typeof e)Math.floor(e)===e?this.pack_integer(e):this.pack_double(e);else if("boolean"==typeof e)!0===e?this._bufferBuilder.append(195):!1===e&&this._bufferBuilder.append(194);else if(void 0===e)this._bufferBuilder.append(192);else if("object"==typeof e){if(null===e)this._bufferBuilder.append(192);else{let t=e.constructor;if(e instanceof Array){let t=this.pack_array(e);if(t instanceof Promise)return t.then(()=>this._bufferBuilder.flush())}else if(e instanceof ArrayBuffer)this.pack_bin(new Uint8Array(e));else if("BYTES_PER_ELEMENT"in e)this.pack_bin(new Uint8Array(e.buffer,e.byteOffset,e.byteLength));else if(e instanceof Date)this.pack_string(e.toString());else if(e instanceof Blob)return e.arrayBuffer().then(e=>{this.pack_bin(new Uint8Array(e)),this._bufferBuilder.flush()});else if(t==Object||t.toString().startsWith("class")){let t=this.pack_object(e);if(t instanceof Promise)return t.then(()=>this._bufferBuilder.flush())}else throw Error(`Type "${t.toString()}" not yet supported`)}}else throw Error(`Type "${typeof e}" not yet supported`);this._bufferBuilder.flush()}pack_bin(e){let t=e.length;if(t<=15)this.pack_uint8(160+t);else if(t<=65535)this._bufferBuilder.append(218),this.pack_uint16(t);else if(t<=4294967295)this._bufferBuilder.append(219),this.pack_uint32(t);else throw Error("Invalid length");this._bufferBuilder.append_buffer(e)}pack_string(e){let t=this._textEncoder.encode(e),n=t.length;if(n<=15)this.pack_uint8(176+n);else if(n<=65535)this._bufferBuilder.append(216),this.pack_uint16(n);else if(n<=4294967295)this._bufferBuilder.append(217),this.pack_uint32(n);else throw Error("Invalid length");this._bufferBuilder.append_buffer(t)}pack_array(e){let t=e.length;if(t<=15)this.pack_uint8(144+t);else if(t<=65535)this._bufferBuilder.append(220),this.pack_uint16(t);else if(t<=4294967295)this._bufferBuilder.append(221),this.pack_uint32(t);else throw Error("Invalid length");let n=r=>{if(r<t){let t=this.pack(e[r]);return t instanceof Promise?t.then(()=>n(r+1)):n(r+1)}};return n(0)}pack_integer(e){if(e>=-32&&e<=127)this._bufferBuilder.append(255&e);else if(e>=0&&e<=255)this._bufferBuilder.append(204),this.pack_uint8(e);else if(e>=-128&&e<=127)this._bufferBuilder.append(208),this.pack_int8(e);else if(e>=0&&e<=65535)this._bufferBuilder.append(205),this.pack_uint16(e);else if(e>=-32768&&e<=32767)this._bufferBuilder.append(209),this.pack_int16(e);else if(e>=0&&e<=4294967295)this._bufferBuilder.append(206),this.pack_uint32(e);else if(e>=-2147483648&&e<=2147483647)this._bufferBuilder.append(210),this.pack_int32(e);else if(e>=-0x8000000000000000&&e<=0x7fffffffffffffff)this._bufferBuilder.append(211),this.pack_int64(e);else if(e>=0&&e<=18446744073709552e3)this._bufferBuilder.append(207),this.pack_uint64(e);else throw Error("Invalid integer")}pack_double(e){let t=0;e<0&&(t=1,e=-e);let n=Math.floor(Math.log(e)/Math.LN2),r=Math.floor((e/2**n-1)*4503599627370496),i=t<<31|n+1023<<20|r/4294967296&1048575;this._bufferBuilder.append(203),this.pack_int32(i),this.pack_int32(r%4294967296)}pack_object(e){let t=Object.keys(e),n=t.length;if(n<=15)this.pack_uint8(128+n);else if(n<=65535)this._bufferBuilder.append(222),this.pack_uint16(n);else if(n<=4294967295)this._bufferBuilder.append(223),this.pack_uint32(n);else throw Error("Invalid length");let r=n=>{if(n<t.length){let i=t[n];if(e.hasOwnProperty(i)){this.pack(i);let t=this.pack(e[i]);if(t instanceof Promise)return t.then(()=>r(n+1))}return r(n+1)}};return r(0)}pack_uint8(e){this._bufferBuilder.append(e)}pack_uint16(e){this._bufferBuilder.append(e>>8),this._bufferBuilder.append(255&e)}pack_uint32(e){let t=4294967295&e;this._bufferBuilder.append((4278190080&t)>>>24),this._bufferBuilder.append((16711680&t)>>>16),this._bufferBuilder.append((65280&t)>>>8),this._bufferBuilder.append(255&t)}pack_uint64(e){let t=e/4294967296,n=e%4294967296;this._bufferBuilder.append((4278190080&t)>>>24),this._bufferBuilder.append((16711680&t)>>>16),this._bufferBuilder.append((65280&t)>>>8),this._bufferBuilder.append(255&t),this._bufferBuilder.append((4278190080&n)>>>24),this._bufferBuilder.append((16711680&n)>>>16),this._bufferBuilder.append((65280&n)>>>8),this._bufferBuilder.append(255&n)}pack_int8(e){this._bufferBuilder.append(255&e)}pack_int16(e){this._bufferBuilder.append((65280&e)>>8),this._bufferBuilder.append(255&e)}pack_int32(e){this._bufferBuilder.append(e>>>24&255),this._bufferBuilder.append((16711680&e)>>>16),this._bufferBuilder.append((65280&e)>>>8),this._bufferBuilder.append(255&e)}pack_int64(e){let t=Math.floor(e/4294967296),n=e%4294967296;this._bufferBuilder.append((4278190080&t)>>>24),this._bufferBuilder.append((16711680&t)>>>16),this._bufferBuilder.append((65280&t)>>>8),this._bufferBuilder.append(255&t),this._bufferBuilder.append((4278190080&n)>>>24),this._bufferBuilder.append((16711680&n)>>>16),this._bufferBuilder.append((65280&n)>>>8),this._bufferBuilder.append(255&n)}constructor(){this._bufferBuilder=new r,this._textEncoder=new TextEncoder}}let c=!0,l=!0;function p(e,t,n){let r=e.match(t);return r&&r.length>=n&&parseInt(r[n],10)}function d(e,t,n){if(!e.RTCPeerConnection)return;let r=e.RTCPeerConnection.prototype,i=r.addEventListener;r.addEventListener=function(e,r){if(e!==t)return i.apply(this,arguments);let o=e=>{let t=n(e);t&&(r.handleEvent?r.handleEvent(t):r(t))};return this._eventMap=this._eventMap||{},this._eventMap[t]||(this._eventMap[t]=new Map),this._eventMap[t].set(r,o),i.apply(this,[e,o])};let o=r.removeEventListener;r.removeEventListener=function(e,n){if(e!==t||!this._eventMap||!this._eventMap[t]||!this._eventMap[t].has(n))return o.apply(this,arguments);let r=this._eventMap[t].get(n);return this._eventMap[t].delete(n),0===this._eventMap[t].size&&delete this._eventMap[t],0===Object.keys(this._eventMap).length&&delete this._eventMap,o.apply(this,[e,r])},Object.defineProperty(r,"on"+t,{get(){return this["_on"+t]},set(e){this["_on"+t]&&(this.removeEventListener(t,this["_on"+t]),delete this["_on"+t]),e&&this.addEventListener(t,this["_on"+t]=e)},enumerable:!0,configurable:!0})}function h(e){return"boolean"!=typeof e?Error("Argument type: "+typeof e+". Please use a boolean."):(c=e,e?"adapter.js logging disabled":"adapter.js logging enabled")}function u(e){return"boolean"!=typeof e?Error("Argument type: "+typeof e+". Please use a boolean."):(l=!e,"adapter.js deprecation warnings "+(e?"disabled":"enabled"))}function f(){"object"!=typeof window||c||"undefined"==typeof console||"function"!=typeof console.log||console.log.apply(console,arguments)}function m(e,t){l&&console.warn(e+" is deprecated, please use "+t+" instead.")}function g(e){return"[object Object]"===Object.prototype.toString.call(e)}function y(e,t,n){let r=n?"outbound-rtp":"inbound-rtp",i=new Map;if(null===t)return i;let o=[];return e.forEach(e=>{"track"===e.type&&e.trackIdentifier===t.id&&o.push(e)}),o.forEach(t=>{e.forEach(n=>{n.type===r&&n.trackId===t.id&&function e(t,n,r){!n||r.has(n.id)||(r.set(n.id,n),Object.keys(n).forEach(i=>{i.endsWith("Id")?e(t,t.get(n[i]),r):i.endsWith("Ids")&&n[i].forEach(n=>{e(t,t.get(n),r)})}))}(e,n,i)})}),i}var _,C,b,v,k,T,S,R,P,w,E,D,x,I,M,O,j={};function L(e,t){let n=e&&e.navigator;if(!n.mediaDevices)return;let r=function(e){if("object"!=typeof e||e.mandatory||e.optional)return e;let t={};return Object.keys(e).forEach(n=>{if("require"===n||"advanced"===n||"mediaSource"===n)return;let r="object"==typeof e[n]?e[n]:{ideal:e[n]};void 0!==r.exact&&"number"==typeof r.exact&&(r.min=r.max=r.exact);let i=function(e,t){return e?e+t.charAt(0).toUpperCase()+t.slice(1):"deviceId"===t?"sourceId":t};if(void 0!==r.ideal){t.optional=t.optional||[];let e={};"number"==typeof r.ideal?(e[i("min",n)]=r.ideal,t.optional.push(e),(e={})[i("max",n)]=r.ideal):e[i("",n)]=r.ideal,t.optional.push(e)}void 0!==r.exact&&"number"!=typeof r.exact?(t.mandatory=t.mandatory||{},t.mandatory[i("",n)]=r.exact):["min","max"].forEach(e=>{void 0!==r[e]&&(t.mandatory=t.mandatory||{},t.mandatory[i(e,n)]=r[e])})}),e.advanced&&(t.optional=(t.optional||[]).concat(e.advanced)),t},i=function(e,i){if(t.version>=61)return i(e);if((e=JSON.parse(JSON.stringify(e)))&&"object"==typeof e.audio){let t=function(e,t,n){t in e&&!(n in e)&&(e[n]=e[t],delete e[t])};t((e=JSON.parse(JSON.stringify(e))).audio,"autoGainControl","googAutoGainControl"),t(e.audio,"noiseSuppression","googNoiseSuppression"),e.audio=r(e.audio)}if(e&&"object"==typeof e.video){let o=e.video.facingMode;o=o&&("object"==typeof o?o:{ideal:o});let s=t.version<66;if(o&&("user"===o.exact||"environment"===o.exact||"user"===o.ideal||"environment"===o.ideal)&&!(n.mediaDevices.getSupportedConstraints&&n.mediaDevices.getSupportedConstraints().facingMode&&!s)){let t;if(delete e.video.facingMode,"environment"===o.exact||"environment"===o.ideal?t=["back","rear"]:("user"===o.exact||"user"===o.ideal)&&(t=["front"]),t)return n.mediaDevices.enumerateDevices().then(n=>{let s=(n=n.filter(e=>"videoinput"===e.kind)).find(e=>t.some(t=>e.label.toLowerCase().includes(t)));return!s&&n.length&&t.includes("back")&&(s=n[n.length-1]),s&&(e.video.deviceId=o.exact?{exact:s.deviceId}:{ideal:s.deviceId}),e.video=r(e.video),f("chrome: "+JSON.stringify(e)),i(e)})}e.video=r(e.video)}return f("chrome: "+JSON.stringify(e)),i(e)},o=function(e){return t.version>=64?e:{name:({PermissionDeniedError:"NotAllowedError",PermissionDismissedError:"NotAllowedError",InvalidStateError:"NotAllowedError",DevicesNotFoundError:"NotFoundError",ConstraintNotSatisfiedError:"OverconstrainedError",TrackStartError:"NotReadableError",MediaDeviceFailedDueToShutdown:"NotAllowedError",MediaDeviceKillSwitchOn:"NotAllowedError",TabCaptureError:"AbortError",ScreenCaptureError:"AbortError",DeviceCaptureError:"AbortError"})[e.name]||e.name,message:e.message,constraint:e.constraint||e.constraintName,toString(){return this.name+(this.message&&": ")+this.message}}};if(n.getUserMedia=(function(e,t,r){i(e,e=>{n.webkitGetUserMedia(e,t,e=>{r&&r(o(e))})})}).bind(n),n.mediaDevices.getUserMedia){let e=n.mediaDevices.getUserMedia.bind(n.mediaDevices);n.mediaDevices.getUserMedia=function(t){return i(t,t=>e(t).then(e=>{if(t.audio&&!e.getAudioTracks().length||t.video&&!e.getVideoTracks().length)throw e.getTracks().forEach(e=>{e.stop()}),new DOMException("","NotFoundError");return e},e=>Promise.reject(o(e))))}}}function A(e){e.MediaStream=e.MediaStream||e.webkitMediaStream}function B(e){if("object"!=typeof e||!e.RTCPeerConnection||"ontrack"in e.RTCPeerConnection.prototype)d(e,"track",e=>(e.transceiver||Object.defineProperty(e,"transceiver",{value:{receiver:e.receiver}}),e));else{Object.defineProperty(e.RTCPeerConnection.prototype,"ontrack",{get(){return this._ontrack},set(e){this._ontrack&&this.removeEventListener("track",this._ontrack),this.addEventListener("track",this._ontrack=e)},enumerable:!0,configurable:!0});let t=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(){return this._ontrackpoly||(this._ontrackpoly=t=>{t.stream.addEventListener("addtrack",n=>{let r;r=e.RTCPeerConnection.prototype.getReceivers?this.getReceivers().find(e=>e.track&&e.track.id===n.track.id):{track:n.track};let i=new Event("track");i.track=n.track,i.receiver=r,i.transceiver={receiver:r},i.streams=[t.stream],this.dispatchEvent(i)}),t.stream.getTracks().forEach(n=>{let r;r=e.RTCPeerConnection.prototype.getReceivers?this.getReceivers().find(e=>e.track&&e.track.id===n.id):{track:n};let i=new Event("track");i.track=n,i.receiver=r,i.transceiver={receiver:r},i.streams=[t.stream],this.dispatchEvent(i)})},this.addEventListener("addstream",this._ontrackpoly)),t.apply(this,arguments)}}}function F(e){if("object"==typeof e&&e.RTCPeerConnection&&!("getSenders"in e.RTCPeerConnection.prototype)&&"createDTMFSender"in e.RTCPeerConnection.prototype){let t=function(e,t){return{track:t,get dtmf(){return void 0===this._dtmf&&("audio"===t.kind?this._dtmf=e.createDTMFSender(t):this._dtmf=null),this._dtmf},_pc:e}};if(!e.RTCPeerConnection.prototype.getSenders){e.RTCPeerConnection.prototype.getSenders=function(){return this._senders=this._senders||[],this._senders.slice()};let n=e.RTCPeerConnection.prototype.addTrack;e.RTCPeerConnection.prototype.addTrack=function(e,r){let i=n.apply(this,arguments);return i||(i=t(this,e),this._senders.push(i)),i};let r=e.RTCPeerConnection.prototype.removeTrack;e.RTCPeerConnection.prototype.removeTrack=function(e){r.apply(this,arguments);let t=this._senders.indexOf(e);-1!==t&&this._senders.splice(t,1)}}let n=e.RTCPeerConnection.prototype.addStream;e.RTCPeerConnection.prototype.addStream=function(e){this._senders=this._senders||[],n.apply(this,[e]),e.getTracks().forEach(e=>{this._senders.push(t(this,e))})};let r=e.RTCPeerConnection.prototype.removeStream;e.RTCPeerConnection.prototype.removeStream=function(e){this._senders=this._senders||[],r.apply(this,[e]),e.getTracks().forEach(e=>{let t=this._senders.find(t=>t.track===e);t&&this._senders.splice(this._senders.indexOf(t),1)})}}else if("object"==typeof e&&e.RTCPeerConnection&&"getSenders"in e.RTCPeerConnection.prototype&&"createDTMFSender"in e.RTCPeerConnection.prototype&&e.RTCRtpSender&&!("dtmf"in e.RTCRtpSender.prototype)){let t=e.RTCPeerConnection.prototype.getSenders;e.RTCPeerConnection.prototype.getSenders=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e},Object.defineProperty(e.RTCRtpSender.prototype,"dtmf",{get(){return void 0===this._dtmf&&("audio"===this.track.kind?this._dtmf=this._pc.createDTMFSender(this.track):this._dtmf=null),this._dtmf}})}}function U(e){if(!("object"==typeof e&&e.RTCPeerConnection&&e.RTCRtpSender&&e.RTCRtpReceiver))return;if(!("getStats"in e.RTCRtpSender.prototype)){let t=e.RTCPeerConnection.prototype.getSenders;t&&(e.RTCPeerConnection.prototype.getSenders=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e});let n=e.RTCPeerConnection.prototype.addTrack;n&&(e.RTCPeerConnection.prototype.addTrack=function(){let e=n.apply(this,arguments);return e._pc=this,e}),e.RTCRtpSender.prototype.getStats=function(){let e=this;return this._pc.getStats().then(t=>y(t,e.track,!0))}}if(!("getStats"in e.RTCRtpReceiver.prototype)){let t=e.RTCPeerConnection.prototype.getReceivers;t&&(e.RTCPeerConnection.prototype.getReceivers=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e}),d(e,"track",e=>(e.receiver._pc=e.srcElement,e)),e.RTCRtpReceiver.prototype.getStats=function(){let e=this;return this._pc.getStats().then(t=>y(t,e.track,!1))}}if(!("getStats"in e.RTCRtpSender.prototype&&"getStats"in e.RTCRtpReceiver.prototype))return;let t=e.RTCPeerConnection.prototype.getStats;e.RTCPeerConnection.prototype.getStats=function(){if(arguments.length>0&&arguments[0]instanceof e.MediaStreamTrack){let e,t,n;let r=arguments[0];return(this.getSenders().forEach(t=>{t.track===r&&(e?n=!0:e=t)}),this.getReceivers().forEach(e=>(e.track===r&&(t?n=!0:t=e),e.track===r)),n||e&&t)?Promise.reject(new DOMException("There are more than one sender or receiver for the track.","InvalidAccessError")):e?e.getStats():t?t.getStats():Promise.reject(new DOMException("There is no sender or receiver for the track.","InvalidAccessError"))}return t.apply(this,arguments)}}function z(e){e.RTCPeerConnection.prototype.getLocalStreams=function(){return this._shimmedLocalStreams=this._shimmedLocalStreams||{},Object.keys(this._shimmedLocalStreams).map(e=>this._shimmedLocalStreams[e][0])};let t=e.RTCPeerConnection.prototype.addTrack;e.RTCPeerConnection.prototype.addTrack=function(e,n){if(!n)return t.apply(this,arguments);this._shimmedLocalStreams=this._shimmedLocalStreams||{};let r=t.apply(this,arguments);return this._shimmedLocalStreams[n.id]?-1===this._shimmedLocalStreams[n.id].indexOf(r)&&this._shimmedLocalStreams[n.id].push(r):this._shimmedLocalStreams[n.id]=[n,r],r};let n=e.RTCPeerConnection.prototype.addStream;e.RTCPeerConnection.prototype.addStream=function(e){this._shimmedLocalStreams=this._shimmedLocalStreams||{},e.getTracks().forEach(e=>{if(this.getSenders().find(t=>t.track===e))throw new DOMException("Track already exists.","InvalidAccessError")});let t=this.getSenders();n.apply(this,arguments);let r=this.getSenders().filter(e=>-1===t.indexOf(e));this._shimmedLocalStreams[e.id]=[e].concat(r)};let r=e.RTCPeerConnection.prototype.removeStream;e.RTCPeerConnection.prototype.removeStream=function(e){return this._shimmedLocalStreams=this._shimmedLocalStreams||{},delete this._shimmedLocalStreams[e.id],r.apply(this,arguments)};let i=e.RTCPeerConnection.prototype.removeTrack;e.RTCPeerConnection.prototype.removeTrack=function(e){return this._shimmedLocalStreams=this._shimmedLocalStreams||{},e&&Object.keys(this._shimmedLocalStreams).forEach(t=>{let n=this._shimmedLocalStreams[t].indexOf(e);-1!==n&&this._shimmedLocalStreams[t].splice(n,1),1===this._shimmedLocalStreams[t].length&&delete this._shimmedLocalStreams[t]}),i.apply(this,arguments)}}function N(e,t){if(!e.RTCPeerConnection)return;if(e.RTCPeerConnection.prototype.addTrack&&t.version>=65)return z(e);let n=e.RTCPeerConnection.prototype.getLocalStreams;e.RTCPeerConnection.prototype.getLocalStreams=function(){let e=n.apply(this);return this._reverseStreams=this._reverseStreams||{},e.map(e=>this._reverseStreams[e.id])};let r=e.RTCPeerConnection.prototype.addStream;e.RTCPeerConnection.prototype.addStream=function(t){if(this._streams=this._streams||{},this._reverseStreams=this._reverseStreams||{},t.getTracks().forEach(e=>{if(this.getSenders().find(t=>t.track===e))throw new DOMException("Track already exists.","InvalidAccessError")}),!this._reverseStreams[t.id]){let n=new e.MediaStream(t.getTracks());this._streams[t.id]=n,this._reverseStreams[n.id]=t,t=n}r.apply(this,[t])};let i=e.RTCPeerConnection.prototype.removeStream;function o(e,t){let n=t.sdp;return Object.keys(e._reverseStreams||[]).forEach(t=>{let r=e._reverseStreams[t],i=e._streams[r.id];n=n.replace(RegExp(i.id,"g"),r.id)}),new RTCSessionDescription({type:t.type,sdp:n})}e.RTCPeerConnection.prototype.removeStream=function(e){this._streams=this._streams||{},this._reverseStreams=this._reverseStreams||{},i.apply(this,[this._streams[e.id]||e]),delete this._reverseStreams[this._streams[e.id]?this._streams[e.id].id:e.id],delete this._streams[e.id]},e.RTCPeerConnection.prototype.addTrack=function(t,n){if("closed"===this.signalingState)throw new DOMException("The RTCPeerConnection's signalingState is 'closed'.","InvalidStateError");let r=[].slice.call(arguments,1);if(1!==r.length||!r[0].getTracks().find(e=>e===t))throw new DOMException("The adapter.js addTrack polyfill only supports a single  stream which is associated with the specified track.","NotSupportedError");if(this.getSenders().find(e=>e.track===t))throw new DOMException("Track already exists.","InvalidAccessError");this._streams=this._streams||{},this._reverseStreams=this._reverseStreams||{};let i=this._streams[n.id];if(i)i.addTrack(t),Promise.resolve().then(()=>{this.dispatchEvent(new Event("negotiationneeded"))});else{let r=new e.MediaStream([t]);this._streams[n.id]=r,this._reverseStreams[r.id]=n,this.addStream(r)}return this.getSenders().find(e=>e.track===t)},["createOffer","createAnswer"].forEach(function(t){let n=e.RTCPeerConnection.prototype[t];e.RTCPeerConnection.prototype[t]=({[t](){let e=arguments,t=arguments.length&&"function"==typeof arguments[0];return t?n.apply(this,[t=>{let n=o(this,t);e[0].apply(null,[n])},t=>{e[1]&&e[1].apply(null,t)},arguments[2]]):n.apply(this,arguments).then(e=>o(this,e))}})[t]});let s=e.RTCPeerConnection.prototype.setLocalDescription;e.RTCPeerConnection.prototype.setLocalDescription=function(){var e,t;let n;return arguments.length&&arguments[0].type&&(arguments[0]=(e=this,t=arguments[0],n=t.sdp,Object.keys(e._reverseStreams||[]).forEach(t=>{let r=e._reverseStreams[t],i=e._streams[r.id];n=n.replace(RegExp(r.id,"g"),i.id)}),new RTCSessionDescription({type:t.type,sdp:n}))),s.apply(this,arguments)};let a=Object.getOwnPropertyDescriptor(e.RTCPeerConnection.prototype,"localDescription");Object.defineProperty(e.RTCPeerConnection.prototype,"localDescription",{get(){let e=a.get.apply(this);return""===e.type?e:o(this,e)}}),e.RTCPeerConnection.prototype.removeTrack=function(e){let t;if("closed"===this.signalingState)throw new DOMException("The RTCPeerConnection's signalingState is 'closed'.","InvalidStateError");if(!e._pc)throw new DOMException("Argument 1 of RTCPeerConnection.removeTrack does not implement interface RTCRtpSender.","TypeError");if(e._pc!==this)throw new DOMException("Sender was not created by this connection.","InvalidAccessError");this._streams=this._streams||{},Object.keys(this._streams).forEach(n=>{this._streams[n].getTracks().find(t=>e.track===t)&&(t=this._streams[n])}),t&&(1===t.getTracks().length?this.removeStream(this._reverseStreams[t.id]):t.removeTrack(e.track),this.dispatchEvent(new Event("negotiationneeded")))}}function $(e,t){!e.RTCPeerConnection&&e.webkitRTCPeerConnection&&(e.RTCPeerConnection=e.webkitRTCPeerConnection),e.RTCPeerConnection&&t.version<53&&["setLocalDescription","setRemoteDescription","addIceCandidate"].forEach(function(t){let n=e.RTCPeerConnection.prototype[t];e.RTCPeerConnection.prototype[t]=({[t](){return arguments[0]=new("addIceCandidate"===t?e.RTCIceCandidate:e.RTCSessionDescription)(arguments[0]),n.apply(this,arguments)}})[t]})}function J(e,t){d(e,"negotiationneeded",e=>{let n=e.target;if(!(t.version<72)&&(!n.getConfiguration||"plan-b"!==n.getConfiguration().sdpSemantics)||"stable"===n.signalingState)return e})}e(j,"shimMediaStream",()=>A),e(j,"shimOnTrack",()=>B),e(j,"shimGetSendersWithDtmf",()=>F),e(j,"shimSenderReceiverGetStats",()=>U),e(j,"shimAddTrackRemoveTrackWithNative",()=>z),e(j,"shimAddTrackRemoveTrack",()=>N),e(j,"shimPeerConnection",()=>$),e(j,"fixNegotiationNeeded",()=>J),e(j,"shimGetUserMedia",()=>L);var V={};function G(e,t){let n=e&&e.navigator,r=e&&e.MediaStreamTrack;if(n.getUserMedia=function(e,t,r){m("navigator.getUserMedia","navigator.mediaDevices.getUserMedia"),n.mediaDevices.getUserMedia(e).then(t,r)},!(t.version>55&&"autoGainControl"in n.mediaDevices.getSupportedConstraints())){let e=function(e,t,n){t in e&&!(n in e)&&(e[n]=e[t],delete e[t])},t=n.mediaDevices.getUserMedia.bind(n.mediaDevices);if(n.mediaDevices.getUserMedia=function(n){return"object"==typeof n&&"object"==typeof n.audio&&(e((n=JSON.parse(JSON.stringify(n))).audio,"autoGainControl","mozAutoGainControl"),e(n.audio,"noiseSuppression","mozNoiseSuppression")),t(n)},r&&r.prototype.getSettings){let t=r.prototype.getSettings;r.prototype.getSettings=function(){let n=t.apply(this,arguments);return e(n,"mozAutoGainControl","autoGainControl"),e(n,"mozNoiseSuppression","noiseSuppression"),n}}if(r&&r.prototype.applyConstraints){let t=r.prototype.applyConstraints;r.prototype.applyConstraints=function(n){return"audio"===this.kind&&"object"==typeof n&&(e(n=JSON.parse(JSON.stringify(n)),"autoGainControl","mozAutoGainControl"),e(n,"noiseSuppression","mozNoiseSuppression")),t.apply(this,[n])}}}}function W(e,t){e.navigator.mediaDevices&&"getDisplayMedia"in e.navigator.mediaDevices||!e.navigator.mediaDevices||(e.navigator.mediaDevices.getDisplayMedia=function(n){if(!(n&&n.video)){let e=new DOMException("getDisplayMedia without video constraints is undefined");return e.name="NotFoundError",e.code=8,Promise.reject(e)}return!0===n.video?n.video={mediaSource:t}:n.video.mediaSource=t,e.navigator.mediaDevices.getUserMedia(n)})}function H(e){"object"==typeof e&&e.RTCTrackEvent&&"receiver"in e.RTCTrackEvent.prototype&&!("transceiver"in e.RTCTrackEvent.prototype)&&Object.defineProperty(e.RTCTrackEvent.prototype,"transceiver",{get(){return{receiver:this.receiver}}})}function Y(e,t){if("object"!=typeof e||!(e.RTCPeerConnection||e.mozRTCPeerConnection))return;!e.RTCPeerConnection&&e.mozRTCPeerConnection&&(e.RTCPeerConnection=e.mozRTCPeerConnection),t.version<53&&["setLocalDescription","setRemoteDescription","addIceCandidate"].forEach(function(t){let n=e.RTCPeerConnection.prototype[t];e.RTCPeerConnection.prototype[t]=({[t](){return arguments[0]=new("addIceCandidate"===t?e.RTCIceCandidate:e.RTCSessionDescription)(arguments[0]),n.apply(this,arguments)}})[t]});let n={inboundrtp:"inbound-rtp",outboundrtp:"outbound-rtp",candidatepair:"candidate-pair",localcandidate:"local-candidate",remotecandidate:"remote-candidate"},r=e.RTCPeerConnection.prototype.getStats;e.RTCPeerConnection.prototype.getStats=function(){let[e,i,o]=arguments;return r.apply(this,[e||null]).then(e=>{if(t.version<53&&!i)try{e.forEach(e=>{e.type=n[e.type]||e.type})}catch(t){if("TypeError"!==t.name)throw t;e.forEach((t,r)=>{e.set(r,Object.assign({},t,{type:n[t.type]||t.type}))})}return e}).then(i,o)}}function K(e){if(!("object"==typeof e&&e.RTCPeerConnection&&e.RTCRtpSender)||e.RTCRtpSender&&"getStats"in e.RTCRtpSender.prototype)return;let t=e.RTCPeerConnection.prototype.getSenders;t&&(e.RTCPeerConnection.prototype.getSenders=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e});let n=e.RTCPeerConnection.prototype.addTrack;n&&(e.RTCPeerConnection.prototype.addTrack=function(){let e=n.apply(this,arguments);return e._pc=this,e}),e.RTCRtpSender.prototype.getStats=function(){return this.track?this._pc.getStats(this.track):Promise.resolve(new Map)}}function X(e){if(!("object"==typeof e&&e.RTCPeerConnection&&e.RTCRtpSender)||e.RTCRtpSender&&"getStats"in e.RTCRtpReceiver.prototype)return;let t=e.RTCPeerConnection.prototype.getReceivers;t&&(e.RTCPeerConnection.prototype.getReceivers=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e}),d(e,"track",e=>(e.receiver._pc=e.srcElement,e)),e.RTCRtpReceiver.prototype.getStats=function(){return this._pc.getStats(this.track)}}function q(e){!e.RTCPeerConnection||"removeStream"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.removeStream=function(e){m("removeStream","removeTrack"),this.getSenders().forEach(t=>{t.track&&e.getTracks().includes(t.track)&&this.removeTrack(t)})})}function Q(e){e.DataChannel&&!e.RTCDataChannel&&(e.RTCDataChannel=e.DataChannel)}function Z(e){if(!("object"==typeof e&&e.RTCPeerConnection))return;let t=e.RTCPeerConnection.prototype.addTransceiver;t&&(e.RTCPeerConnection.prototype.addTransceiver=function(){this.setParametersPromises=[];let e=arguments[1]&&arguments[1].sendEncodings;void 0===e&&(e=[]);let n=(e=[...e]).length>0;n&&e.forEach(e=>{if("rid"in e&&!/^[a-z0-9]{0,16}$/i.test(e.rid))throw TypeError("Invalid RID value provided.");if("scaleResolutionDownBy"in e&&!(parseFloat(e.scaleResolutionDownBy)>=1))throw RangeError("scale_resolution_down_by must be >= 1.0");if("maxFramerate"in e&&!(parseFloat(e.maxFramerate)>=0))throw RangeError("max_framerate must be >= 0.0")});let r=t.apply(this,arguments);if(n){let{sender:t}=r,n=t.getParameters();"encodings"in n&&(1!==n.encodings.length||0!==Object.keys(n.encodings[0]).length)||(n.encodings=e,t.sendEncodings=e,this.setParametersPromises.push(t.setParameters(n).then(()=>{delete t.sendEncodings}).catch(()=>{delete t.sendEncodings})))}return r})}function ee(e){if(!("object"==typeof e&&e.RTCRtpSender))return;let t=e.RTCRtpSender.prototype.getParameters;t&&(e.RTCRtpSender.prototype.getParameters=function(){let e=t.apply(this,arguments);return"encodings"in e||(e.encodings=[].concat(this.sendEncodings||[{}])),e})}function et(e){if(!("object"==typeof e&&e.RTCPeerConnection))return;let t=e.RTCPeerConnection.prototype.createOffer;e.RTCPeerConnection.prototype.createOffer=function(){return this.setParametersPromises&&this.setParametersPromises.length?Promise.all(this.setParametersPromises).then(()=>t.apply(this,arguments)).finally(()=>{this.setParametersPromises=[]}):t.apply(this,arguments)}}function en(e){if(!("object"==typeof e&&e.RTCPeerConnection))return;let t=e.RTCPeerConnection.prototype.createAnswer;e.RTCPeerConnection.prototype.createAnswer=function(){return this.setParametersPromises&&this.setParametersPromises.length?Promise.all(this.setParametersPromises).then(()=>t.apply(this,arguments)).finally(()=>{this.setParametersPromises=[]}):t.apply(this,arguments)}}e(V,"shimOnTrack",()=>H),e(V,"shimPeerConnection",()=>Y),e(V,"shimSenderGetStats",()=>K),e(V,"shimReceiverGetStats",()=>X),e(V,"shimRemoveStream",()=>q),e(V,"shimRTCDataChannel",()=>Q),e(V,"shimAddTransceiver",()=>Z),e(V,"shimGetParameters",()=>ee),e(V,"shimCreateOffer",()=>et),e(V,"shimCreateAnswer",()=>en),e(V,"shimGetUserMedia",()=>G),e(V,"shimGetDisplayMedia",()=>W);var er={};function ei(e){if("object"==typeof e&&e.RTCPeerConnection){if("getLocalStreams"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.getLocalStreams=function(){return this._localStreams||(this._localStreams=[]),this._localStreams}),!("addStream"in e.RTCPeerConnection.prototype)){let t=e.RTCPeerConnection.prototype.addTrack;e.RTCPeerConnection.prototype.addStream=function(e){this._localStreams||(this._localStreams=[]),this._localStreams.includes(e)||this._localStreams.push(e),e.getAudioTracks().forEach(n=>t.call(this,n,e)),e.getVideoTracks().forEach(n=>t.call(this,n,e))},e.RTCPeerConnection.prototype.addTrack=function(e,...n){return n&&n.forEach(e=>{this._localStreams?this._localStreams.includes(e)||this._localStreams.push(e):this._localStreams=[e]}),t.apply(this,arguments)}}"removeStream"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.removeStream=function(e){this._localStreams||(this._localStreams=[]);let t=this._localStreams.indexOf(e);if(-1===t)return;this._localStreams.splice(t,1);let n=e.getTracks();this.getSenders().forEach(e=>{n.includes(e.track)&&this.removeTrack(e)})})}}function eo(e){if("object"==typeof e&&e.RTCPeerConnection&&("getRemoteStreams"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.getRemoteStreams=function(){return this._remoteStreams?this._remoteStreams:[]}),!("onaddstream"in e.RTCPeerConnection.prototype))){Object.defineProperty(e.RTCPeerConnection.prototype,"onaddstream",{get(){return this._onaddstream},set(e){this._onaddstream&&(this.removeEventListener("addstream",this._onaddstream),this.removeEventListener("track",this._onaddstreampoly)),this.addEventListener("addstream",this._onaddstream=e),this.addEventListener("track",this._onaddstreampoly=e=>{e.streams.forEach(e=>{if(this._remoteStreams||(this._remoteStreams=[]),this._remoteStreams.includes(e))return;this._remoteStreams.push(e);let t=new Event("addstream");t.stream=e,this.dispatchEvent(t)})})}});let t=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(){let e=this;return this._onaddstreampoly||this.addEventListener("track",this._onaddstreampoly=function(t){t.streams.forEach(t=>{if(e._remoteStreams||(e._remoteStreams=[]),e._remoteStreams.indexOf(t)>=0)return;e._remoteStreams.push(t);let n=new Event("addstream");n.stream=t,e.dispatchEvent(n)})}),t.apply(e,arguments)}}}function es(e){if("object"!=typeof e||!e.RTCPeerConnection)return;let t=e.RTCPeerConnection.prototype,n=t.createOffer,r=t.createAnswer,i=t.setLocalDescription,o=t.setRemoteDescription,s=t.addIceCandidate;t.createOffer=function(e,t){let r=arguments.length>=2?arguments[2]:arguments[0],i=n.apply(this,[r]);return t?(i.then(e,t),Promise.resolve()):i},t.createAnswer=function(e,t){let n=arguments.length>=2?arguments[2]:arguments[0],i=r.apply(this,[n]);return t?(i.then(e,t),Promise.resolve()):i};let a=function(e,t,n){let r=i.apply(this,[e]);return n?(r.then(t,n),Promise.resolve()):r};t.setLocalDescription=a,a=function(e,t,n){let r=o.apply(this,[e]);return n?(r.then(t,n),Promise.resolve()):r},t.setRemoteDescription=a,a=function(e,t,n){let r=s.apply(this,[e]);return n?(r.then(t,n),Promise.resolve()):r},t.addIceCandidate=a}function ea(e){let t=e&&e.navigator;if(t.mediaDevices&&t.mediaDevices.getUserMedia){let e=t.mediaDevices,n=e.getUserMedia.bind(e);t.mediaDevices.getUserMedia=e=>n(ec(e))}!t.getUserMedia&&t.mediaDevices&&t.mediaDevices.getUserMedia&&(t.getUserMedia=(function(e,n,r){t.mediaDevices.getUserMedia(e).then(n,r)}).bind(t))}function ec(e){return e&&void 0!==e.video?Object.assign({},e,{video:function e(t){return g(t)?Object.keys(t).reduce(function(n,r){let i=g(t[r]),o=i?e(t[r]):t[r],s=i&&!Object.keys(o).length;return void 0===o||s?n:Object.assign(n,{[r]:o})},{}):t}(e.video)}):e}function el(e){if(!e.RTCPeerConnection)return;let t=e.RTCPeerConnection;e.RTCPeerConnection=function(e,n){if(e&&e.iceServers){let t=[];for(let n=0;n<e.iceServers.length;n++){let r=e.iceServers[n];void 0===r.urls&&r.url?(m("RTCIceServer.url","RTCIceServer.urls"),(r=JSON.parse(JSON.stringify(r))).urls=r.url,delete r.url,t.push(r)):t.push(e.iceServers[n])}e.iceServers=t}return new t(e,n)},e.RTCPeerConnection.prototype=t.prototype,"generateCertificate"in t&&Object.defineProperty(e.RTCPeerConnection,"generateCertificate",{get:()=>t.generateCertificate})}function ep(e){"object"==typeof e&&e.RTCTrackEvent&&"receiver"in e.RTCTrackEvent.prototype&&!("transceiver"in e.RTCTrackEvent.prototype)&&Object.defineProperty(e.RTCTrackEvent.prototype,"transceiver",{get(){return{receiver:this.receiver}}})}function ed(e){let t=e.RTCPeerConnection.prototype.createOffer;e.RTCPeerConnection.prototype.createOffer=function(e){if(e){void 0!==e.offerToReceiveAudio&&(e.offerToReceiveAudio=!!e.offerToReceiveAudio);let t=this.getTransceivers().find(e=>"audio"===e.receiver.track.kind);!1===e.offerToReceiveAudio&&t?"sendrecv"===t.direction?t.setDirection?t.setDirection("sendonly"):t.direction="sendonly":"recvonly"===t.direction&&(t.setDirection?t.setDirection("inactive"):t.direction="inactive"):!0!==e.offerToReceiveAudio||t||this.addTransceiver("audio",{direction:"recvonly"}),void 0!==e.offerToReceiveVideo&&(e.offerToReceiveVideo=!!e.offerToReceiveVideo);let n=this.getTransceivers().find(e=>"video"===e.receiver.track.kind);!1===e.offerToReceiveVideo&&n?"sendrecv"===n.direction?n.setDirection?n.setDirection("sendonly"):n.direction="sendonly":"recvonly"===n.direction&&(n.setDirection?n.setDirection("inactive"):n.direction="inactive"):!0!==e.offerToReceiveVideo||n||this.addTransceiver("video",{direction:"recvonly"})}return t.apply(this,arguments)}}function eh(e){"object"!=typeof e||e.AudioContext||(e.AudioContext=e.webkitAudioContext)}e(er,"shimLocalStreamsAPI",()=>ei),e(er,"shimRemoteStreamsAPI",()=>eo),e(er,"shimCallbacksAPI",()=>es),e(er,"shimGetUserMedia",()=>ea),e(er,"shimConstraints",()=>ec),e(er,"shimRTCIceServerUrls",()=>el),e(er,"shimTrackEventTransceiver",()=>ep),e(er,"shimCreateOfferLegacy",()=>ed),e(er,"shimAudioContext",()=>eh);var eu={};e(eu,"shimRTCIceCandidate",()=>eg),e(eu,"shimRTCIceCandidateRelayProtocol",()=>ey),e(eu,"shimMaxMessageSize",()=>e_),e(eu,"shimSendThrowTypeError",()=>eC),e(eu,"shimConnectionState",()=>eb),e(eu,"removeExtmapAllowMixed",()=>ev),e(eu,"shimAddIceCandidateNullOrEmpty",()=>ek),e(eu,"shimParameterlessSetLocalDescription",()=>eT);var ef={};let em={};function eg(e){if(!e.RTCIceCandidate||e.RTCIceCandidate&&"foundation"in e.RTCIceCandidate.prototype)return;let n=e.RTCIceCandidate;e.RTCIceCandidate=function(e){if("object"==typeof e&&e.candidate&&0===e.candidate.indexOf("a=")&&((e=JSON.parse(JSON.stringify(e))).candidate=e.candidate.substring(2)),e.candidate&&e.candidate.length){let r=new n(e),i=t(ef).parseCandidate(e.candidate);for(let e in i)e in r||Object.defineProperty(r,e,{value:i[e]});return r.toJSON=function(){return{candidate:r.candidate,sdpMid:r.sdpMid,sdpMLineIndex:r.sdpMLineIndex,usernameFragment:r.usernameFragment}},r}return new n(e)},e.RTCIceCandidate.prototype=n.prototype,d(e,"icecandidate",t=>(t.candidate&&Object.defineProperty(t,"candidate",{value:new e.RTCIceCandidate(t.candidate),writable:"false"}),t))}function ey(e){!e.RTCIceCandidate||e.RTCIceCandidate&&"relayProtocol"in e.RTCIceCandidate.prototype||d(e,"icecandidate",e=>{if(e.candidate){let n=t(ef).parseCandidate(e.candidate.candidate);"relay"===n.type&&(e.candidate.relayProtocol=({0:"tls",1:"tcp",2:"udp"})[n.priority>>24])}return e})}function e_(e,n){if(!e.RTCPeerConnection)return;"sctp"in e.RTCPeerConnection.prototype||Object.defineProperty(e.RTCPeerConnection.prototype,"sctp",{get(){return void 0===this._sctp?null:this._sctp}});let r=function(e){if(!e||!e.sdp)return!1;let n=t(ef).splitSections(e.sdp);return n.shift(),n.some(e=>{let n=t(ef).parseMLine(e);return n&&"application"===n.kind&&-1!==n.protocol.indexOf("SCTP")})},i=function(e){let t=e.sdp.match(/mozilla...THIS_IS_SDPARTA-(\d+)/);if(null===t||t.length<2)return -1;let n=parseInt(t[1],10);return n!=n?-1:n},o=function(e){let t=65536;return"firefox"===n.browser&&(t=n.version<57?-1===e?16384:2147483637:n.version<60?57===n.version?65535:65536:2147483637),t},s=function(e,r){let i=65536;"firefox"===n.browser&&57===n.version&&(i=65535);let o=t(ef).matchPrefix(e.sdp,"a=max-message-size:");return o.length>0?i=parseInt(o[0].substring(19),10):"firefox"===n.browser&&-1!==r&&(i=2147483637),i},a=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(){if(this._sctp=null,"chrome"===n.browser&&n.version>=76){let{sdpSemantics:e}=this.getConfiguration();"plan-b"===e&&Object.defineProperty(this,"sctp",{get(){return void 0===this._sctp?null:this._sctp},enumerable:!0,configurable:!0})}if(r(arguments[0])){let e;let t=i(arguments[0]),n=o(t),r=s(arguments[0],t);e=0===n&&0===r?Number.POSITIVE_INFINITY:0===n||0===r?Math.max(n,r):Math.min(n,r);let a={};Object.defineProperty(a,"maxMessageSize",{get:()=>e}),this._sctp=a}return a.apply(this,arguments)}}function eC(e){if(!(e.RTCPeerConnection&&"createDataChannel"in e.RTCPeerConnection.prototype))return;function t(e,t){let n=e.send;e.send=function(){let r=arguments[0],i=r.length||r.size||r.byteLength;if("open"===e.readyState&&t.sctp&&i>t.sctp.maxMessageSize)throw TypeError("Message too large (can send a maximum of "+t.sctp.maxMessageSize+" bytes)");return n.apply(e,arguments)}}let n=e.RTCPeerConnection.prototype.createDataChannel;e.RTCPeerConnection.prototype.createDataChannel=function(){let e=n.apply(this,arguments);return t(e,this),e},d(e,"datachannel",e=>(t(e.channel,e.target),e))}function eb(e){if(!e.RTCPeerConnection||"connectionState"in e.RTCPeerConnection.prototype)return;let t=e.RTCPeerConnection.prototype;Object.defineProperty(t,"connectionState",{get(){return({completed:"connected",checking:"connecting"})[this.iceConnectionState]||this.iceConnectionState},enumerable:!0,configurable:!0}),Object.defineProperty(t,"onconnectionstatechange",{get(){return this._onconnectionstatechange||null},set(e){this._onconnectionstatechange&&(this.removeEventListener("connectionstatechange",this._onconnectionstatechange),delete this._onconnectionstatechange),e&&this.addEventListener("connectionstatechange",this._onconnectionstatechange=e)},enumerable:!0,configurable:!0}),["setLocalDescription","setRemoteDescription"].forEach(e=>{let n=t[e];t[e]=function(){return this._connectionstatechangepoly||(this._connectionstatechangepoly=e=>{let t=e.target;if(t._lastConnectionState!==t.connectionState){t._lastConnectionState=t.connectionState;let n=new Event("connectionstatechange",e);t.dispatchEvent(n)}return e},this.addEventListener("iceconnectionstatechange",this._connectionstatechangepoly)),n.apply(this,arguments)}})}function ev(e,t){if(!e.RTCPeerConnection||"chrome"===t.browser&&t.version>=71||"safari"===t.browser&&t.version>=605)return;let n=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(t){if(t&&t.sdp&&-1!==t.sdp.indexOf("\na=extmap-allow-mixed")){let n=t.sdp.split("\n").filter(e=>"a=extmap-allow-mixed"!==e.trim()).join("\n");e.RTCSessionDescription&&t instanceof e.RTCSessionDescription?arguments[0]=new e.RTCSessionDescription({type:t.type,sdp:n}):t.sdp=n}return n.apply(this,arguments)}}function ek(e,t){if(!(e.RTCPeerConnection&&e.RTCPeerConnection.prototype))return;let n=e.RTCPeerConnection.prototype.addIceCandidate;n&&0!==n.length&&(e.RTCPeerConnection.prototype.addIceCandidate=function(){return arguments[0]?("chrome"===t.browser&&t.version<78||"firefox"===t.browser&&t.version<68||"safari"===t.browser)&&arguments[0]&&""===arguments[0].candidate?Promise.resolve():n.apply(this,arguments):(arguments[1]&&arguments[1].apply(null),Promise.resolve())})}function eT(e,t){if(!(e.RTCPeerConnection&&e.RTCPeerConnection.prototype))return;let n=e.RTCPeerConnection.prototype.setLocalDescription;n&&0!==n.length&&(e.RTCPeerConnection.prototype.setLocalDescription=function(){let e=arguments[0]||{};if("object"!=typeof e||e.type&&e.sdp)return n.apply(this,arguments);if(!(e={type:e.type,sdp:e.sdp}).type)switch(this.signalingState){case"stable":case"have-local-offer":case"have-remote-pranswer":e.type="offer";break;default:e.type="answer"}return e.sdp||"offer"!==e.type&&"answer"!==e.type?n.apply(this,[e]):("offer"===e.type?this.createOffer:this.createAnswer).apply(this).then(e=>n.apply(this,[e]))})}em.generateIdentifier=function(){return Math.random().toString(36).substring(2,12)},em.localCName=em.generateIdentifier(),em.splitLines=function(e){return e.trim().split("\n").map(e=>e.trim())},em.splitSections=function(e){return e.split("\nm=").map((e,t)=>(t>0?"m="+e:e).trim()+"\r\n")},em.getDescription=function(e){let t=em.splitSections(e);return t&&t[0]},em.getMediaSections=function(e){let t=em.splitSections(e);return t.shift(),t},em.matchPrefix=function(e,t){return em.splitLines(e).filter(e=>0===e.indexOf(t))},em.parseCandidate=function(e){let t;let n={foundation:(t=0===e.indexOf("a=candidate:")?e.substring(12).split(" "):e.substring(10).split(" "))[0],component:{1:"rtp",2:"rtcp"}[t[1]]||t[1],protocol:t[2].toLowerCase(),priority:parseInt(t[3],10),ip:t[4],address:t[4],port:parseInt(t[5],10),type:t[7]};for(let e=8;e<t.length;e+=2)switch(t[e]){case"raddr":n.relatedAddress=t[e+1];break;case"rport":n.relatedPort=parseInt(t[e+1],10);break;case"tcptype":n.tcpType=t[e+1];break;case"ufrag":n.ufrag=t[e+1],n.usernameFragment=t[e+1];break;default:void 0===n[t[e]]&&(n[t[e]]=t[e+1])}return n},em.writeCandidate=function(e){let t=[];t.push(e.foundation);let n=e.component;"rtp"===n?t.push(1):"rtcp"===n?t.push(2):t.push(n),t.push(e.protocol.toUpperCase()),t.push(e.priority),t.push(e.address||e.ip),t.push(e.port);let r=e.type;return t.push("typ"),t.push(r),"host"!==r&&e.relatedAddress&&e.relatedPort&&(t.push("raddr"),t.push(e.relatedAddress),t.push("rport"),t.push(e.relatedPort)),e.tcpType&&"tcp"===e.protocol.toLowerCase()&&(t.push("tcptype"),t.push(e.tcpType)),(e.usernameFragment||e.ufrag)&&(t.push("ufrag"),t.push(e.usernameFragment||e.ufrag)),"candidate:"+t.join(" ")},em.parseIceOptions=function(e){return e.substring(14).split(" ")},em.parseRtpMap=function(e){let t=e.substring(9).split(" "),n={payloadType:parseInt(t.shift(),10)};return t=t[0].split("/"),n.name=t[0],n.clockRate=parseInt(t[1],10),n.channels=3===t.length?parseInt(t[2],10):1,n.numChannels=n.channels,n},em.writeRtpMap=function(e){let t=e.payloadType;void 0!==e.preferredPayloadType&&(t=e.preferredPayloadType);let n=e.channels||e.numChannels||1;return"a=rtpmap:"+t+" "+e.name+"/"+e.clockRate+(1!==n?"/"+n:"")+"\r\n"},em.parseExtmap=function(e){let t=e.substring(9).split(" ");return{id:parseInt(t[0],10),direction:t[0].indexOf("/")>0?t[0].split("/")[1]:"sendrecv",uri:t[1],attributes:t.slice(2).join(" ")}},em.writeExtmap=function(e){return"a=extmap:"+(e.id||e.preferredId)+(e.direction&&"sendrecv"!==e.direction?"/"+e.direction:"")+" "+e.uri+(e.attributes?" "+e.attributes:"")+"\r\n"},em.parseFmtp=function(e){let t;let n={},r=e.substring(e.indexOf(" ")+1).split(";");for(let e=0;e<r.length;e++)n[(t=r[e].trim().split("="))[0].trim()]=t[1];return n},em.writeFmtp=function(e){let t="",n=e.payloadType;if(void 0!==e.preferredPayloadType&&(n=e.preferredPayloadType),e.parameters&&Object.keys(e.parameters).length){let r=[];Object.keys(e.parameters).forEach(t=>{void 0!==e.parameters[t]?r.push(t+"="+e.parameters[t]):r.push(t)}),t+="a=fmtp:"+n+" "+r.join(";")+"\r\n"}return t},em.parseRtcpFb=function(e){let t=e.substring(e.indexOf(" ")+1).split(" ");return{type:t.shift(),parameter:t.join(" ")}},em.writeRtcpFb=function(e){let t="",n=e.payloadType;return void 0!==e.preferredPayloadType&&(n=e.preferredPayloadType),e.rtcpFeedback&&e.rtcpFeedback.length&&e.rtcpFeedback.forEach(e=>{t+="a=rtcp-fb:"+n+" "+e.type+(e.parameter&&e.parameter.length?" "+e.parameter:"")+"\r\n"}),t},em.parseSsrcMedia=function(e){let t=e.indexOf(" "),n={ssrc:parseInt(e.substring(7,t),10)},r=e.indexOf(":",t);return r>-1?(n.attribute=e.substring(t+1,r),n.value=e.substring(r+1)):n.attribute=e.substring(t+1),n},em.parseSsrcGroup=function(e){let t=e.substring(13).split(" ");return{semantics:t.shift(),ssrcs:t.map(e=>parseInt(e,10))}},em.getMid=function(e){let t=em.matchPrefix(e,"a=mid:")[0];if(t)return t.substring(6)},em.parseFingerprint=function(e){let t=e.substring(14).split(" ");return{algorithm:t[0].toLowerCase(),value:t[1].toUpperCase()}},em.getDtlsParameters=function(e,t){return{role:"auto",fingerprints:em.matchPrefix(e+t,"a=fingerprint:").map(em.parseFingerprint)}},em.writeDtlsParameters=function(e,t){let n="a=setup:"+t+"\r\n";return e.fingerprints.forEach(e=>{n+="a=fingerprint:"+e.algorithm+" "+e.value+"\r\n"}),n},em.parseCryptoLine=function(e){let t=e.substring(9).split(" ");return{tag:parseInt(t[0],10),cryptoSuite:t[1],keyParams:t[2],sessionParams:t.slice(3)}},em.writeCryptoLine=function(e){return"a=crypto:"+e.tag+" "+e.cryptoSuite+" "+("object"==typeof e.keyParams?em.writeCryptoKeyParams(e.keyParams):e.keyParams)+(e.sessionParams?" "+e.sessionParams.join(" "):"")+"\r\n"},em.parseCryptoKeyParams=function(e){if(0!==e.indexOf("inline:"))return null;let t=e.substring(7).split("|");return{keyMethod:"inline",keySalt:t[0],lifeTime:t[1],mkiValue:t[2]?t[2].split(":")[0]:void 0,mkiLength:t[2]?t[2].split(":")[1]:void 0}},em.writeCryptoKeyParams=function(e){return e.keyMethod+":"+e.keySalt+(e.lifeTime?"|"+e.lifeTime:"")+(e.mkiValue&&e.mkiLength?"|"+e.mkiValue+":"+e.mkiLength:"")},em.getCryptoParameters=function(e,t){return em.matchPrefix(e+t,"a=crypto:").map(em.parseCryptoLine)},em.getIceParameters=function(e,t){let n=em.matchPrefix(e+t,"a=ice-ufrag:")[0],r=em.matchPrefix(e+t,"a=ice-pwd:")[0];return n&&r?{usernameFragment:n.substring(12),password:r.substring(10)}:null},em.writeIceParameters=function(e){let t="a=ice-ufrag:"+e.usernameFragment+"\r\na=ice-pwd:"+e.password+"\r\n";return e.iceLite&&(t+="a=ice-lite\r\n"),t},em.parseRtpParameters=function(e){let t={codecs:[],headerExtensions:[],fecMechanisms:[],rtcp:[]},n=em.splitLines(e)[0].split(" ");t.profile=n[2];for(let r=3;r<n.length;r++){let i=n[r],o=em.matchPrefix(e,"a=rtpmap:"+i+" ")[0];if(o){let n=em.parseRtpMap(o),r=em.matchPrefix(e,"a=fmtp:"+i+" ");switch(n.parameters=r.length?em.parseFmtp(r[0]):{},n.rtcpFeedback=em.matchPrefix(e,"a=rtcp-fb:"+i+" ").map(em.parseRtcpFb),t.codecs.push(n),n.name.toUpperCase()){case"RED":case"ULPFEC":t.fecMechanisms.push(n.name.toUpperCase())}}}em.matchPrefix(e,"a=extmap:").forEach(e=>{t.headerExtensions.push(em.parseExtmap(e))});let r=em.matchPrefix(e,"a=rtcp-fb:* ").map(em.parseRtcpFb);return t.codecs.forEach(e=>{r.forEach(t=>{e.rtcpFeedback.find(e=>e.type===t.type&&e.parameter===t.parameter)||e.rtcpFeedback.push(t)})}),t},em.writeRtpDescription=function(e,t){let n="";n+="m="+e+" "+(t.codecs.length>0?"9":"0")+" "+(t.profile||"UDP/TLS/RTP/SAVPF")+" "+t.codecs.map(e=>void 0!==e.preferredPayloadType?e.preferredPayloadType:e.payloadType).join(" ")+"\r\nc=IN IP4 0.0.0.0\r\na=rtcp:9 IN IP4 0.0.0.0\r\n",t.codecs.forEach(e=>{n+=em.writeRtpMap(e)+em.writeFmtp(e)+em.writeRtcpFb(e)});let r=0;return t.codecs.forEach(e=>{e.maxptime>r&&(r=e.maxptime)}),r>0&&(n+="a=maxptime:"+r+"\r\n"),t.headerExtensions&&t.headerExtensions.forEach(e=>{n+=em.writeExtmap(e)}),n},em.parseRtpEncodingParameters=function(e){let t;let n=[],r=em.parseRtpParameters(e),i=-1!==r.fecMechanisms.indexOf("RED"),o=-1!==r.fecMechanisms.indexOf("ULPFEC"),s=em.matchPrefix(e,"a=ssrc:").map(e=>em.parseSsrcMedia(e)).filter(e=>"cname"===e.attribute),a=s.length>0&&s[0].ssrc,c=em.matchPrefix(e,"a=ssrc-group:FID").map(e=>e.substring(17).split(" ").map(e=>parseInt(e,10)));c.length>0&&c[0].length>1&&c[0][0]===a&&(t=c[0][1]),r.codecs.forEach(e=>{if("RTX"===e.name.toUpperCase()&&e.parameters.apt){let r={ssrc:a,codecPayloadType:parseInt(e.parameters.apt,10)};a&&t&&(r.rtx={ssrc:t}),n.push(r),i&&((r=JSON.parse(JSON.stringify(r))).fec={ssrc:a,mechanism:o?"red+ulpfec":"red"},n.push(r))}}),0===n.length&&a&&n.push({ssrc:a});let l=em.matchPrefix(e,"b=");return l.length&&(l=0===l[0].indexOf("b=TIAS:")?parseInt(l[0].substring(7),10):0===l[0].indexOf("b=AS:")?950*parseInt(l[0].substring(5),10)-16e3:void 0,n.forEach(e=>{e.maxBitrate=l})),n},em.parseRtcpParameters=function(e){let t={},n=em.matchPrefix(e,"a=ssrc:").map(e=>em.parseSsrcMedia(e)).filter(e=>"cname"===e.attribute)[0];n&&(t.cname=n.value,t.ssrc=n.ssrc);let r=em.matchPrefix(e,"a=rtcp-rsize");t.reducedSize=r.length>0,t.compound=0===r.length;let i=em.matchPrefix(e,"a=rtcp-mux");return t.mux=i.length>0,t},em.writeRtcpParameters=function(e){let t="";return e.reducedSize&&(t+="a=rtcp-rsize\r\n"),e.mux&&(t+="a=rtcp-mux\r\n"),void 0!==e.ssrc&&e.cname&&(t+="a=ssrc:"+e.ssrc+" cname:"+e.cname+"\r\n"),t},em.parseMsid=function(e){let t;let n=em.matchPrefix(e,"a=msid:");if(1===n.length)return{stream:(t=n[0].substring(7).split(" "))[0],track:t[1]};let r=em.matchPrefix(e,"a=ssrc:").map(e=>em.parseSsrcMedia(e)).filter(e=>"msid"===e.attribute);if(r.length>0)return{stream:(t=r[0].value.split(" "))[0],track:t[1]}},em.parseSctpDescription=function(e){let t;let n=em.parseMLine(e),r=em.matchPrefix(e,"a=max-message-size:");r.length>0&&(t=parseInt(r[0].substring(19),10)),isNaN(t)&&(t=65536);let i=em.matchPrefix(e,"a=sctp-port:");if(i.length>0)return{port:parseInt(i[0].substring(12),10),protocol:n.fmt,maxMessageSize:t};let o=em.matchPrefix(e,"a=sctpmap:");if(o.length>0){let e=o[0].substring(10).split(" ");return{port:parseInt(e[0],10),protocol:e[1],maxMessageSize:t}}},em.writeSctpDescription=function(e,t){let n=[];return n="DTLS/SCTP"!==e.protocol?["m="+e.kind+" 9 "+e.protocol+" "+t.protocol+"\r\n","c=IN IP4 0.0.0.0\r\n","a=sctp-port:"+t.port+"\r\n"]:["m="+e.kind+" 9 "+e.protocol+" "+t.port+"\r\n","c=IN IP4 0.0.0.0\r\n","a=sctpmap:"+t.port+" "+t.protocol+" 65535\r\n"],void 0!==t.maxMessageSize&&n.push("a=max-message-size:"+t.maxMessageSize+"\r\n"),n.join("")},em.generateSessionId=function(){return Math.random().toString().substr(2,22)},em.writeSessionBoilerplate=function(e,t,n){return"v=0\r\no="+(n||"thisisadapterortc")+" "+(e||em.generateSessionId())+" "+(void 0!==t?t:2)+" IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"},em.getDirection=function(e,t){let n=em.splitLines(e);for(let e=0;e<n.length;e++)switch(n[e]){case"a=sendrecv":case"a=sendonly":case"a=recvonly":case"a=inactive":return n[e].substring(2)}return t?em.getDirection(t):"sendrecv"},em.getKind=function(e){return em.splitLines(e)[0].split(" ")[0].substring(2)},em.isRejected=function(e){return"0"===e.split(" ",2)[1]},em.parseMLine=function(e){let t=em.splitLines(e)[0].substring(2).split(" ");return{kind:t[0],port:parseInt(t[1],10),protocol:t[2],fmt:t.slice(3).join(" ")}},em.parseOLine=function(e){let t=em.matchPrefix(e,"o=")[0].substring(2).split(" ");return{username:t[0],sessionId:t[1],sessionVersion:parseInt(t[2],10),netType:t[3],addressType:t[4],address:t[5]}},em.isValidSDP=function(e){if("string"!=typeof e||0===e.length)return!1;let t=em.splitLines(e);for(let e=0;e<t.length;e++)if(t[e].length<2||"="!==t[e].charAt(1))return!1;return!0},ef=em;let eS=function({window:e}={},t={shimChrome:!0,shimFirefox:!0,shimSafari:!0}){let n=function(e){let t={browser:null,version:null};if(void 0===e||!e.navigator||!e.navigator.userAgent)return t.browser="Not a browser.",t;let{navigator:n}=e;if(n.userAgentData&&n.userAgentData.brands){let e=n.userAgentData.brands.find(e=>"Chromium"===e.brand);if(e)return{browser:"chrome",version:parseInt(e.version,10)}}return n.mozGetUserMedia?(t.browser="firefox",t.version=p(n.userAgent,/Firefox\/(\d+)\./,1)):n.webkitGetUserMedia||!1===e.isSecureContext&&e.webkitRTCPeerConnection?(t.browser="chrome",t.version=p(n.userAgent,/Chrom(e|ium)\/(\d+)\./,2)):e.RTCPeerConnection&&n.userAgent.match(/AppleWebKit\/(\d+)\./)?(t.browser="safari",t.version=p(n.userAgent,/AppleWebKit\/(\d+)\./,1),t.supportsUnifiedPlan=e.RTCRtpTransceiver&&"currentDirection"in e.RTCRtpTransceiver.prototype):t.browser="Not a supported browser.",t}(e),r={browserDetails:n,commonShim:eu,extractVersion:p,disableLog:h,disableWarnings:u,sdp:ef};switch(n.browser){case"chrome":if(!j||!j.shimPeerConnection||!t.shimChrome){f("Chrome shim is not included in this adapter release.");break}if(null===n.version){f("Chrome shim can not determine version, not shimming.");break}f("adapter.js shimming chrome."),r.browserShim=j,ek(e,n),eT(e,n),j.shimGetUserMedia(e,n),j.shimMediaStream(e,n),j.shimPeerConnection(e,n),j.shimOnTrack(e,n),j.shimAddTrackRemoveTrack(e,n),j.shimGetSendersWithDtmf(e,n),j.shimSenderReceiverGetStats(e,n),j.fixNegotiationNeeded(e,n),eg(e,n),ey(e,n),eb(e,n),e_(e,n),eC(e,n),ev(e,n);break;case"firefox":if(!V||!V.shimPeerConnection||!t.shimFirefox){f("Firefox shim is not included in this adapter release.");break}f("adapter.js shimming firefox."),r.browserShim=V,ek(e,n),eT(e,n),V.shimGetUserMedia(e,n),V.shimPeerConnection(e,n),V.shimOnTrack(e,n),V.shimRemoveStream(e,n),V.shimSenderGetStats(e,n),V.shimReceiverGetStats(e,n),V.shimRTCDataChannel(e,n),V.shimAddTransceiver(e,n),V.shimGetParameters(e,n),V.shimCreateOffer(e,n),V.shimCreateAnswer(e,n),eg(e,n),eb(e,n),e_(e,n),eC(e,n);break;case"safari":if(!er||!t.shimSafari){f("Safari shim is not included in this adapter release.");break}f("adapter.js shimming safari."),r.browserShim=er,ek(e,n),eT(e,n),er.shimRTCIceServerUrls(e,n),er.shimCreateOfferLegacy(e,n),er.shimCallbacksAPI(e,n),er.shimLocalStreamsAPI(e,n),er.shimRemoteStreamsAPI(e,n),er.shimTrackEventTransceiver(e,n),er.shimGetUserMedia(e,n),er.shimAudioContext(e,n),eg(e,n),ey(e,n),e_(e,n),eC(e,n),ev(e,n);break;default:f("Unsupported browser!")}return r}({window:"undefined"==typeof window?void 0:window}),eR=eS.default||eS,eP=new class{isWebRTCSupported(){return"undefined"!=typeof RTCPeerConnection}isBrowserSupported(){let e=this.getBrowser(),t=this.getVersion();return!!this.supportedBrowsers.includes(e)&&("chrome"===e?t>=this.minChromeVersion:"firefox"===e?t>=this.minFirefoxVersion:"safari"===e&&!this.isIOS&&t>=this.minSafariVersion)}getBrowser(){return eR.browserDetails.browser}getVersion(){return eR.browserDetails.version||0}isUnifiedPlanSupported(){let e;let t=this.getBrowser(),n=eR.browserDetails.version||0;if("chrome"===t&&n<this.minChromeVersion)return!1;if("firefox"===t&&n>=this.minFirefoxVersion)return!0;if(!window.RTCRtpTransceiver||!("currentDirection"in RTCRtpTransceiver.prototype))return!1;let r=!1;try{(e=new RTCPeerConnection).addTransceiver("audio"),r=!0}catch(e){}finally{e&&e.close()}return r}toString(){return`Supports:
+    browser:${this.getBrowser()}
+    version:${this.getVersion()}
+    isIOS:${this.isIOS}
+    isWebRTCSupported:${this.isWebRTCSupported()}
+    isBrowserSupported:${this.isBrowserSupported()}
+    isUnifiedPlanSupported:${this.isUnifiedPlanSupported()}`}constructor(){this.isIOS="undefined"!=typeof navigator&&["iPad","iPhone","iPod"].includes(navigator.platform),this.supportedBrowsers=["firefox","chrome","safari"],this.minFirefoxVersion=59,this.minChromeVersion=72,this.minSafariVersion=605}},ew=e=>!e||/^[A-Za-z0-9]+(?:[ _-][A-Za-z0-9]+)*$/.test(e),eE=()=>Math.random().toString(36).slice(2),eD={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:["turn:eu-0.turn.peerjs.com:3478","turn:us-0.turn.peerjs.com:3478"],username:"peerjs",credential:"peerjsp"}],sdpSemantics:"unified-plan"},ex=new class extends n{noop(){}blobToArrayBuffer(e,t){let n=new FileReader;return n.onload=function(e){e.target&&t(e.target.result)},n.readAsArrayBuffer(e),n}binaryStringToArrayBuffer(e){let t=new Uint8Array(e.length);for(let n=0;n<e.length;n++)t[n]=255&e.charCodeAt(n);return t.buffer}isSecure(){return"https:"===location.protocol}constructor(...e){super(...e),this.CLOUD_HOST="0.peerjs.com",this.CLOUD_PORT=443,this.chunkedBrowsers={Chrome:1,chrome:1},this.defaultConfig=eD,this.browser=eP.getBrowser(),this.browserVersion=eP.getVersion(),this.pack=o,this.unpack=i,this.supports=function(){let e;let t={browser:eP.isBrowserSupported(),webRTC:eP.isWebRTCSupported(),audioVideo:!1,data:!1,binaryBlob:!1,reliable:!1};if(!t.webRTC)return t;try{let n;e=new RTCPeerConnection(eD),t.audioVideo=!0;try{n=e.createDataChannel("_PEERJSTEST",{ordered:!0}),t.data=!0,t.reliable=!!n.ordered;try{n.binaryType="blob",t.binaryBlob=!eP.isIOS}catch(e){}}catch(e){}finally{n&&n.close()}}catch(e){}finally{e&&e.close()}return t}(),this.validateId=ew,this.randomToken=eE}};(_=P||(P={}))[_.Disabled=0]="Disabled",_[_.Errors=1]="Errors",_[_.Warnings=2]="Warnings",_[_.All=3]="All";var eI=new class{get logLevel(){return this._logLevel}set logLevel(e){this._logLevel=e}log(...e){this._logLevel>=3&&this._print(3,...e)}warn(...e){this._logLevel>=2&&this._print(2,...e)}error(...e){this._logLevel>=1&&this._print(1,...e)}setLogFunction(e){this._print=e}_print(e,...t){let n=["PeerJS: ",...t];for(let e in n)n[e]instanceof Error&&(n[e]="("+n[e].name+") "+n[e].message);e>=3?console.log(...n):e>=2?console.warn("WARNING",...n):e>=1&&console.error("ERROR",...n)}constructor(){this._logLevel=0}},eM={},eO=Object.prototype.hasOwnProperty,ej="~";function eL(){}function eA(e,t,n){this.fn=e,this.context=t,this.once=n||!1}function eB(e,t,n,r,i){if("function"!=typeof n)throw TypeError("The listener must be a function");var o=new eA(n,r||e,i),s=ej?ej+t:t;return e._events[s]?e._events[s].fn?e._events[s]=[e._events[s],o]:e._events[s].push(o):(e._events[s]=o,e._eventsCount++),e}function eF(e,t){0==--e._eventsCount?e._events=new eL:delete e._events[t]}function eU(){this._events=new eL,this._eventsCount=0}Object.create&&(eL.prototype=Object.create(null),new eL().__proto__||(ej=!1)),eU.prototype.eventNames=function(){var e,t,n=[];if(0===this._eventsCount)return n;for(t in e=this._events)eO.call(e,t)&&n.push(ej?t.slice(1):t);return Object.getOwnPropertySymbols?n.concat(Object.getOwnPropertySymbols(e)):n},eU.prototype.listeners=function(e){var t=ej?ej+e:e,n=this._events[t];if(!n)return[];if(n.fn)return[n.fn];for(var r=0,i=n.length,o=Array(i);r<i;r++)o[r]=n[r].fn;return o},eU.prototype.listenerCount=function(e){var t=ej?ej+e:e,n=this._events[t];return n?n.fn?1:n.length:0},eU.prototype.emit=function(e,t,n,r,i,o){var s=ej?ej+e:e;if(!this._events[s])return!1;var a,c,l=this._events[s],p=arguments.length;if(l.fn){switch(l.once&&this.removeListener(e,l.fn,void 0,!0),p){case 1:return l.fn.call(l.context),!0;case 2:return l.fn.call(l.context,t),!0;case 3:return l.fn.call(l.context,t,n),!0;case 4:return l.fn.call(l.context,t,n,r),!0;case 5:return l.fn.call(l.context,t,n,r,i),!0;case 6:return l.fn.call(l.context,t,n,r,i,o),!0}for(c=1,a=Array(p-1);c<p;c++)a[c-1]=arguments[c];l.fn.apply(l.context,a)}else{var d,h=l.length;for(c=0;c<h;c++)switch(l[c].once&&this.removeListener(e,l[c].fn,void 0,!0),p){case 1:l[c].fn.call(l[c].context);break;case 2:l[c].fn.call(l[c].context,t);break;case 3:l[c].fn.call(l[c].context,t,n);break;case 4:l[c].fn.call(l[c].context,t,n,r);break;default:if(!a)for(d=1,a=Array(p-1);d<p;d++)a[d-1]=arguments[d];l[c].fn.apply(l[c].context,a)}}return!0},eU.prototype.on=function(e,t,n){return eB(this,e,t,n,!1)},eU.prototype.once=function(e,t,n){return eB(this,e,t,n,!0)},eU.prototype.removeListener=function(e,t,n,r){var i=ej?ej+e:e;if(!this._events[i])return this;if(!t)return eF(this,i),this;var o=this._events[i];if(o.fn)o.fn!==t||r&&!o.once||n&&o.context!==n||eF(this,i);else{for(var s=0,a=[],c=o.length;s<c;s++)(o[s].fn!==t||r&&!o[s].once||n&&o[s].context!==n)&&a.push(o[s]);a.length?this._events[i]=1===a.length?a[0]:a:eF(this,i)}return this},eU.prototype.removeAllListeners=function(e){var t;return e?(t=ej?ej+e:e,this._events[t]&&eF(this,t)):(this._events=new eL,this._eventsCount=0),this},eU.prototype.off=eU.prototype.removeListener,eU.prototype.addListener=eU.prototype.on,eU.prefixed=ej,eU.EventEmitter=eU,eM=eU,(C=w||(w={})).Data="data",C.Media="media",(b=E||(E={})).BrowserIncompatible="browser-incompatible",b.Disconnected="disconnected",b.InvalidID="invalid-id",b.InvalidKey="invalid-key",b.Network="network",b.PeerUnavailable="peer-unavailable",b.SslUnavailable="ssl-unavailable",b.ServerError="server-error",b.SocketError="socket-error",b.SocketClosed="socket-closed",b.UnavailableID="unavailable-id",b.WebRTC="webrtc",(v=D||(D={})).NegotiationFailed="negotiation-failed",v.ConnectionClosed="connection-closed",(k=x||(x={})).NotOpenYet="not-open-yet",k.MessageToBig="message-too-big",(T=I||(I={})).Binary="binary",T.BinaryUTF8="binary-utf8",T.JSON="json",T.None="raw",(S=M||(M={})).Message="message",S.Disconnected="disconnected",S.Error="error",S.Close="close",(R=O||(O={})).Heartbeat="HEARTBEAT",R.Candidate="CANDIDATE",R.Offer="OFFER",R.Answer="ANSWER",R.Open="OPEN",R.Error="ERROR",R.IdTaken="ID-TAKEN",R.InvalidKey="INVALID-KEY",R.Leave="LEAVE",R.Expire="EXPIRE";var ez={};ez=JSON.parse('{"name":"peerjs","version":"1.5.4","keywords":["peerjs","webrtc","p2p","rtc"],"description":"PeerJS client","homepage":"https://peerjs.com","bugs":{"url":"https://github.com/peers/peerjs/issues"},"repository":{"type":"git","url":"https://github.com/peers/peerjs"},"license":"MIT","contributors":["Michelle Bu <michelle@michellebu.com>","afrokick <devbyru@gmail.com>","ericz <really.ez@gmail.com>","Jairo <kidandcat@gmail.com>","Jonas Gloning <34194370+jonasgloning@users.noreply.github.com>","Jairo Caro-Accino Viciana <jairo@galax.be>","Carlos Caballero <carlos.caballero.gonzalez@gmail.com>","hc <hheennrryy@gmail.com>","Muhammad Asif <capripio@gmail.com>","PrashoonB <prashoonbhattacharjee@gmail.com>","Harsh Bardhan Mishra <47351025+HarshCasper@users.noreply.github.com>","akotynski <aleksanderkotbury@gmail.com>","lmb <i@lmb.io>","Jairooo <jairocaro@msn.com>","Moritz Stückler <moritz.stueckler@gmail.com>","Simon <crydotsnakegithub@gmail.com>","Denis Lukov <denismassters@gmail.com>","Philipp Hancke <fippo@andyet.net>","Hans Oksendahl <hansoksendahl@gmail.com>","Jess <jessachandler@gmail.com>","khankuan <khankuan@gmail.com>","DUODVK <kurmanov.work@gmail.com>","XiZhao <kwang1imsa@gmail.com>","Matthias Lohr <matthias@lohr.me>","=frank tree <=frnktrb@googlemail.com>","Andre Eckardt <aeckardt@outlook.com>","Chris Cowan <agentme49@gmail.com>","Alex Chuev <alex@chuev.com>","alxnull <alxnull@e.mail.de>","Yemel Jardi <angel.jardi@gmail.com>","Ben Parnell <benjaminparnell.94@gmail.com>","Benny Lichtner <bennlich@gmail.com>","fresheneesz <bitetrudpublic@gmail.com>","bob.barstead@exaptive.com <bob.barstead@exaptive.com>","chandika <chandika@gmail.com>","emersion <contact@emersion.fr>","Christopher Van <cvan@users.noreply.github.com>","eddieherm <edhermoso@gmail.com>","Eduardo Pinho <enet4mikeenet@gmail.com>","Evandro Zanatta <ezanatta@tray.net.br>","Gardner Bickford <gardner@users.noreply.github.com>","Gian Luca <gianluca.cecchi@cynny.com>","PatrickJS <github@gdi2290.com>","jonnyf <github@jonathanfoss.co.uk>","Hizkia Felix <hizkifw@gmail.com>","Hristo Oskov <hristo.oskov@gmail.com>","Isaac Madwed <i.madwed@gmail.com>","Ilya Konanykhin <ilya.konanykhin@gmail.com>","jasonbarry <jasbarry@me.com>","Jonathan Burke <jonathan.burke.1311@googlemail.com>","Josh Hamit <josh.hamit@gmail.com>","Jordan Austin <jrax86@gmail.com>","Joel Wetzell <jwetzell@yahoo.com>","xizhao <kevin.wang@cloudera.com>","Alberto Torres <kungfoobar@gmail.com>","Jonathan Mayol <mayoljonathan@gmail.com>","Jefferson Felix <me@jsfelix.dev>","Rolf Erik Lekang <me@rolflekang.com>","Kevin Mai-Husan Chia <mhchia@users.noreply.github.com>","Pepijn de Vos <pepijndevos@gmail.com>","JooYoung <qkdlql@naver.com>","Tobias Speicher <rootcommander@gmail.com>","Steve Blaurock <sblaurock@gmail.com>","Kyrylo Shegeda <shegeda@ualberta.ca>","Diwank Singh Tomer <singh@diwank.name>","Sören Balko <Soeren.Balko@gmail.com>","Arpit Solanki <solankiarpit1997@gmail.com>","Yuki Ito <yuki@gnnk.net>","Artur Zayats <zag2art@gmail.com>"],"funding":{"type":"opencollective","url":"https://opencollective.com/peer"},"collective":{"type":"opencollective","url":"https://opencollective.com/peer"},"files":["dist/*"],"sideEffects":["lib/global.ts","lib/supports.ts"],"main":"dist/bundler.cjs","module":"dist/bundler.mjs","browser-minified":"dist/peerjs.min.js","browser-unminified":"dist/peerjs.js","browser-minified-msgpack":"dist/serializer.msgpack.mjs","types":"dist/types.d.ts","engines":{"node":">= 14"},"targets":{"types":{"source":"lib/exports.ts"},"main":{"source":"lib/exports.ts","sourceMap":{"inlineSources":true}},"module":{"source":"lib/exports.ts","includeNodeModules":["eventemitter3"],"sourceMap":{"inlineSources":true}},"browser-minified":{"context":"browser","outputFormat":"global","optimize":true,"engines":{"browsers":"chrome >= 83, edge >= 83, firefox >= 80, safari >= 15"},"source":"lib/global.ts"},"browser-unminified":{"context":"browser","outputFormat":"global","optimize":false,"engines":{"browsers":"chrome >= 83, edge >= 83, firefox >= 80, safari >= 15"},"source":"lib/global.ts"},"browser-minified-msgpack":{"context":"browser","outputFormat":"esmodule","isLibrary":true,"optimize":true,"engines":{"browsers":"chrome >= 83, edge >= 83, firefox >= 102, safari >= 15"},"source":"lib/dataconnection/StreamConnection/MsgPack.ts"}},"scripts":{"contributors":"git-authors-cli --print=false && prettier --write package.json && git add package.json package-lock.json && git commit -m \\"chore(contributors): update and sort contributors list\\"","check":"tsc --noEmit && tsc -p e2e/tsconfig.json --noEmit","watch":"parcel watch","build":"rm -rf dist && parcel build","prepublishOnly":"npm run build","test":"jest","test:watch":"jest --watch","coverage":"jest --coverage --collectCoverageFrom=\\"./lib/**\\"","format":"prettier --write .","format:check":"prettier --check .","semantic-release":"semantic-release","e2e":"wdio run e2e/wdio.local.conf.ts","e2e:bstack":"wdio run e2e/wdio.bstack.conf.ts"},"devDependencies":{"@parcel/config-default":"^2.9.3","@parcel/packager-ts":"^2.9.3","@parcel/transformer-typescript-tsc":"^2.9.3","@parcel/transformer-typescript-types":"^2.9.3","@semantic-release/changelog":"^6.0.1","@semantic-release/git":"^10.0.1","@swc/core":"^1.3.27","@swc/jest":"^0.2.24","@types/jasmine":"^4.3.4","@wdio/browserstack-service":"^8.11.2","@wdio/cli":"^8.11.2","@wdio/globals":"^8.11.2","@wdio/jasmine-framework":"^8.11.2","@wdio/local-runner":"^8.11.2","@wdio/spec-reporter":"^8.11.2","@wdio/types":"^8.10.4","http-server":"^14.1.1","jest":"^29.3.1","jest-environment-jsdom":"^29.3.1","mock-socket":"^9.0.0","parcel":"^2.9.3","prettier":"^3.0.0","semantic-release":"^21.0.0","ts-node":"^10.9.1","typescript":"^5.0.0","wdio-geckodriver-service":"^5.0.1"},"dependencies":{"@msgpack/msgpack":"^2.8.0","eventemitter3":"^4.0.7","peerjs-js-binarypack":"^2.1.0","webrtc-adapter":"^9.0.0"},"alias":{"process":false,"buffer":false}}');class eN extends eM.EventEmitter{start(e,t){this._id=e;let n=`${this._baseUrl}&id=${e}&token=${t}`;!this._socket&&this._disconnected&&(this._socket=new WebSocket(n+"&version="+ez.version),this._disconnected=!1,this._socket.onmessage=e=>{let t;try{t=JSON.parse(e.data),eI.log("Server message received:",t)}catch(t){eI.log("Invalid server message",e.data);return}this.emit(M.Message,t)},this._socket.onclose=e=>{this._disconnected||(eI.log("Socket closed.",e),this._cleanup(),this._disconnected=!0,this.emit(M.Disconnected))},this._socket.onopen=()=>{this._disconnected||(this._sendQueuedMessages(),eI.log("Socket open"),this._scheduleHeartbeat())})}_scheduleHeartbeat(){this._wsPingTimer=setTimeout(()=>{this._sendHeartbeat()},this.pingInterval)}_sendHeartbeat(){if(!this._wsOpen()){eI.log("Cannot send heartbeat, because socket closed");return}let e=JSON.stringify({type:O.Heartbeat});this._socket.send(e),this._scheduleHeartbeat()}_wsOpen(){return!!this._socket&&1===this._socket.readyState}_sendQueuedMessages(){let e=[...this._messagesQueue];for(let t of(this._messagesQueue=[],e))this.send(t)}send(e){if(this._disconnected)return;if(!this._id){this._messagesQueue.push(e);return}if(!e.type){this.emit(M.Error,"Invalid message");return}if(!this._wsOpen())return;let t=JSON.stringify(e);this._socket.send(t)}close(){this._disconnected||(this._cleanup(),this._disconnected=!0)}_cleanup(){this._socket&&(this._socket.onopen=this._socket.onmessage=this._socket.onclose=null,this._socket.close(),this._socket=void 0),clearTimeout(this._wsPingTimer)}constructor(e,t,n,r,i,o=5e3){super(),this.pingInterval=o,this._disconnected=!0,this._messagesQueue=[],this._baseUrl=(e?"wss://":"ws://")+t+":"+n+r+"peerjs?key="+i}}class e${startConnection(e){let t=this._startPeerConnection();if(this.connection.peerConnection=t,this.connection.type===w.Media&&e._stream&&this._addTracksToConnection(e._stream,t),e.originator){let n=this.connection,r={ordered:!!e.reliable},i=t.createDataChannel(n.label,r);n._initializeDataChannel(i),this._makeOffer()}else this.handleSDP("OFFER",e.sdp)}_startPeerConnection(){eI.log("Creating RTCPeerConnection.");let e=new RTCPeerConnection(this.connection.provider.options.config);return this._setupListeners(e),e}_setupListeners(e){let t=this.connection.peer,n=this.connection.connectionId,r=this.connection.type,i=this.connection.provider;eI.log("Listening for ICE candidates."),e.onicecandidate=e=>{e.candidate&&e.candidate.candidate&&(eI.log(`Received ICE candidates for ${t}:`,e.candidate),i.socket.send({type:O.Candidate,payload:{candidate:e.candidate,type:r,connectionId:n},dst:t}))},e.oniceconnectionstatechange=()=>{switch(e.iceConnectionState){case"failed":eI.log("iceConnectionState is failed, closing connections to "+t),this.connection.emitError(D.NegotiationFailed,"Negotiation of connection to "+t+" failed."),this.connection.close();break;case"closed":eI.log("iceConnectionState is closed, closing connections to "+t),this.connection.emitError(D.ConnectionClosed,"Connection to "+t+" closed."),this.connection.close();break;case"disconnected":eI.log("iceConnectionState changed to disconnected on the connection with "+t);break;case"completed":e.onicecandidate=()=>{}}this.connection.emit("iceStateChanged",e.iceConnectionState)},eI.log("Listening for data channel"),e.ondatachannel=e=>{eI.log("Received data channel");let r=e.channel;i.getConnection(t,n)._initializeDataChannel(r)},eI.log("Listening for remote stream"),e.ontrack=e=>{eI.log("Received remote stream");let r=e.streams[0],o=i.getConnection(t,n);o.type===w.Media&&this._addStreamToMediaConnection(r,o)}}cleanup(){eI.log("Cleaning up PeerConnection to "+this.connection.peer);let e=this.connection.peerConnection;if(!e)return;this.connection.peerConnection=null,e.onicecandidate=e.oniceconnectionstatechange=e.ondatachannel=e.ontrack=()=>{};let t="closed"!==e.signalingState,n=!1,r=this.connection.dataChannel;r&&(n=!!r.readyState&&"closed"!==r.readyState),(t||n)&&e.close()}async _makeOffer(){let e=this.connection.peerConnection,t=this.connection.provider;try{let n=await e.createOffer(this.connection.options.constraints);eI.log("Created offer."),this.connection.options.sdpTransform&&"function"==typeof this.connection.options.sdpTransform&&(n.sdp=this.connection.options.sdpTransform(n.sdp)||n.sdp);try{await e.setLocalDescription(n),eI.log("Set localDescription:",n,`for:${this.connection.peer}`);let r={sdp:n,type:this.connection.type,connectionId:this.connection.connectionId,metadata:this.connection.metadata};if(this.connection.type===w.Data){let e=this.connection;r={...r,label:e.label,reliable:e.reliable,serialization:e.serialization}}t.socket.send({type:O.Offer,payload:r,dst:this.connection.peer})}catch(e){"OperationError: Failed to set local offer sdp: Called in wrong state: kHaveRemoteOffer"!=e&&(t.emitError(E.WebRTC,e),eI.log("Failed to setLocalDescription, ",e))}}catch(e){t.emitError(E.WebRTC,e),eI.log("Failed to createOffer, ",e)}}async _makeAnswer(){let e=this.connection.peerConnection,t=this.connection.provider;try{let n=await e.createAnswer();eI.log("Created answer."),this.connection.options.sdpTransform&&"function"==typeof this.connection.options.sdpTransform&&(n.sdp=this.connection.options.sdpTransform(n.sdp)||n.sdp);try{await e.setLocalDescription(n),eI.log("Set localDescription:",n,`for:${this.connection.peer}`),t.socket.send({type:O.Answer,payload:{sdp:n,type:this.connection.type,connectionId:this.connection.connectionId},dst:this.connection.peer})}catch(e){t.emitError(E.WebRTC,e),eI.log("Failed to setLocalDescription, ",e)}}catch(e){t.emitError(E.WebRTC,e),eI.log("Failed to create answer, ",e)}}async handleSDP(e,t){t=new RTCSessionDescription(t);let n=this.connection.peerConnection,r=this.connection.provider;eI.log("Setting remote description",t);try{await n.setRemoteDescription(t),eI.log(`Set remoteDescription:${e} for:${this.connection.peer}`),"OFFER"===e&&await this._makeAnswer()}catch(e){r.emitError(E.WebRTC,e),eI.log("Failed to setRemoteDescription, ",e)}}async handleCandidate(e){eI.log("handleCandidate:",e);try{await this.connection.peerConnection.addIceCandidate(e),eI.log(`Added ICE candidate for:${this.connection.peer}`)}catch(e){this.connection.provider.emitError(E.WebRTC,e),eI.log("Failed to handleCandidate, ",e)}}_addTracksToConnection(e,t){if(eI.log(`add tracks from stream ${e.id} to peer connection`),!t.addTrack)return eI.error("Your browser does't support RTCPeerConnection#addTrack. Ignored.");e.getTracks().forEach(n=>{t.addTrack(n,e)})}_addStreamToMediaConnection(e,t){eI.log(`add stream ${e.id} to media connection ${t.connectionId}`),t.addStream(e)}constructor(e){this.connection=e}}class eJ extends eM.EventEmitter{emitError(e,t){eI.error("Error:",t),this.emit("error",new eV(`${e}`,t))}}class eV extends Error{constructor(e,t){"string"==typeof t?super(t):(super(),Object.assign(this,t)),this.type=e}}class eG extends eJ{get open(){return this._open}constructor(e,t,n){super(),this.peer=e,this.provider=t,this.options=n,this._open=!1,this.metadata=n.metadata}}class eW extends eG{get type(){return w.Media}get localStream(){return this._localStream}get remoteStream(){return this._remoteStream}_initializeDataChannel(e){this.dataChannel=e,this.dataChannel.onopen=()=>{eI.log(`DC#${this.connectionId} dc connection success`),this.emit("willCloseOnRemote")},this.dataChannel.onclose=()=>{eI.log(`DC#${this.connectionId} dc closed for:`,this.peer),this.close()}}addStream(e){eI.log("Receiving stream",e),this._remoteStream=e,super.emit("stream",e)}handleMessage(e){let t=e.type,n=e.payload;switch(e.type){case O.Answer:this._negotiator.handleSDP(t,n.sdp),this._open=!0;break;case O.Candidate:this._negotiator.handleCandidate(n.candidate);break;default:eI.warn(`Unrecognized message type:${t} from peer:${this.peer}`)}}answer(e,t={}){if(this._localStream){eI.warn("Local stream already exists on this MediaConnection. Are you answering a call twice?");return}for(let n of(this._localStream=e,t&&t.sdpTransform&&(this.options.sdpTransform=t.sdpTransform),this._negotiator.startConnection({...this.options._payload,_stream:e}),this.provider._getMessages(this.connectionId)))this.handleMessage(n);this._open=!0}close(){this._negotiator&&(this._negotiator.cleanup(),this._negotiator=null),this._localStream=null,this._remoteStream=null,this.provider&&(this.provider._removeConnection(this),this.provider=null),this.options&&this.options._stream&&(this.options._stream=null),this.open&&(this._open=!1,super.emit("close"))}constructor(e,t,n){super(e,t,n),this._localStream=this.options._stream,this.connectionId=this.options.connectionId||eW.ID_PREFIX+ex.randomToken(),this._negotiator=new e$(this),this._localStream&&this._negotiator.startConnection({_stream:this._localStream,originator:!0})}}eW.ID_PREFIX="mc_";class eH{_buildRequest(e){let t=this._options.secure?"https":"http",{host:n,port:r,path:i,key:o}=this._options,s=new URL(`${t}://${n}:${r}${i}${o}/${e}`);return s.searchParams.set("ts",`${Date.now()}${Math.random()}`),s.searchParams.set("version",ez.version),fetch(s.href,{referrerPolicy:this._options.referrerPolicy})}async retrieveId(){try{let e=await this._buildRequest("id");if(200!==e.status)throw Error(`Error. Status:${e.status}`);return e.text()}catch(t){eI.error("Error retrieving ID",t);let e="";throw"/"===this._options.path&&this._options.host!==ex.CLOUD_HOST&&(e=" If you passed in a `path` to your self-hosted PeerServer, you'll also need to pass in that same path when creating a new Peer."),Error("Could not get an ID from the server."+e)}}async listAllPeers(){try{let e=await this._buildRequest("peers");if(200!==e.status){if(401===e.status){let e="";throw e=this._options.host===ex.CLOUD_HOST?"It looks like you're using the cloud server. You can email team@peerjs.com to enable peer listing for your API key.":"You need to enable `allow_discovery` on your self-hosted PeerServer to use this feature.",Error("It doesn't look like you have permission to list peers IDs. "+e)}throw Error(`Error. Status:${e.status}`)}return e.json()}catch(e){throw eI.error("Error retrieving list peers",e),Error("Could not get list peers from the server."+e)}}constructor(e){this._options=e}}class eY extends eG{get type(){return w.Data}_initializeDataChannel(e){this.dataChannel=e,this.dataChannel.onopen=()=>{eI.log(`DC#${this.connectionId} dc connection success`),this._open=!0,this.emit("open")},this.dataChannel.onmessage=e=>{eI.log(`DC#${this.connectionId} dc onmessage:`,e.data)},this.dataChannel.onclose=()=>{eI.log(`DC#${this.connectionId} dc closed for:`,this.peer),this.close()}}close(e){if(e?.flush){this.send({__peerData:{type:"close"}});return}this._negotiator&&(this._negotiator.cleanup(),this._negotiator=null),this.provider&&(this.provider._removeConnection(this),this.provider=null),this.dataChannel&&(this.dataChannel.onopen=null,this.dataChannel.onmessage=null,this.dataChannel.onclose=null,this.dataChannel=null),this.open&&(this._open=!1,super.emit("close"))}send(e,t=!1){if(!this.open){this.emitError(x.NotOpenYet,"Connection is not open. You should listen for the `open` event before sending messages.");return}return this._send(e,t)}async handleMessage(e){let t=e.payload;switch(e.type){case O.Answer:await this._negotiator.handleSDP(e.type,t.sdp);break;case O.Candidate:await this._negotiator.handleCandidate(t.candidate);break;default:eI.warn("Unrecognized message type:",e.type,"from peer:",this.peer)}}constructor(e,t,n){super(e,t,n),this.connectionId=this.options.connectionId||eY.ID_PREFIX+eE(),this.label=this.options.label||this.connectionId,this.reliable=!!this.options.reliable,this._negotiator=new e$(this),this._negotiator.startConnection(this.options._payload||{originator:!0,reliable:this.reliable})}}eY.ID_PREFIX="dc_",eY.MAX_BUFFERED_AMOUNT=8388608;class eK extends eY{get bufferSize(){return this._bufferSize}_initializeDataChannel(e){super._initializeDataChannel(e),this.dataChannel.binaryType="arraybuffer",this.dataChannel.addEventListener("message",e=>this._handleDataMessage(e))}_bufferedSend(e){(this._buffering||!this._trySend(e))&&(this._buffer.push(e),this._bufferSize=this._buffer.length)}_trySend(e){if(!this.open)return!1;if(this.dataChannel.bufferedAmount>eY.MAX_BUFFERED_AMOUNT)return this._buffering=!0,setTimeout(()=>{this._buffering=!1,this._tryBuffer()},50),!1;try{this.dataChannel.send(e)}catch(e){return eI.error(`DC#:${this.connectionId} Error when sending:`,e),this._buffering=!0,this.close(),!1}return!0}_tryBuffer(){if(!this.open||0===this._buffer.length)return;let e=this._buffer[0];this._trySend(e)&&(this._buffer.shift(),this._bufferSize=this._buffer.length,this._tryBuffer())}close(e){if(e?.flush){this.send({__peerData:{type:"close"}});return}this._buffer=[],this._bufferSize=0,super.close()}constructor(...e){super(...e),this._buffer=[],this._bufferSize=0,this._buffering=!1}}class eX extends eK{close(e){super.close(e),this._chunkedData={}}_handleDataMessage({data:e}){let t=i(e),n=t.__peerData;if(n){if("close"===n.type){this.close();return}this._handleChunk(t);return}this.emit("data",t)}_handleChunk(e){let t=e.__peerData,n=this._chunkedData[t]||{data:[],count:0,total:e.total};if(n.data[e.n]=new Uint8Array(e.data),n.count++,this._chunkedData[t]=n,n.total===n.count){delete this._chunkedData[t];let e=function(e){let t=0;for(let n of e)t+=n.byteLength;let n=new Uint8Array(t),r=0;for(let t of e)n.set(t,r),r+=t.byteLength;return n}(n.data);this._handleDataMessage({data:e})}}_send(e,t){let n=o(e);if(n instanceof Promise)return this._send_blob(n);if(!t&&n.byteLength>this.chunker.chunkedMTU){this._sendChunks(n);return}this._bufferedSend(n)}async _send_blob(e){let t=await e;if(t.byteLength>this.chunker.chunkedMTU){this._sendChunks(t);return}this._bufferedSend(t)}_sendChunks(e){let t=this.chunker.chunk(e);for(let e of(eI.log(`DC#${this.connectionId} Try to send ${t.length} chunks...`),t))this.send(e,!0)}constructor(e,t,r){super(e,t,r),this.chunker=new n,this.serialization=I.Binary,this._chunkedData={}}}class eq extends eK{_handleDataMessage({data:e}){super.emit("data",e)}_send(e,t){this._bufferedSend(e)}constructor(...e){super(...e),this.serialization=I.None}}class eQ extends eK{_handleDataMessage({data:e}){let t=this.parse(this.decoder.decode(e)),n=t.__peerData;if(n&&"close"===n.type){this.close();return}this.emit("data",t)}_send(e,t){let n=this.encoder.encode(this.stringify(e));if(n.byteLength>=ex.chunkedMTU){this.emitError(x.MessageToBig,"Message too big for JSON channel");return}this._bufferedSend(n)}constructor(...e){super(...e),this.serialization=I.JSON,this.encoder=new TextEncoder,this.decoder=new TextDecoder,this.stringify=JSON.stringify,this.parse=JSON.parse}}class eZ extends eJ{get id(){return this._id}get options(){return this._options}get open(){return this._open}get socket(){return this._socket}get connections(){let e=Object.create(null);for(let[t,n]of this._connections)e[t]=n;return e}get destroyed(){return this._destroyed}get disconnected(){return this._disconnected}_createServerConnection(){let e=new eN(this._options.secure,this._options.host,this._options.port,this._options.path,this._options.key,this._options.pingInterval);return e.on(M.Message,e=>{this._handleMessage(e)}),e.on(M.Error,e=>{this._abort(E.SocketError,e)}),e.on(M.Disconnected,()=>{this.disconnected||(this.emitError(E.Network,"Lost connection to server."),this.disconnect())}),e.on(M.Close,()=>{this.disconnected||this._abort(E.SocketClosed,"Underlying socket is already closed.")}),e}_initialize(e){this._id=e,this.socket.start(e,this._options.token)}_handleMessage(e){let t=e.type,n=e.payload,r=e.src;switch(t){case O.Open:this._lastServerId=this.id,this._open=!0,this.emit("open",this.id);break;case O.Error:this._abort(E.ServerError,n.msg);break;case O.IdTaken:this._abort(E.UnavailableID,`ID "${this.id}" is taken`);break;case O.InvalidKey:this._abort(E.InvalidKey,`API KEY "${this._options.key}" is invalid`);break;case O.Leave:eI.log(`Received leave message from ${r}`),this._cleanupPeer(r),this._connections.delete(r);break;case O.Expire:this.emitError(E.PeerUnavailable,`Could not connect to peer ${r}`);break;case O.Offer:{let e=n.connectionId,t=this.getConnection(r,e);if(t&&(t.close(),eI.warn(`Offer received for existing Connection ID:${e}`)),n.type===w.Media){let i=new eW(r,this,{connectionId:e,_payload:n,metadata:n.metadata});t=i,this._addConnection(r,t),this.emit("call",i)}else if(n.type===w.Data){let i=new this._serializers[n.serialization](r,this,{connectionId:e,_payload:n,metadata:n.metadata,label:n.label,serialization:n.serialization,reliable:n.reliable});t=i,this._addConnection(r,t),this.emit("connection",i)}else{eI.warn(`Received malformed connection type:${n.type}`);return}for(let n of this._getMessages(e))t.handleMessage(n);break}default:{if(!n){eI.warn(`You received a malformed message from ${r} of type ${t}`);return}let i=n.connectionId,o=this.getConnection(r,i);o&&o.peerConnection?o.handleMessage(e):i?this._storeMessage(i,e):eI.warn("You received an unrecognized message:",e)}}}_storeMessage(e,t){this._lostMessages.has(e)||this._lostMessages.set(e,[]),this._lostMessages.get(e).push(t)}_getMessages(e){let t=this._lostMessages.get(e);return t?(this._lostMessages.delete(e),t):[]}connect(e,t={}){if(t={serialization:"default",...t},this.disconnected){eI.warn("You cannot connect to a new Peer because you called .disconnect() on this Peer and ended your connection with the server. You can create a new Peer to reconnect, or call reconnect on this peer if you believe its ID to still be available."),this.emitError(E.Disconnected,"Cannot connect to new Peer after disconnecting from server.");return}let n=new this._serializers[t.serialization](e,this,t);return this._addConnection(e,n),n}call(e,t,n={}){if(this.disconnected){eI.warn("You cannot connect to a new Peer because you called .disconnect() on this Peer and ended your connection with the server. You can create a new Peer to reconnect."),this.emitError(E.Disconnected,"Cannot connect to new Peer after disconnecting from server.");return}if(!t){eI.error("To call a peer, you must provide a stream from your browser's `getUserMedia`.");return}let r=new eW(e,this,{...n,_stream:t});return this._addConnection(e,r),r}_addConnection(e,t){eI.log(`add connection ${t.type}:${t.connectionId} to peerId:${e}`),this._connections.has(e)||this._connections.set(e,[]),this._connections.get(e).push(t)}_removeConnection(e){let t=this._connections.get(e.peer);if(t){let n=t.indexOf(e);-1!==n&&t.splice(n,1)}this._lostMessages.delete(e.connectionId)}getConnection(e,t){let n=this._connections.get(e);if(!n)return null;for(let e of n)if(e.connectionId===t)return e;return null}_delayedAbort(e,t){setTimeout(()=>{this._abort(e,t)},0)}_abort(e,t){eI.error("Aborting!"),this.emitError(e,t),this._lastServerId?this.disconnect():this.destroy()}destroy(){this.destroyed||(eI.log(`Destroy peer with ID:${this.id}`),this.disconnect(),this._cleanup(),this._destroyed=!0,this.emit("close"))}_cleanup(){for(let e of this._connections.keys())this._cleanupPeer(e),this._connections.delete(e);this.socket.removeAllListeners()}_cleanupPeer(e){let t=this._connections.get(e);if(t)for(let e of t)e.close()}disconnect(){if(this.disconnected)return;let e=this.id;eI.log(`Disconnect peer with ID:${e}`),this._disconnected=!0,this._open=!1,this.socket.close(),this._lastServerId=e,this._id=null,this.emit("disconnected",e)}reconnect(){if(this.disconnected&&!this.destroyed)eI.log(`Attempting reconnection to server with ID ${this._lastServerId}`),this._disconnected=!1,this._initialize(this._lastServerId);else if(this.destroyed)throw Error("This peer cannot reconnect to the server. It has already been destroyed.");else if(this.disconnected||this.open)throw Error(`Peer ${this.id} cannot reconnect because it is not disconnected from the server!`);else eI.error("In a hurry? We're still trying to make the initial connection!")}listAllPeers(e=e=>{}){this._api.listAllPeers().then(t=>e(t)).catch(e=>this._abort(E.ServerError,e))}constructor(e,t){let n;if(super(),this._serializers={raw:eq,json:eQ,binary:eX,"binary-utf8":eX,default:eX},this._id=null,this._lastServerId=null,this._destroyed=!1,this._disconnected=!1,this._open=!1,this._connections=new Map,this._lostMessages=new Map,e&&e.constructor==Object?t=e:e&&(n=e.toString()),t={debug:0,host:ex.CLOUD_HOST,port:ex.CLOUD_PORT,path:"/",key:eZ.DEFAULT_KEY,token:ex.randomToken(),config:ex.defaultConfig,referrerPolicy:"strict-origin-when-cross-origin",serializers:{},...t},this._options=t,this._serializers={...this._serializers,...this.options.serializers},"/"===this._options.host&&(this._options.host=window.location.hostname),this._options.path&&("/"!==this._options.path[0]&&(this._options.path="/"+this._options.path),"/"!==this._options.path[this._options.path.length-1]&&(this._options.path+="/")),void 0===this._options.secure&&this._options.host!==ex.CLOUD_HOST?this._options.secure=ex.isSecure():this._options.host==ex.CLOUD_HOST&&(this._options.secure=!0),this._options.logFunction&&eI.setLogFunction(this._options.logFunction),eI.logLevel=this._options.debug||0,this._api=new eH(t),this._socket=this._createServerConnection(),!ex.supports.audioVideo&&!ex.supports.data){this._delayedAbort(E.BrowserIncompatible,"The current browser does not support WebRTC");return}if(n&&!ex.validateId(n)){this._delayedAbort(E.InvalidID,`ID "${n}" is invalid`);return}n?this._initialize(n):this._api.retrieveId().then(e=>this._initialize(e)).catch(e=>this._abort(E.ServerError,e))}}eZ.DEFAULT_KEY="peerjs",window.peerjs={Peer:eZ,util:ex},window.Peer=eZ})();
+
+</script>
+<style>
+:root{
+  --bg:#1d2328; --panel:#262e35; --panel2:#2e3840; --line:#3b4750; --text:#ecebe6; --muted:#9fa9b0; --accent:#e2a83a;
+  --c-red:#d63a32; --c-orange:#ee8a1e; --c-yellow:#f1cd2b; --c-green:#3a9d4a; --c-blue:#2f6fd6; --c-purple:#8c4bc4; --c-black:#2a2a2a; --c-white:#f4f1ea; --c-gray:#aaa395;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:9px 14px;background:var(--panel2);color:var(--text)}
+button.primary{background:var(--accent);color:#231a08;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+input{font:inherit;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#161b1f;color:var(--text);outline:none}
+input:focus{border-color:var(--accent)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
+.hidden{display:none!important}
+
+/* landing */
+#landing,#lobby{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(ellipse at 30% 20%,#3a3020 0,#1d2328 60%)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px;width:min(440px,100%);box-shadow:0 20px 60px #0008}
+.logo{font-size:38px;letter-spacing:.5px;color:var(--accent)}
+.logo small{display:block;font:14px system-ui;color:var(--muted);margin-top:4px;letter-spacing:0}
+.row{display:flex;gap:8px;margin-top:10px}.row input{flex:1;min-width:0}
+.sep{display:flex;align-items:center;gap:10px;color:var(--muted);margin:18px 0 8px}.sep:before,.sep:after{content:"";flex:1;border-top:1px solid var(--line)}
+.code{font:700 44px/1 ui-monospace,Menlo,monospace;letter-spacing:8px;color:var(--accent);text-align:center;margin:12px 0}
+.plist{list-style:none;padding:0;margin:14px 0}.plist li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel2);border-radius:8px;margin-bottom:6px}
+.note{color:var(--muted);font-size:12.5px;margin-top:12px}
+
+/* game */
+#game{height:100%;display:grid;grid-template-columns:1fr 330px;grid-template-rows:auto 1fr auto;grid-template-areas:"top top" "board side" "hand side"}
+#top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 14px;background:#151a1e;border-bottom:1px solid var(--line)}
+#top .t{font-family:Georgia,serif;color:var(--accent);font-size:20px;font-weight:700}
+#banner{flex:1;text-align:center;font-weight:600}
+#banner.mine{color:#ffd77a}
+#top .room{color:var(--muted);font-family:ui-monospace,monospace}
+#boardWrap{grid-area:board;position:relative;overflow:hidden;background:#8fb3c6;touch-action:none}
+#board{width:100%;height:100%;display:block;cursor:grab}
+#board.dragging{cursor:grabbing}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:36px;height:36px;padding:0;font-size:18px;background:#1d2328cc;backdrop-filter:blur(4px)}
+#side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#side section{padding:12px;border-bottom:1px solid var(--line)}
+#side h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:system-ui;margin-bottom:8px}
+.pl{display:grid;grid-template-columns:6px 1fr auto;gap:0 10px;padding:8px;border-radius:10px;background:var(--panel2);margin-bottom:6px;border:2px solid transparent}
+.pl.turn{border-color:var(--accent);box-shadow:0 0 0 3px #e2a83a33}
+.pl .bar{grid-column:1;grid-row:1/3;border-radius:4px}
+.pl .nm{grid-column:2;grid-row:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .sc{grid-column:3;grid-row:1/3;font:700 22px Georgia,serif;align-self:center}
+.pl .st{grid-column:2;grid-row:2;color:var(--muted);font-size:12px;display:flex;gap:10px}
+.badge{font-size:10.5px;padding:1px 6px;border-radius:10px;background:#0004;color:var(--muted);margin-left:6px;font-weight:600}
+.badge.off{background:#7a2b2b;color:#fff}
+#market{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#log{flex:1;overflow:auto;font-size:12.5px;color:var(--muted)}
+#log div{padding:3px 0;border-bottom:1px dashed #ffffff10}
+#log div:last-child{color:var(--text)}
+#hand{grid-area:hand;background:#151a1e;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:16px;align-items:flex-start;overflow-x:auto}
+#cards{display:flex;gap:8px;flex-wrap:nowrap}
+#tix{display:flex;gap:8px;flex-wrap:wrap;flex:1;min-width:240px}
+
+/* cards */
+.card{position:relative;width:62px;height:88px;border-radius:8px;border:2px solid #0006;box-shadow:0 2px 6px #0007;display:flex;align-items:flex-end;justify-content:center;
+  font-size:10px;font-weight:700;text-transform:uppercase;padding-bottom:6px;color:#fff;text-shadow:0 1px 2px #000a;flex:none;transition:transform .12s}
+.card svg{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:42px;opacity:.9}
+.card .n{position:absolute;top:-8px;right:-8px;background:#111;color:#fff;border:2px solid var(--accent);border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:13px;text-shadow:none}
+.card.click{cursor:pointer}.card.click:hover{transform:translateY(-4px)}
+.card.dim{opacity:.75;filter:saturate(.7)}
+.card.c-white,.card.c-yellow{color:#2a2a2a;text-shadow:none}
+.c-red{background:linear-gradient(160deg,#ef5b52,var(--c-red))}.c-orange{background:linear-gradient(160deg,#ffab4a,var(--c-orange))}
+.c-yellow{background:linear-gradient(160deg,#fde36a,var(--c-yellow))}.c-green{background:linear-gradient(160deg,#5fc36e,var(--c-green))}
+.c-blue{background:linear-gradient(160deg,#5c92ec,var(--c-blue))}.c-purple{background:linear-gradient(160deg,#b17ae0,var(--c-purple))}
+.c-black{background:linear-gradient(160deg,#555,#1b1b1b)}.c-white{background:linear-gradient(160deg,#fff,#d9d3c6)}
+.c-loco{background:conic-gradient(from 200deg,#d63a32,#ee8a1e,#f1cd2b,#3a9d4a,#2f6fd6,#8c4bc4,#d63a32)}
+.back{background:repeating-linear-gradient(45deg,#3b2f1c 0 6px,#4a3b22 6px 12px);border-color:#e2a83a88;color:var(--accent);text-shadow:none;align-items:center;padding:0;font-size:11px;text-align:center}
+.back.tk{background:repeating-linear-gradient(-45deg,#1e3346 0 6px,#25405a 6px 12px);border-color:#8fb3c6aa;color:#cfe3ee}
+.ticket{background:#f3ead4;color:#3a2e1a;border-radius:8px;padding:7px 38px 7px 10px;min-width:150px;box-shadow:0 2px 6px #0006;border-left:6px solid #b28a4a;cursor:default;position:relative}
+.ticket.long{border-left-color:#c8442f;background:#f6e3c8}
+.ticket .cities{font-weight:700;font-size:13px}
+.ticket .pts{position:absolute;right:8px;top:6px;font:700 18px Georgia,serif;color:#7a5520}
+.ticket .stt{font-size:11px;color:#7d6c50}
+.ticket.ok{border-left-color:#2e9e57}.ticket.ok .stt{color:#2e7d47;font-weight:700}
+.ticket.sel{outline:3px solid var(--accent)}
+.ticket.pick{cursor:pointer}
+
+/* modal */
+#modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+#modal .box{width:min(560px,100%);max-height:90vh;overflow:auto}
+.opts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.opt{display:flex;align-items:center;gap:10px;padding:10px;background:var(--panel2);border-radius:10px;cursor:pointer;border:2px solid transparent}
+.opt:hover{border-color:var(--accent)}
+.mini{width:22px;height:30px;border-radius:4px;border:1px solid #0007;display:inline-block}
+.tixpick{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+table.res{width:100%;border-collapse:collapse;margin-top:12px}
+table.res td,table.res th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+table.res td:first-child,table.res th:first-child{text-align:left}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#a23a2a;color:#fff;padding:10px 16px;border-radius:10px;z-index:60;box-shadow:0 8px 30px #0008;transition:opacity .3s}
+#toast.info{background:#2d5a7a}
+
+/* svg */
+.city circle.o{fill:#fffaf0;stroke:#3b2a14;stroke-width:3}
+.city circle.i{fill:#3b2a14}
+.city text{font:700 21px Georgia,serif;fill:#2a1e0e;paint-order:stroke;stroke:#f6efdd;stroke-width:5px;stroke-linejoin:round;pointer-events:none}
+.city.hl circle.o{fill:#ffd24a;stroke:#b3261e;stroke-width:4}
+.city.hl text{fill:#b3261e}
+.route{cursor:pointer}
+.route .seg{stroke:#2b2114;stroke-width:1.6}
+.route:hover .seg{stroke:#fff;stroke-width:3}
+.route.taken .seg{stroke:#fff;stroke-width:2.2}
+.route.taken{cursor:default}
+.route.blocked{opacity:.35}
+.route.fresh .seg{animation:pulse 1.2s ease-out 2}
+@keyframes pulse{0%{stroke:#ffd24a;stroke-width:6}100%{stroke:#fff;stroke-width:2.2}}
+
+@media (max-width:860px){
+  #game{grid-template-columns:1fr;grid-template-rows:auto 56vh auto auto;grid-template-areas:"top" "board" "hand" "side";height:auto;min-height:100%}
+  #side{border-left:0}
+  #log{max-height:180px}
+  #hand{flex-direction:column}
+  #top .t,#top .room{display:none} #banner{font-size:13px}
+  #market{grid-template-columns:repeat(7,1fr);gap:5px} #market .card{width:100%;height:68px;font-size:8.5px} #market .card svg{width:30px;top:12px}
+  #side section:has(#market){order:-1}
+}
+</style>
+</head>
+<body>
+
+<div id="landing">
+  <div class="box">
+    <div class="logo">Amber Line<small>A railway game across the Baltic — 2 to 5 players, online</small></div>
+    <div class="sep">your name</div>
+    <input id="name" placeholder="e.g. Pāvels" maxlength="16" style="width:100%">
+    <div class="sep">new game</div>
+    <button class="primary" id="btnCreate" style="width:100%">Create game</button>
+    <div id="resumeWrap" class="hidden" style="margin-top:8px"><button id="btnResume" style="width:100%"></button></div>
+    <div class="sep">join a friend</div>
+    <div class="row"><input id="joinCode" placeholder="CODE" maxlength="4" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"><button class="primary" id="btnJoin">Join</button></div>
+    <div class="note">The person who creates the game hosts it: keep that browser tab open until the game is over.</div>
+  </div>
+</div>
+
+<div id="lobby" class="hidden">
+  <div class="box">
+    <h2>Waiting room</h2>
+    <div class="note" style="margin-top:4px">Send your friends this code:</div>
+    <div class="code" id="lobbyCode">····</div>
+    <div style="text-align:center"><button id="btnCopy" class="hidden">Copy invite link</button></div>
+    <ul class="plist" id="lobbyPlayers"></ul>
+    <button class="primary hidden" id="btnStart" style="width:100%">Start game</button>
+    <div class="note" id="lobbyNote"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="top"><span class="t">Amber Line</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnRules">Rules</button></div>
+  <div id="boardWrap">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zfit" title="Fit">⤢</button></div>
+  </div>
+  <div id="side">
+    <section><h3>Players</h3><div id="players"></div></section>
+    <section><h3>Draw</h3><div id="market"></div></section>
+    <section style="flex:1;display:flex;flex-direction:column;min-height:120px;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
+  </div>
+  <div id="hand"><div><h3 style="font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Your cards</h3><div id="cards"></div></div>
+    <div style="flex:1"><h3 style="font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Your tickets</h3><div id="tix"></div></div></div>
+</div>
+
+<div id="modal" class="hidden"><div class="box" id="modalBox"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>const MAP = {"W":1637,"H":1537,"cities":{"OSL":{"name":"Oslo","x":98.1,"y":367.3},"GOT":{"name":"Göteborg","x":135,"y":623.6},"CPH":{"name":"København","x":166.8,"y":878.2},"HAM":{"name":"Hamburg","x":70,"y":1111.6},"BER":{"name":"Berlin","x":253.7,"y":1254.1},"SZC":{"name":"Szczecin","x":297.6,"y":1164.7},"POZ":{"name":"Poznań","x":453.2,"y":1303.8},"WAW":{"name":"Warszawa","x":724.2,"y":1364.6},"LUB":{"name":"Lublin","x":846.5,"y":1467.3},"GDA":{"name":"Gdańsk","x":517.8,"y":1099.6},"KGD":{"name":"Königsberg","x":636.5,"y":1077.2},"BIA":{"name":"Białystok","x":874.9,"y":1288.6},"BRE":{"name":"Brest","x":923,"y":1393.2},"MIN":{"name":"Minsk","x":1242.3,"y":1192.2},"VIT":{"name":"Vitebsk","x":1462.1,"y":991.1},"SMO":{"name":"Smolensk","x":1566.5,"y":1026.5},"VNO":{"name":"Vilnius","x":1057,"y":1119},"KUN":{"name":"Kaunas","x":922.6,"y":1093},"KLJ":{"name":"Klaipėda","x":656.4,"y":940.9},"SQQ":{"name":"Šiauliai","x":841.6,"y":940.6},"LPX":{"name":"Liepāja","x":630.5,"y":802.5},"VNT":{"name":"Ventspils","x":668.7,"y":635.9},"JUR":{"name":"Jūrmala","x":857.1,"y":720.9},"RIX":{"name":"Rīga","x":898.1,"y":729.5},"VAL":{"name":"Valmiera","x":1108.7,"y":572.3},"DGP":{"name":"Daugavpils","x":1204.2,"y":939.3},"REZ":{"name":"Rēzekne","x":1289.6,"y":810.2},"PSK":{"name":"Pskov","x":1357.3,"y":564.5},"NOV":{"name":"Novgorod","x":1533.5,"y":485.3},"LED":{"name":"St. Petersburg","x":1443.4,"y":285.1},"NAR":{"name":"Narva","x":1307.2,"y":328},"TAY":{"name":"Tartu","x":1213,"y":447.6},"PRN":{"name":"Pärnu","x":980.4,"y":422.8},"TLL":{"name":"Tallinn","x":1005.9,"y":288},"HEL":{"name":"Helsinki","x":1021.3,"y":205.5},"TKU":{"name":"Turku","x":798.3,"y":186},"TMP":{"name":"Tampere","x":926.5,"y":70},"MHQ":{"name":"Mariehamn","x":615.3,"y":252.2},"STO":{"name":"Stockholm","x":474.2,"y":372.9},"VBY":{"name":"Visby","x":459.3,"y":612.8},"JEL":{"name":"Jelgava","x":860.8,"y":807.6}},"routes":[{"id":0,"a":"OSL","b":"GOT","len":4,"color":"green","lane":0,"twin":null,"sea":false},{"id":1,"a":"OSL","b":"STO","len":6,"color":"red","lane":0,"twin":null,"sea":false},{"id":2,"a":"GOT","b":"STO","len":6,"color":"blue","lane":0,"twin":null,"sea":false},{"id":3,"a":"GOT","b":"CPH","len":4,"color":"white","lane":0,"twin":null,"sea":false},{"id":4,"a":"CPH","b":"HAM","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":5,"a":"CPH","b":"BER","len":6,"color":"gray","lane":0,"twin":null,"sea":true},{"id":6,"a":"CPH","b":"STO","len":6,"color":"black","lane":0,"twin":null,"sea":false},{"id":7,"a":"HAM","b":"BER","len":3,"color":"purple","lane":-1,"twin":8,"sea":false},{"id":8,"a":"HAM","b":"BER","len":3,"color":"orange","lane":1,"twin":7,"sea":false},{"id":9,"a":"HAM","b":"SZC","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":10,"a":"BER","b":"SZC","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":11,"a":"BER","b":"POZ","len":3,"color":"red","lane":-1,"twin":12,"sea":false},{"id":12,"a":"BER","b":"POZ","len":3,"color":"yellow","lane":1,"twin":11,"sea":false},{"id":13,"a":"SZC","b":"POZ","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":14,"a":"SZC","b":"GDA","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":15,"a":"POZ","b":"WAW","len":4,"color":"purple","lane":-1,"twin":16,"sea":false},{"id":16,"a":"POZ","b":"WAW","len":4,"color":"white","lane":1,"twin":15,"sea":false},{"id":17,"a":"POZ","b":"GDA","len":3,"color":"blue","lane":0,"twin":null,"sea":false},{"id":18,"a":"GDA","b":"WAW","len":5,"color":"orange","lane":0,"twin":null,"sea":false},{"id":19,"a":"GDA","b":"KGD","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":20,"a":"WAW","b":"BIA","len":2,"color":"black","lane":0,"twin":null,"sea":false},{"id":21,"a":"WAW","b":"LUB","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":22,"a":"WAW","b":"BRE","len":3,"color":"green","lane":0,"twin":null,"sea":false},{"id":23,"a":"LUB","b":"BRE","len":1,"color":"red","lane":0,"twin":null,"sea":false},{"id":24,"a":"BRE","b":"BIA","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":25,"a":"BRE","b":"MIN","len":6,"color":"purple","lane":0,"twin":null,"sea":false},{"id":26,"a":"KGD","b":"KLJ","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":27,"a":"KGD","b":"KUN","len":4,"color":"black","lane":0,"twin":null,"sea":false},{"id":28,"a":"KGD","b":"BIA","len":5,"color":"blue","lane":0,"twin":null,"sea":false},{"id":29,"a":"BIA","b":"VNO","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":30,"a":"BIA","b":"KUN","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":31,"a":"KUN","b":"VNO","len":2,"color":"yellow","lane":-1,"twin":32,"sea":false},{"id":32,"a":"KUN","b":"VNO","len":2,"color":"white","lane":1,"twin":31,"sea":false},{"id":33,"a":"KUN","b":"SQQ","len":2,"color":"blue","lane":0,"twin":null,"sea":false},{"id":34,"a":"KUN","b":"KLJ","len":4,"color":"green","lane":0,"twin":null,"sea":false},{"id":35,"a":"KLJ","b":"LPX","len":2,"color":"black","lane":0,"twin":null,"sea":false},{"id":36,"a":"KLJ","b":"SQQ","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":37,"a":"SQQ","b":"JEL","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":38,"a":"JEL","b":"RIX","len":1,"color":"white","lane":-1,"twin":39,"sea":false},{"id":39,"a":"JEL","b":"RIX","len":1,"color":"purple","lane":1,"twin":38,"sea":false},{"id":40,"a":"JEL","b":"JUR","len":1,"color":"red","lane":0,"twin":null,"sea":false},{"id":41,"a":"SQQ","b":"LPX","len":4,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":42,"a":"LPX","b":"VNT","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":43,"a":"VNT","b":"JUR","len":3,"color":"green","lane":0,"twin":null,"sea":false},{"id":44,"a":"JUR","b":"RIX","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":45,"a":"VNT","b":"VBY","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":46,"a":"VBY","b":"STO","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":47,"a":"VBY","b":"GDA","len":6,"color":"gray","lane":0,"twin":null,"sea":true},{"id":48,"a":"RIX","b":"VAL","len":4,"color":"blue","lane":-1,"twin":49,"sea":false},{"id":49,"a":"RIX","b":"VAL","len":4,"color":"red","lane":1,"twin":48,"sea":false},{"id":50,"a":"RIX","b":"DGP","len":6,"color":"orange","lane":0,"twin":null,"sea":false},{"id":51,"a":"RIX","b":"PRN","len":5,"color":"green","lane":0,"twin":null,"sea":false},{"id":52,"a":"VAL","b":"TAY","len":2,"color":"white","lane":0,"twin":null,"sea":false},{"id":53,"a":"VAL","b":"PRN","len":3,"color":"purple","lane":0,"twin":null,"sea":false},{"id":54,"a":"PRN","b":"TLL","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":55,"a":"TLL","b":"TAY","len":4,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":56,"a":"TLL","b":"NAR","len":4,"color":"blue","lane":0,"twin":null,"sea":false},{"id":57,"a":"TLL","b":"HEL","len":1,"color":"orange","lane":-1,"twin":58,"sea":true},{"id":58,"a":"TLL","b":"HEL","len":1,"color":"purple","lane":1,"twin":57,"sea":true},{"id":59,"a":"TAY","b":"NAR","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":60,"a":"TAY","b":"PSK","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":61,"a":"NAR","b":"LED","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":62,"a":"PSK","b":"NOV","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":63,"a":"NOV","b":"LED","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":64,"a":"PSK","b":"REZ","len":4,"color":"purple","lane":0,"twin":null,"sea":false},{"id":65,"a":"REZ","b":"DGP","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":66,"a":"REZ","b":"VAL","len":4,"color":"black","lane":0,"twin":null,"sea":false},{"id":67,"a":"REZ","b":"VIT","len":4,"color":"orange","lane":0,"twin":null,"sea":false},{"id":68,"a":"DGP","b":"VNO","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":69,"a":"DGP","b":"VIT","len":4,"color":"orange","lane":0,"twin":null,"sea":false},{"id":70,"a":"VNO","b":"MIN","len":3,"color":"black","lane":-1,"twin":71,"sea":false},{"id":71,"a":"VNO","b":"MIN","len":3,"color":"orange","lane":1,"twin":70,"sea":false},{"id":72,"a":"MIN","b":"VIT","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":73,"a":"MIN","b":"SMO","len":5,"color":"white","lane":0,"twin":null,"sea":false},{"id":74,"a":"VIT","b":"SMO","len":1,"color":"green","lane":0,"twin":null,"sea":false},{"id":75,"a":"NOV","b":"VIT","len":6,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":76,"a":"HEL","b":"LED","len":6,"color":"black","lane":-1,"twin":77,"sea":false},{"id":77,"a":"HEL","b":"LED","len":6,"color":"green","lane":1,"twin":76,"sea":false},{"id":78,"a":"HEL","b":"TMP","len":2,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":79,"a":"HEL","b":"TKU","len":3,"color":"white","lane":0,"twin":null,"sea":false},{"id":80,"a":"TKU","b":"TMP","len":2,"color":"blue","lane":0,"twin":null,"sea":false},{"id":81,"a":"TKU","b":"MHQ","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":82,"a":"MHQ","b":"STO","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":83,"a":"TMP","b":"LED","len":6,"color":"white","lane":0,"twin":null,"sea":false},{"id":84,"a":"DGP","b":"KUN","len":5,"color":"purple","lane":0,"twin":null,"sea":false},{"id":85,"a":"JEL","b":"DGP","len":5,"color":"yellow","lane":0,"twin":null,"sea":false}],"tickets":[{"id":0,"a":"LED","b":"TKU","pts":8,"long":false},{"id":1,"a":"VNO","b":"JEL","pts":6,"long":false},{"id":2,"a":"REZ","b":"NOV","pts":7,"long":false},{"id":3,"a":"SZC","b":"STO","pts":12,"long":false},{"id":4,"a":"KLJ","b":"PRN","pts":11,"long":false},{"id":5,"a":"BIA","b":"SQQ","pts":5,"long":false},{"id":6,"a":"BRE","b":"RIX","pts":9,"long":false},{"id":7,"a":"MIN","b":"JUR","pts":10,"long":false},{"id":8,"a":"WAW","b":"GDA","pts":5,"long":false},{"id":9,"a":"LUB","b":"VNT","pts":13,"long":false},{"id":10,"a":"TLL","b":"VBY","pts":13,"long":false},{"id":11,"a":"TAY","b":"HEL","pts":5,"long":false},{"id":12,"a":"LPX","b":"MHQ","pts":11,"long":false},{"id":13,"a":"KGD","b":"DGP","pts":9,"long":false},{"id":14,"a":"VIT","b":"RIX","pts":10,"long":false},{"id":15,"a":"LUB","b":"SMO","pts":12,"long":false},{"id":16,"a":"OSL","b":"TKU","pts":12,"long":false},{"id":17,"a":"HAM","b":"VNO","pts":13,"long":false},{"id":18,"a":"DGP","b":"LED","pts":12,"long":false},{"id":19,"a":"POZ","b":"SQQ","pts":9,"long":false},{"id":20,"a":"REZ","b":"TAY","pts":6,"long":false},{"id":21,"a":"SZC","b":"LPX","pts":8,"long":false},{"id":22,"a":"GOT","b":"STO","pts":6,"long":false},{"id":23,"a":"BIA","b":"MIN","pts":7,"long":false},{"id":24,"a":"BRE","b":"VBY","pts":13,"long":false},{"id":25,"a":"WAW","b":"KGD","pts":6,"long":false},{"id":26,"a":"VIT","b":"KLJ","pts":13,"long":false},{"id":27,"a":"HEL","b":"JEL","pts":9,"long":false},{"id":28,"a":"NAR","b":"PRN","pts":6,"long":false},{"id":29,"a":"VAL","b":"MHQ","pts":12,"long":false},{"id":30,"a":"VNT","b":"PSK","pts":13,"long":false},{"id":31,"a":"JUR","b":"TMP","pts":11,"long":false},{"id":32,"a":"CPH","b":"GDA","pts":10,"long":false},{"id":33,"a":"BER","b":"KUN","pts":9,"long":false},{"id":34,"a":"CPH","b":"NAR","pts":20,"long":true},{"id":35,"a":"HAM","b":"VAL","pts":19,"long":true},{"id":36,"a":"POZ","b":"SMO","pts":18,"long":true},{"id":37,"a":"BER","b":"TMP","pts":20,"long":true},{"id":38,"a":"OSL","b":"KUN","pts":20,"long":true},{"id":39,"a":"GOT","b":"PSK","pts":23,"long":true}],"sea":[[[8,503.6],[67.5,474.6],[89.2,386.5],[96.8,448.1],[107.7,481.8],[120.5,564.3],[129.2,631.3],[148.9,712],[173.1,775.7],[167.3,813.3],[173.7,851.4],[185.6,889.9],[200,922.4],[249.2,924.4],[255.9,884.2],[272.8,833.2],[329.5,837.8],[358.1,769.4],[363.1,668.7],[372.3,582.4],[397.6,482.3],[463.1,417.9],[490.9,373.6],[533.3,291.1],[518.8,235.8],[456.8,214.1],[464.6,127.3],[487.8,52.9],[765,13.8],[751.8,82.8],[734.8,145.8],[754.3,185.8],[791.1,197.7],[841.1,248.1],[939,219.3],[1022.4,213.2],[1110.5,190.1],[1190.8,186.6],[1303.6,190.9],[1383.8,249.3],[1439.9,286.8],[1354.9,275.6],[1290.3,313.8],[1210.2,305.9],[1075.3,277.5],[1005.9,286.8],[885.3,321.2],[873.9,373.4],[884.3,406.2],[980.2,432.8],[965.8,497.2],[946.8,613],[897.7,704.9],[858.1,712],[809.5,686.3],[755.4,592.7],[761.4,553.4],[698,596.2],[669.2,630.2],[633.2,712],[628.5,804.1],[643.2,892.3],[654.4,942],[653.8,1001],[628.9,1040.3],[588.2,1043.1],[578.5,1098.9],[519.9,1093.8],[505.6,1046.8],[408.9,1028.8],[360.6,1075.8],[290.8,1104.5],[246.6,1079.4],[218.9,1016.1],[176.6,1027.4],[111,1068.7],[100.1,1033.5],[69,1017.9],[53.1,964.9],[62.7,879],[55.3,813.5],[72,772.3],[58,712],[72.6,625.2],[41,646.7],[22.8,694.3],[1.1,700.3]]],"islands":[[[98.2,870],[132.9,830],[163.3,831.9],[168.4,882.1],[160.1,930.1],[136.6,957.3],[106.7,930.3]],[[43.3,889.1],[71.7,879.7],[87.5,916.5],[80.6,945],[53.1,936.3]],[[100.4,964.7],[142.4,969.9],[154.2,995],[112.3,995.2]],[[449.8,642.6],[462.6,573.2],[511.6,559.7],[492.9,663.8],[457,727.6]],[[355.2,826],[382.2,660.8],[390.2,667.8],[360.6,826.5]],[[585.9,269.3],[602,220.4],[647.7,212.6],[638.2,262.1]],[[709.4,471.3],[752.1,418.7],[853.7,409.8],[804.3,469.1],[741.1,521.9]],[[743.3,378.6],[800.5,343.3],[831.5,371.7],[781.5,399.5]],[[272.9,962.8],[298.8,940.9],[300.2,979.3]]],"lakes":[[[1237.5,364.8],[1295.9,382],[1321.5,480.5],[1314,552.3],[1281.4,537.9],[1279.3,457.1]],[[1447.9,278.8],[1464.3,169.7],[1544.1,152.9],[1593.8,238.2],[1547.7,298.2],[1488.6,298.6]]]};</script>
+<script>// Amber Line rules engine — pure, host-authoritative. Works in browser and node.
+const Engine = (function () {
+  const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'black', 'white'];
+  const ROUTE_PTS = { 1: 1, 2: 2, 3: 4, 4: 7, 5: 10, 6: 15 };
+  const PLAYER_COLORS = ['#d8413a', '#2d6ad3', '#2e9e57', '#e0a800', '#8b4fc9'];
+  const TRAINS = 45, LONGEST_BONUS = 10;
+  let MAP = null;
+  function setMap(m) { MAP = m; }
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  function emptyHand() { const h = { loco: 0 }; COLORS.forEach(c => h[c] = 0); return h; }
+
+  function newGame() {
+    return { phase: 'lobby', players: [], deck: [], discard: [], faceUp: [], ticketDeck: [], claimed: {},
+      turn: 0, drawn: 0, finalTurnsLeft: null, log: [], seq: 0, results: null };
+  }
+  function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
+
+  function addPlayer(g, id, name, token) {
+    if (g.phase !== 'lobby') throw new Error('Game already started');
+    if (g.players.length >= 5) throw new Error('Game is full (5 players)');
+    g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, hand: emptyHand(),
+      tickets: [], pending: null, trains: TRAINS, score: 0, online: true });
+  }
+
+  function drawCard(g) {
+    if (!g.deck.length) { g.deck = shuffle(g.discard); g.discard = []; }
+    return g.deck.pop() || null;
+  }
+  function fillFaceUp(g) {
+    for (let guard = 0; guard < 6; guard++) {
+      for (let i = 0; i < 5; i++) if (!g.faceUp[i]) { g.faceUp[i] = drawCard(g); }
+      const locos = g.faceUp.filter(c => c === 'loco').length;
+      const nonLocoAvail = g.deck.concat(g.discard).filter(c => c !== 'loco').length;
+      if (locos >= 3 && nonLocoAvail >= 3) {
+        log(g, 'Three locomotives face up — display reshuffled.');
+        g.faceUp.forEach(c => c && g.discard.push(c)); g.faceUp = [null, null, null, null, null];
+        continue;
+      }
+      break;
+    }
+  }
+
+  function start(g) {
+    if (g.phase !== 'lobby') throw new Error('Already started');
+    if (g.players.length < 2) throw new Error('Need at least 2 players');
+    shuffle(g.players);
+    g.players.forEach((p, i) => p.color = PLAYER_COLORS[i]);
+    g.deck = [];
+    COLORS.forEach(c => { for (let i = 0; i < 12; i++) g.deck.push(c); });
+    for (let i = 0; i < 14; i++) g.deck.push('loco');
+    shuffle(g.deck);
+    g.ticketDeck = shuffle(MAP.tickets.filter(t => !t.long).map(t => t.id));
+    const longs = shuffle(MAP.tickets.filter(t => t.long).map(t => t.id));
+    g.players.forEach(p => {
+      for (let i = 0; i < 4; i++) p.hand[drawCard(g)]++;
+      // setup: 1 long + 3 regular, keep at least 2
+      p.pending = [longs.pop(), g.ticketDeck.pop(), g.ticketDeck.pop(), g.ticketDeck.pop()].filter(x => x !== undefined);
+    });
+    // unused long tickets are out of the game
+    g.faceUp = [null, null, null, null, null];
+    fillFaceUp(g);
+    g.phase = 'setup'; g.turn = 0; g.drawn = 0;
+    log(g, 'Game started. Everyone: choose your destination tickets (keep at least 2).');
+  }
+
+  function player(g, pid) { const p = g.players.find(p => p.id === pid); if (!p) throw new Error('Unknown player'); return p; }
+  function current(g) { return g.players[g.turn]; }
+  function requireTurn(g, p) {
+    if (g.phase !== 'play') throw new Error('Not in play');
+    if (current(g) !== p) throw new Error('Not your turn');
+  }
+
+  function endTurn(g, passed) {
+    const p = current(g);
+    g.drawn = 0;
+    if (g.finalTurnsLeft !== null) {
+      g.finalTurnsLeft--;
+      if (g.finalTurnsLeft <= 0) return finish(g);
+    } else if (p.trains <= 2) {
+      g.finalTurnsLeft = g.players.length;
+      log(g, `${p.name} has ${p.trains} trains left — final round! Everyone gets one more turn.`);
+    }
+    g.turn = (g.turn + 1) % g.players.length;
+  }
+
+  function canDrawAnything(g) { return g.deck.length + g.discard.length > 0 || g.faceUp.some(Boolean); }
+
+  function routeBlocked(g, r, p) {
+    if (g.claimed[r.id] !== undefined) return 'Route already claimed';
+    if (r.twin !== null && g.claimed[r.twin] !== undefined) {
+      if (g.claimed[r.twin] === p.id) return 'You cannot claim both lanes of a double route';
+      if (g.players.length < 4) return 'In 2–3 player games only one lane of a double route can be used';
+    }
+    if (p.trains < r.len) return 'Not enough trains';
+    return null;
+  }
+  // returns {color, loco} payment or null
+  function payment(p, r, color) {
+    const need = r.len;
+    if (color === 'loco') return p.hand.loco >= need ? { color: null, n: 0, loco: need } : null;
+    if (r.color !== 'gray' && color !== r.color) return null;
+    if (!COLORS.includes(color)) return null;
+    const n = Math.min(p.hand[color], need);
+    const loco = need - n;
+    if (p.hand.loco < loco) return null;
+    if (n === 0) return null; // pay with a colour you have; all-loco is its own option
+    return { color, n, loco };
+  }
+  function payOptions(p, r) {
+    const opts = [];
+    const cols = r.color === 'gray' ? COLORS : [r.color];
+    cols.forEach(c => { const pay = payment(p, r, c); if (pay) opts.push({ key: c, ...pay }); });
+    if (p.hand.loco >= r.len) opts.push({ key: 'loco', color: null, n: 0, loco: r.len });
+    return opts;
+  }
+
+  function act(g, pid, a) {
+    const p = player(g, pid);
+    switch (a.type) {
+      case 'keepTickets': {
+        if (!p.pending) throw new Error('No tickets to choose');
+        if (g.phase !== 'setup') requireTurn(g, p);
+        const keep = (a.ids || []).filter(id => p.pending.includes(id));
+        const min = g.phase === 'setup' ? 2 : 1;
+        if (new Set(keep).size !== keep.length || keep.length < Math.min(min, p.pending.length)) throw new Error(`Keep at least ${min}`);
+        const ret = p.pending.filter(id => !keep.includes(id));
+        p.tickets.push(...keep);
+        const isSetup = g.phase === 'setup';
+        ret.forEach(id => { if (!MAP.tickets[id].long) g.ticketDeck.unshift(id); });
+        p.pending = null;
+        if (isSetup) {
+          log(g, `${p.name} kept ${keep.length} tickets.`);
+          if (g.players.every(q => !q.pending)) { g.phase = 'play'; log(g, `${current(g).name} starts.`); }
+        } else {
+          log(g, `${p.name} kept ${keep.length} new ticket${keep.length > 1 ? 's' : ''}.`);
+          endTurn(g);
+        }
+        break;
+      }
+      case 'drawFaceUp': {
+        requireTurn(g, p);
+        if (p.pending) throw new Error('Choose your tickets first');
+        const c = g.faceUp[a.slot];
+        if (!c) throw new Error('No card there');
+        if (c === 'loco' && g.drawn > 0) throw new Error('A face-up locomotive can only be taken as your first card');
+        p.hand[c]++; g.faceUp[a.slot] = null;
+        fillFaceUp(g);
+        g.drawn += c === 'loco' ? 2 : 1;
+        log(g, `${p.name} took a face-up ${c === 'loco' ? 'locomotive' : c}.`);
+        if (g.drawn >= 2 || !canDrawAnything(g)) endTurn(g);
+        break;
+      }
+      case 'drawDeck': {
+        requireTurn(g, p);
+        if (p.pending) throw new Error('Choose your tickets first');
+        const c = drawCard(g);
+        if (!c) throw new Error('Deck is empty');
+        p.hand[c]++; g.drawn++;
+        log(g, `${p.name} drew from the deck.`);
+        if (g.drawn >= 2 || !canDrawAnything(g)) endTurn(g);
+        break;
+      }
+      case 'claim': {
+        requireTurn(g, p);
+        if (g.drawn > 0 || p.pending) throw new Error('You already started drawing this turn');
+        const r = MAP.routes[a.routeId];
+        if (!r) throw new Error('Unknown route');
+        const why = routeBlocked(g, r, p); if (why) throw new Error(why);
+        const pay = a.color === 'loco' ? (p.hand.loco >= r.len ? { color: null, n: 0, loco: r.len } : null) : payment(p, r, a.color);
+        if (!pay) throw new Error('You cannot pay for that route');
+        if (pay.color) { p.hand[pay.color] -= pay.n; for (let i = 0; i < pay.n; i++) g.discard.push(pay.color); }
+        p.hand.loco -= pay.loco; for (let i = 0; i < pay.loco; i++) g.discard.push('loco');
+        g.claimed[r.id] = p.id; p.trains -= r.len; p.score += ROUTE_PTS[r.len];
+        log(g, `${p.name} claimed ${MAP.cities[r.a].name} – ${MAP.cities[r.b].name} (+${ROUTE_PTS[r.len]}).`);
+        // refill face-up if deck was empty before
+        if (g.faceUp.some(x => !x)) fillFaceUp(g);
+        endTurn(g);
+        break;
+      }
+      case 'drawTickets': {
+        requireTurn(g, p);
+        if (g.drawn > 0 || p.pending) throw new Error('Not now');
+        if (!g.ticketDeck.length) throw new Error('No tickets left');
+        p.pending = g.ticketDeck.splice(-3).reverse();
+        log(g, `${p.name} is drawing destination tickets.`);
+        break;
+      }
+      case 'pass': {
+        requireTurn(g, p);
+        if (canDrawAnything(g) && g.drawn === 0) throw new Error('You can still draw cards');
+        log(g, `${p.name} passed.`);
+        g.passes = (g.passes || 0) + 1;
+        if (g.passes >= g.players.length) { log(g, 'Nobody can move — game ends.'); finish(g); break; }
+        endTurn(g);
+        break;
+      }
+      default: throw new Error('Unknown action');
+    }
+    if (a.type !== 'pass') g.passes = 0;
+    g.seq++;
+  }
+
+  // ---- scoring ----
+  function connected(g, pid, a, b) {
+    const owned = MAP.routes.filter(r => g.claimed[r.id] === pid);
+    const seen = new Set([a]); const st = [a];
+    while (st.length) { const u = st.pop(); if (u === b) return true;
+      owned.forEach(r => { const v = r.a === u ? r.b : r.b === u ? r.a : null; if (v && !seen.has(v)) { seen.add(v); st.push(v); } }); }
+    return false;
+  }
+  function longestPath(g, pid) {
+    const owned = MAP.routes.filter(r => g.claimed[r.id] === pid);
+    if (!owned.length) return 0;
+    const used = new Array(owned.length).fill(false);
+    let best = 0;
+    function dfs(city, total) {
+      best = Math.max(best, total);
+      owned.forEach((r, i) => {
+        if (used[i]) return;
+        const v = r.a === city ? r.b : r.b === city ? r.a : null;
+        if (!v) return;
+        used[i] = true; dfs(v, total + r.len); used[i] = false;
+      });
+    }
+    const cs = new Set(); owned.forEach(r => { cs.add(r.a); cs.add(r.b); });
+    cs.forEach(c => dfs(c, 0));
+    return best;
+  }
+  function finish(g) {
+    g.phase = 'over';
+    const res = g.players.map(p => {
+      const tk = p.tickets.map(id => { const t = MAP.tickets[id]; const ok = connected(g, p.id, t.a, t.b); return { id, ok, pts: ok ? t.pts : -t.pts }; });
+      return { id: p.id, name: p.name, color: p.color, routePts: p.score, tickets: tk,
+        ticketPts: tk.reduce((s, t) => s + t.pts, 0), longest: longestPath(g, p.id), bonus: 0, done: tk.filter(t => t.ok).length };
+    });
+    const maxL = Math.max(...res.map(r => r.longest));
+    res.forEach(r => { if (r.longest === maxL && maxL > 0) r.bonus = LONGEST_BONUS; r.total = r.routePts + r.ticketPts + r.bonus; });
+    res.sort((x, y) => y.total - x.total || y.done - x.done || y.longest - x.longest);
+    g.results = res;
+    log(g, `Game over! ${res[0].name} wins with ${res[0].total} points.`);
+  }
+
+  // what a given player is allowed to see
+  function view(g, pid) {
+    const over = g.phase === 'over';
+    return {
+      phase: g.phase, seq: g.seq, turn: g.turn, drawn: g.drawn, finalTurnsLeft: g.finalTurnsLeft,
+      faceUp: g.faceUp, deckCount: g.deck.length, discardCount: g.discard.length, ticketCount: g.ticketDeck.length,
+      claimed: g.claimed, log: g.log.slice(-40), results: g.results, me: pid,
+      players: g.players.map(p => {
+        const mine = p.id === pid;
+        const cards = Object.values(p.hand).reduce((s, n) => s + n, 0);
+        return { id: p.id, name: p.name, color: p.color, trains: p.trains, score: p.score, online: p.online,
+          cardCount: cards, ticketCount: p.tickets.length, choosing: !!p.pending,
+          hand: mine || over ? p.hand : null, tickets: mine || over ? p.tickets : null, pending: mine ? p.pending : null };
+      }),
+    };
+  }
+
+  return { COLORS, ROUTE_PTS, PLAYER_COLORS, setMap, newGame, addPlayer, start, act, view, payOptions, routeBlocked, connected, longestPath };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+</script>
+<script>
+"use strict";
+Engine.setMap(MAP);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CARD_HEX = {red:'#d63a32',orange:'#ee8a1e',yellow:'#f1cd2b',green:'#3a9d4a',blue:'#2f6fd6',purple:'#8c4bc4',black:'#2a2a2a',white:'#f4f1ea',gray:'#b3ab9c'};
+const ORDER = ['red','orange','yellow','green','blue','purple','black','white','loco'];
+const PREFIX = 'amberline-v1-';
+const PEER_OPTS = (()=>{ const m=location.search.match(/peerhost=([\w.-]+):(\d+)/); return m ? {host:m[1],port:+m[2],path:'/',secure:false} : {}; })();
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
+
+let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
+let G = null;      // host only: full state
+let V = null;      // the view we render
+let lastSeq = -1, lastClaimed = {};
+
+function toast(msg, info){ const t=$('toast'); t.textContent=msg; t.className=info?'info':''; clearTimeout(t._h); t._h=setTimeout(()=>t.className='hidden',3200); }
+function randCode(){ const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
+function rid(){ return Math.random().toString(36).slice(2,10); }
+function myName(){ const n=$('name').value.trim(); if(!n){ toast('Enter your name first'); return null; } store.set('amber-name',n); return n; }
+function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('hidden',x!==id)); }
+
+// ---------------- HOST ----------------
+function hostStart(name, resume){
+  NET.role='host';
+  const code = resume ? resume.code : randCode();
+  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host'); }
+  else { G = Engine.newGame(); Engine.addPlayer(G,'host',name,'host'); }
+  openHostPeer(code, 0);
+}
+function openHostPeer(code, attempt){
+  if(typeof Peer==='undefined'){ toast('Could not load the networking library — check your internet connection.'); return; }
+  const peer = new Peer(PREFIX+code, { config: ICE, ...PEER_OPTS });
+  NET.peer = peer;
+  peer.on('open', ()=>{ NET.code=code; hostBroadcast(); toast('Game hosted — code '+code, true); });
+  peer.on('error', e=>{
+    if(e.type==='unavailable-id'){
+      peer.destroy();
+      if(G.phase==='lobby' && G.players.length===1 && attempt<3) return openHostPeer(randCode(), attempt+1);
+      if(attempt<6) return setTimeout(()=>openHostPeer(code, attempt+1), 4000); // old session still registered
+      toast('That game code is busy. Try again in a minute.');
+    } else if(e.type==='network' || e.type==='server-error' || e.type==='socket-error'){ toast('Connection to matchmaking server lost — retrying…'); }
+    else console.warn(e);
+  });
+  peer.on('disconnected', ()=>{ setTimeout(()=>{ try{ if(!peer.destroyed) peer.reconnect(); }catch(e){} }, 2000); });
+  peer.on('connection', conn=>{
+    NET.conns.set(conn, null);
+    conn.on('data', d=>hostHandle(conn,d));
+    conn.on('close', ()=>{ const pid=NET.conns.get(conn); NET.conns.delete(conn);
+      const p = G.players.find(p=>p.id===pid);
+      if(p && ![...NET.conns.values()].includes(pid)){
+        if(G.phase==='lobby'){ G.players=G.players.filter(q=>q!==p); }
+        else { p.online=false; G.log.push(p.name+' disconnected.'); }
+        hostBroadcast();
+      }
+    });
+  });
+}
+function hostHandle(conn, d){
+  if(!d || typeof d!=='object') return;
+  if(d.t==='hello'){
+    const token = String(d.token||'').slice(0,40);
+    let p = G.players.find(p=>p.token===token && p.id!=='host');
+    if(!p){
+      if(G.phase!=='lobby'){ conn.send({t:'fatal', msg:'This game has already started.'}); return; }
+      try { Engine.addPlayer(G, 'p'+rid(), d.name, token); } catch(e){ conn.send({t:'fatal', msg:e.message}); return; }
+      p = G.players[G.players.length-1];
+    } else { p.online=true; if(G.phase!=='lobby') G.log.push(p.name+' reconnected.'); }
+    NET.conns.set(conn, p.id);
+    conn.send({t:'welcome', pid:p.id, code:NET.code});
+    hostBroadcast();
+  } else if(d.t==='action'){
+    const pid = NET.conns.get(conn); if(!pid) return;
+    try { Engine.act(G, pid, d.a||{}); hostBroadcast(); } catch(e){ conn.send({t:'error', msg:e.message}); }
+  }
+}
+function hostBroadcast(){
+  for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
+  V = Engine.view(G,'host');
+  if(G.phase==='over') store.del('amber-host'); else store.set('amber-host', JSON.stringify({code:NET.code, G}));
+  render();
+}
+
+// ---------------- CLIENT ----------------
+function clientJoin(code, name){
+  if(typeof Peer==='undefined'){ toast('Could not load the networking library — check your internet connection.'); return; }
+  NET.role='client'; NET.code=code;
+  let token = store.get('amber-token-'+code); if(!token){ token=rid()+rid(); store.set('amber-token-'+code, token); }
+  NET.peer = new Peer(undefined, { config: ICE, ...PEER_OPTS });
+  NET.peer.on('open', ()=>connectToHost(name, token));
+  NET.peer.on('error', e=>{
+    if(e.type==='peer-unavailable'){ if(!V){ toast('No game found with code '+code); NET.peer.destroy(); NET.role=null; } else scheduleReconnect(name, token); }
+    else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){ toast('Connection problem — retrying…'); }
+    else console.warn(e);
+  });
+  NET.peer.on('disconnected', ()=>{ setTimeout(()=>{ try{ if(!NET.peer.destroyed) NET.peer.reconnect(); }catch(e){} }, 2000); });
+}
+function connectToHost(name, token){
+  const conn = NET.peer.connect(PREFIX+NET.code, { reliable:true });
+  NET.conn = conn;
+  conn.on('open', ()=>{ conn.send({t:'hello', name, token}); });
+  conn.on('data', d=>{
+    if(d.t==='welcome'){ toast('Connected', true); }
+    else if(d.t==='state'){ V=d.view; render(); }
+    else if(d.t==='error'){ toast(d.msg); }
+    else if(d.t==='fatal'){ toast(d.msg); NET.peer.destroy(); NET.role=null; show('landing'); }
+  });
+  conn.on('close', ()=>{ if(NET.role==='client' && V && V.phase!=='over'){ toast('Lost connection to host — reconnecting…'); scheduleReconnect(name, token); } });
+}
+function scheduleReconnect(name, token){ clearTimeout(NET.retry); NET.retry=setTimeout(()=>{ if(NET.peer && !NET.peer.destroyed) connectToHost(name, token); }, 3000); }
+
+function send(a){
+  if(NET.role==='host'){ try { Engine.act(G,'host',a); hostBroadcast(); } catch(e){ toast(e.message); } }
+  else if(NET.conn && NET.conn.open) NET.conn.send({t:'action', a});
+  else toast('Not connected');
+}
+
+// ---------------- BOARD ----------------
+const svg = $('board');
+const NS='http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+const LABEL = { // [dx,dy,anchor]
+  JUR:[-14,-12,'end'], RIX:[14,6,'start'], JEL:[-14,20,'end'], VNT:[-14,-8,'end'], LPX:[-14,6,'end'], KLJ:[-14,6,'end'],
+  KGD:[-12,22,'end'], GDA:[-12,-12,'end'], SZC:[0,-16,'middle'], BER:[0,26,'middle'], HAM:[0,-16,'middle'], POZ:[0,26,'middle'],
+  WAW:[14,-8,'start'], LUB:[0,26,'middle'], BRE:[14,16,'start'], BIA:[14,-8,'start'], MIN:[14,6,'start'], SMO:[0,26,'middle'],
+  VIT:[14,-8,'start'], DGP:[14,14,'start'], REZ:[14,-6,'start'], PSK:[14,6,'start'], NOV:[0,26,'middle'], LED:[0,-16,'middle'],
+  NAR:[0,-16,'middle'], TAY:[14,14,'start'], PRN:[-14,6,'end'], TLL:[0,-16,'middle'], HEL:[0,-16,'middle'], TKU:[-14,-8,'end'],
+  TMP:[0,-16,'middle'], MHQ:[0,-16,'middle'], STO:[-14,-8,'end'], VBY:[-14,6,'end'], OSL:[0,-16,'middle'], GOT:[-14,6,'end'],
+  CPH:[-14,-8,'end'], VAL:[14,-6,'start'], SQQ:[0,26,'middle'], KUN:[-14,18,'end'], VNO:[14,8,'start'],
+};
+let routeEls = {}, cityEls = {};
+function polyPath(poly){ return 'M'+poly.map(p=>p.join(',')).join('L')+'Z'; }
+function buildBoard(){
+  svg.innerHTML='';
+  const defs = el('defs',{},svg);
+  defs.innerHTML = `<pattern id="waves" width="60" height="30" patternUnits="userSpaceOnUse"><path d="M0 15 Q15 8 30 15 T60 15" fill="none" stroke="#ffffff22" stroke-width="2"/></pattern>
+   <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".35"/></filter>
+   <radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#3a2a10" stop-opacity=".35"/></radialGradient>`;
+  el('rect',{x:-2000,y:-2000,width:MAP.W+4000,height:MAP.H+4000,fill:'#d9cfb2'},svg);
+  el('rect',{x:0,y:0,width:MAP.W,height:MAP.H,fill:'#eadfc2'},svg);
+  MAP.sea.forEach(p=>{ el('path',{d:polyPath(p),fill:'#9cc0d2',stroke:'#6f97ab','stroke-width':3,'stroke-linejoin':'round'},svg); el('path',{d:polyPath(p),fill:'url(#waves)'},svg); });
+  MAP.islands.forEach(p=>el('path',{d:polyPath(p),fill:'#eadfc2',stroke:'#6f97ab','stroke-width':2.5,'stroke-linejoin':'round'},svg));
+  MAP.lakes.forEach(p=>el('path',{d:polyPath(p),fill:'#9cc0d2',stroke:'#6f97ab','stroke-width':2,'stroke-linejoin':'round'},svg));
+  el('rect',{x:0,y:0,width:MAP.W,height:MAP.H,fill:'url(#vig)','pointer-events':'none'},svg);
+  const t = el('text',{x:MAP.W-40,y:MAP.H-40,'text-anchor':'end',style:'font:italic 700 46px Georgia,serif;fill:#8a7552;opacity:.55'},svg); t.textContent='Amber Line';
+  const t2 = el('text',{x:400,y:880,'text-anchor':'middle',transform:'rotate(-62 400 880)',style:'font:italic 30px Georgia,serif;fill:#ffffffaa;letter-spacing:12px'},svg); t2.textContent='MARE BALTICUM';
+  const rg = el('g',{},svg);
+  MAP.routes.forEach(r=>{
+    const A=MAP.cities[r.a], B=MAP.cities[r.b];
+    const dx=B.x-A.x, dy=B.y-A.y, D=Math.hypot(dx,dy), ux=dx/D, uy=dy/D, nx=-uy, ny=ux;
+    const off = r.lane*10, start=17, end=D-17, usable=end-start, seg=usable/r.len, gap=Math.min(4, seg*0.12);
+    const ang = Math.atan2(dy,dx)*180/Math.PI;
+    const g = el('g',{class:'route','data-id':r.id, filter:'url(#shadow)'},rg);
+    // hit area
+    el('line',{x1:A.x+ux*start+nx*off,y1:A.y+uy*start+ny*off,x2:A.x+ux*end+nx*off,y2:A.y+uy*end+ny*off,stroke:'transparent','stroke-width':22},g);
+    for(let i=0;i<r.len;i++){
+      const cx = A.x + ux*(start+seg*(i+.5)) + nx*off, cy = A.y + uy*(start+seg*(i+.5)) + ny*off;
+      el('rect',{class:'seg',x:cx-(seg-gap)/2,y:cy-8,width:seg-gap,height:16,rx:2.5,fill:CARD_HEX[r.color],
+        transform:`rotate(${ang} ${cx} ${cy})`, 'stroke-dasharray': r.sea ? '5 3' : 'none'},g);
+    }
+    g.addEventListener('click', e=>{ if(dragMoved) return; onRouteClick(r.id); });
+    routeEls[r.id]=g;
+  });
+  const cg = el('g',{},svg);
+  for(const id in MAP.cities){
+    const c=MAP.cities[id];
+    const g=el('g',{class:'city'},cg);
+    el('circle',{class:'o',cx:c.x,cy:c.y,r:13},g); el('circle',{class:'i',cx:c.x,cy:c.y,r:5},g);
+    const [dx,dy,an] = LABEL[id] || [0,-16,'middle'];
+    const tx = el('text',{x:c.x+dx,y:c.y+dy,'text-anchor':an},g); tx.textContent=c.name;
+    cityEls[id]=g;
+  }
+  fit();
+}
+function paintRoutes(){
+  if(!V) return;
+  const me = V.players.find(p=>p.id===V.me);
+  for(const r of MAP.routes){
+    const g = routeEls[r.id]; const owner = V.claimed[r.id];
+    const segs = g.querySelectorAll('.seg');
+    g.classList.toggle('taken', owner!==undefined);
+    if(owner!==undefined){
+      const p=V.players.find(p=>p.id===owner);
+      segs.forEach(s=>{ s.setAttribute('fill', p?p.color:'#777'); s.setAttribute('stroke-dasharray','none'); });
+      if(lastClaimed[r.id]===undefined && lastSeq>=0){ g.classList.remove('fresh'); void g.getBBox(); g.classList.add('fresh'); }
+    } else {
+      segs.forEach(s=>s.setAttribute('fill', CARD_HEX[r.color]));
+      const blocked = r.twin!==null && V.claimed[r.twin]!==undefined && (V.players.length<4 || V.claimed[r.twin]===V.me);
+      g.classList.toggle('blocked', blocked);
+    }
+  }
+  lastClaimed = Object.assign({}, V.claimed);
+}
+function highlight(cities){ for(const id in cityEls) cityEls[id].classList.toggle('hl', cities.includes(id)); }
+
+// pan / zoom via viewBox
+let vb = {x:0,y:0,w:MAP.W,h:MAP.H};
+function applyVB(){ svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+function fit(){ vb={x:-10,y:-10,w:MAP.W+20,h:MAP.H+20}; applyVB(); }
+function zoomAt(f, cx, cy){
+  const r = svg.getBoundingClientRect();
+  const sc = Math.max(vb.w/r.width, vb.h/r.height);
+  const ox = (r.width - vb.w/sc)/2, oy=(r.height - vb.h/sc)/2;
+  const px = vb.x + ((cx ?? r.left+r.width/2) - r.left - ox)*sc, py = vb.y + ((cy ?? r.top+r.height/2) - r.top - oy)*sc;
+  const nw = Math.min(MAP.W*1.3, Math.max(260, vb.w*f)); const k = nw/vb.w;
+  vb = { x: px-(px-vb.x)*k, y: py-(py-vb.y)*k, w: vb.w*k, h: vb.h*k }; applyVB();
+}
+let pointers = new Map(), dragMoved=false, dragStart=null, pinchD=0;
+svg.addEventListener('wheel', e=>{ e.preventDefault(); zoomAt(e.deltaY>0?1.15:1/1.15, e.clientX, e.clientY); }, {passive:false});
+svg.addEventListener('pointerdown', e=>{ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); dragMoved=false; dragStart={x:e.clientX,y:e.clientY,vb:{...vb}};
+  if(pointers.size===2){ const [a,b]=[...pointers.values()]; pinchD=Math.hypot(a.x-b.x,a.y-b.y); } });
+svg.addEventListener('pointermove', e=>{
+  if(!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===2){ const [a,b]=[...pointers.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); if(pinchD){ zoomAt(pinchD/d,(a.x+b.x)/2,(a.y+b.y)/2); } pinchD=d; dragMoved=true; return; }
+  const dx=e.clientX-dragStart.x, dy=e.clientY-dragStart.y;
+  if(Math.hypot(dx,dy)>6){ dragMoved=true; svg.classList.add('dragging'); if(!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId); }
+  if(dragMoved){ const r=svg.getBoundingClientRect(); const sc=Math.max(dragStart.vb.w/r.width, dragStart.vb.h/r.height);
+    vb.x=dragStart.vb.x-dx*sc; vb.y=dragStart.vb.y-dy*sc; applyVB(); }
+});
+const up = e=>{ pointers.delete(e.pointerId); svg.classList.remove('dragging'); if(pointers.size<2) pinchD=0; if(pointers.size===1){ const p=[...pointers.values()][0]; dragStart={x:p.x,y:p.y,vb:{...vb}}; } setTimeout(()=>{ if(!pointers.size) dragMoved=false; },0); };
+svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+$('zin').onclick=()=>zoomAt(1/1.3); $('zout').onclick=()=>zoomAt(1.3); $('zfit').onclick=fit;
+
+// ---------------- UI ----------------
+const trainSVG = '<svg viewBox="0 0 48 30"><rect x="2" y="6" width="34" height="16" rx="3" fill="#0004"/><rect x="36" y="10" width="10" height="12" rx="2" fill="#0004"/><rect x="6" y="9" width="7" height="6" rx="1" fill="#fff6"/><rect x="16" y="9" width="7" height="6" rx="1" fill="#fff6"/><rect x="26" y="9" width="7" height="6" rx="1" fill="#fff6"/><circle cx="10" cy="25" r="3.5" fill="#0006"/><circle cx="28" cy="25" r="3.5" fill="#0006"/><circle cx="41" cy="25" r="3.5" fill="#0006"/></svg>';
+function cardHTML(c, extra, n){ return `<div class="card c-${c} ${extra||''}">${trainSVG}${c==='loco'?'Loco':c}${n!=null?`<span class="n">${n}</span>`:''}</div>`; }
+function meP(){ return V && V.players.find(p=>p.id===V.me); }
+function myTurn(){ return V && V.phase==='play' && V.players[V.turn] && V.players[V.turn].id===V.me; }
+function tName(id){ const t=MAP.tickets[id]; return `${MAP.cities[t.a].name} – ${MAP.cities[t.b].name}`; }
+function ticketDone(id){ const t=MAP.tickets[id]; return Engine.connected({claimed:V.claimed}, V.me, t.a, t.b); }
+
+function render(){
+  if(!V) return;
+  if(V.phase==='lobby'){ renderLobby(); return; }
+  if($('game').classList.contains('hidden')){ show('game'); if(!svg.childNodes.length) buildBoard(); }
+  $('roomCode').textContent = 'Room '+(NET.code||'');
+  paintRoutes();
+  const me = meP(), cur = V.players[V.turn];
+  // banner
+  const b=$('banner'); b.classList.remove('mine');
+  if(V.phase==='setup') b.textContent = me.pending ? 'Choose your starting tickets (keep at least 2)' : 'Waiting for others to choose tickets…';
+  else if(V.phase==='over') b.textContent = 'Game over — '+(V.results[0].id===V.me?'you win!':V.results[0].name+' wins!');
+  else if(myTurn()){ b.classList.add('mine'); b.textContent = me.pending ? 'Choose tickets to keep (at least 1)' : V.drawn ? 'Draw one more card (not a face-up locomotive)' : 'Your turn: draw 2 cards, claim a route, or draw tickets'; }
+  else b.textContent = `Waiting for ${cur.name}…`;
+  if(V.finalTurnsLeft!==null && V.phase==='play') b.textContent += `  ·  FINAL ROUND (${V.finalTurnsLeft} turn${V.finalTurnsLeft>1?'s':''} left)`;
+  // players
+  $('players').innerHTML = V.players.map((p,i)=>`<div class="pl ${V.phase==='play'&&i===V.turn?'turn':''}"><div class="bar" style="background:${p.color}"></div>
+    <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${!p.online?'<span class="badge off">offline</span>':''}${p.choosing&&V.phase==='setup'?'<span class="badge">choosing…</span>':''}</div>
+    <div class="sc">${p.score}</div><div class="st"><span title="Trains left">🚂 ${p.trains}</span><span title="Cards in hand">🂠 ${p.cardCount}</span><span title="Tickets">🎫 ${p.ticketCount}</span></div></div>`).join('');
+  // market
+  const canDraw = myTurn() && !me.pending;
+  $('market').innerHTML = V.faceUp.map((c,i)=> c ? `<div data-slot="${i}">${cardHTML(c, canDraw && !(c==='loco'&&V.drawn>0) ? 'click':'dim')}</div>` : '<div></div>').join('')
+    + `<div id="deckBtn"><div class="card back ${canDraw&&V.deckCount+V.discardCount>0?'click':'dim'}">Deck<br>${V.deckCount}</div></div>`;
+  $('market').querySelectorAll('[data-slot]').forEach(d=>d.onclick=()=>{ if(canDraw) send({type:'drawFaceUp',slot:+d.dataset.slot}); });
+  $('deckBtn').onclick=()=>{ if(canDraw) send({type:'drawDeck'}); };
+  const tb = document.createElement('div');
+  tb.innerHTML = `<div class="card back tk ${canDraw&&!V.drawn&&V.ticketCount?'click':'dim'}">Tickets<br>${V.ticketCount}</div>`;
+  tb.onclick=()=>{ if(canDraw && !V.drawn) send({type:'drawTickets'}); };
+  $('market').appendChild(tb);
+  if(myTurn() && V.deckCount+V.discardCount===0 && !V.faceUp.some(Boolean)){
+    const pb=document.createElement('button'); pb.textContent='Pass turn'; pb.onclick=()=>send({type:'pass'}); $('market').appendChild(pb);
+  }
+  // log
+  const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
+  // hand
+  $('cards').innerHTML = ORDER.filter(c=>me.hand[c]>0).map(c=>cardHTML(c,'',me.hand[c])).join('') || '<span style="color:var(--muted)">No cards</span>';
+  $('tix').innerHTML = me.tickets.map(id=>{ const t=MAP.tickets[id]; const ok=ticketDone(id);
+    return `<div class="ticket ${t.long?'long':''} ${ok?'ok':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${ok?'✓ connected':t.long?'long route':'not yet connected'}</div><div class="pts">${t.pts}</div></div>`; }).join('') || '<span style="color:var(--muted)">No tickets yet</span>';
+  $('tix').querySelectorAll('.ticket').forEach(d=>{ const t=MAP.tickets[d.dataset.t];
+    d.onmouseenter=()=>highlight([t.a,t.b]); d.onmouseleave=()=>highlight([]); d.onclick=()=>highlight([t.a,t.b]); });
+  // modals
+  if(me.pending) showTicketPick(me.pending, V.phase==='setup'?2:1);
+  else if(V.phase==='over') showResults();
+  else if(modalKind==='tickets') closeModal();
+  lastSeq = V.seq;
+}
+
+let modalKind=null;
+function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
+function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); highlight([]); }
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && (modalKind==='claim'||modalKind==='rules'||modalKind==='results')) closeModal(); });
+
+let pickSel = null, pickKey='';
+function showTicketPick(ids, min){
+  const key = ids.join(',');
+  if(modalKind==='tickets' && pickKey===key) return;
+  pickKey=key; pickSel=new Set(ids);
+  openModal('tickets', `<h2>Destination tickets</h2><div class="note" style="margin-top:4px">Keep at least ${min}. Completed tickets score their points, unfinished ones subtract them. Tap to select / unselect.</div>
+    <div class="tixpick">${ids.map(id=>{const t=MAP.tickets[id]; return `<div class="ticket pick sel ${t.long?'long':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${t.long?'long route':''}</div><div class="pts">${t.pts}</div></div>`;}).join('')}</div>
+    <button class="primary" id="keepBtn" style="width:100%;margin-top:14px">Keep selected</button>`);
+  $('modalBox').querySelectorAll('.ticket').forEach(d=>{ const id=+d.dataset.t, t=MAP.tickets[id];
+    d.onmouseenter=()=>highlight([t.a,t.b]); d.onmouseleave=()=>highlight([]);
+    d.onclick=()=>{ pickSel.has(id)?pickSel.delete(id):pickSel.add(id); d.classList.toggle('sel'); highlight([t.a,t.b]); $('keepBtn').disabled = pickSel.size<Math.min(min,ids.length); }; });
+  $('keepBtn').onclick=()=>{ send({type:'keepTickets', ids:[...pickSel]}); closeModal(); };
+}
+
+function onRouteClick(id){
+  if(!V || V.phase!=='play') return;
+  const r=MAP.routes[id]; const me=meP();
+  highlight([r.a,r.b]);
+  if(V.claimed[id]!==undefined){ const o=V.players.find(p=>p.id===V.claimed[id]); toast(`${MAP.cities[r.a].name} – ${MAP.cities[r.b].name}: claimed by ${o?o.name:'?'}`, true); return; }
+  if(!myTurn()){ toast(`${MAP.cities[r.a].name} – ${MAP.cities[r.b].name}: ${r.len} × ${r.color} — wait for your turn`, true); return; }
+  if(V.drawn>0 || me.pending){ toast('You already started drawing cards this turn'); return; }
+  const fakeG = { claimed:V.claimed, players:V.players };
+  const why = Engine.routeBlocked(fakeG, r, me); if(why){ toast(why); return; }
+  const opts = Engine.payOptions(me, r);
+  if(!opts.length){ toast(`You need ${r.len} ${r.color==='gray'?'cards of one colour':r.color+' cards'} (locomotives are wild)`); return; }
+  openModal('claim', `<h2>${esc(MAP.cities[r.a].name)} – ${esc(MAP.cities[r.b].name)}</h2>
+    <div class="note" style="margin-top:4px">${r.len} train${r.len>1?'s':''} · ${r.color==='gray'?'any single colour':r.color} · worth ${Engine.ROUTE_PTS[r.len]} point${Engine.ROUTE_PTS[r.len]>1?'s':''}</div>
+    <div class="opts">${opts.map(o=>`<div class="opt" data-k="${o.key}">${Array(o.n).fill(`<span class="mini c-${o.color}"></span>`).join('')}${Array(o.loco).fill('<span class="mini c-loco"></span>').join('')}
+      <span style="margin-left:auto;color:var(--muted)">${o.n?o.n+' '+o.color:''}${o.n&&o.loco?' + ':''}${o.loco?o.loco+' loco':''}</span></div>`).join('')}</div>
+    <button id="cancelClaim" style="width:100%;margin-top:12px">Cancel</button>`);
+  $('modalBox').querySelectorAll('.opt').forEach(d=>d.onclick=()=>{ send({type:'claim',routeId:id,color:d.dataset.k}); closeModal(); });
+  $('cancelClaim').onclick=closeModal;
+}
+
+function showResults(){
+  if(modalKind==='results' || modalKind==='resultsClosed') return;
+  const R=V.results;
+  openModal('results', `<h2>🏆 ${R[0].id===V.me?'You win!':esc(R[0].name)+' wins!'}</h2>
+   <table class="res"><tr><th>Player</th><th>Routes</th><th>Tickets</th><th>Longest</th><th>Total</th></tr>
+   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color};width:12px;height:12px;vertical-align:middle;margin-right:6px"></span>${esc(r.name)}</td><td>${r.routePts}</td><td>${r.ticketPts>0?'+':''}${r.ticketPts} <span style="color:var(--muted)">(${r.done}/${r.tickets.length})</span></td><td>${r.longest}${r.bonus?' <b style="color:var(--accent)">+'+r.bonus+'</b>':''}</td><td><b>${r.total}</b></td></tr>`).join('')}</table>
+   ${R.map(r=>`<div style="margin-top:12px"><b>${esc(r.name)}</b>: ${r.tickets.map(t=>`<span style="color:${t.ok?'#6fd08c':'#ef7a6c'}">${esc(tName(t.id))} (${t.pts>0?'+':''}${t.pts})</span>`).join(', ')||'—'}</div>`).join('')}
+   <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button><button class="primary" id="rMenu" style="flex:1">Back to menu</button></div>`);
+  $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
+  $('rMenu').onclick=()=>location.reload();
+}
+
+function renderLobby(){
+  show('lobby');
+  $('lobbyCode').textContent = NET.code || '····';
+  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:#e2a83a;width:10px;height:10px;border-radius:50%"></span>${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}</li>`).join('');
+  const host = NET.role==='host';
+  $('btnStart').classList.toggle('hidden', !host);
+  $('btnStart').disabled = V.players.length<2;
+  $('lobbyNote').textContent = host ? (V.players.length<2 ? 'Waiting for at least one more player…' : `${V.players.length} players ready. Start when everyone is in (max 5).`) : 'Waiting for the host to start the game…';
+  $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
+}
+
+function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
+ <p><b>Goal:</b> score the most points by claiming railway routes and connecting the cities on your destination tickets.</p>
+ <p><b>On your turn, do one of these:</b></p>
+ <ul><li><b>Draw 2 train cards</b>, from the face-up row or the deck. A face-up locomotive counts as both cards, and you can't take one as your second card.</li>
+ <li><b>Claim a route:</b> click it on the map and pay cards equal to its length, in its colour. Gray routes take any single colour. Locomotives are wild.</li>
+ <li><b>Draw 3 destination tickets</b> and keep at least 1.</li></ul>
+ <p><b>Route points:</b> length 1→1, 2→2, 3→4, 4→7, 5→10, 6→15. Dashed routes cross the sea.</p>
+ <p><b>Double routes:</b> one player can't take both lanes. With 2–3 players only one lane can be used.</p>
+ <p><b>End:</b> when someone has 2 or fewer trains left, everyone (including them) gets one final turn. Completed tickets add their points and failed ones subtract them. The longest continuous railway gets +10.</p></div>
+ <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
+$('btnRules').onclick=()=>openModal('rules', rulesHTML());
+
+// ---------------- landing ----------------
+$('name').value = store.get('amber-name') || '';
+const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
+$('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
+$('btnJoin').onclick=()=>{ const n=myName(); const c=$('joinCode').value.trim().toUpperCase(); if(!n) return; if(!/^[A-Z0-9]{4}$/.test(c)){ toast('Enter the 4-letter code'); return; } clientJoin(c,n); };
+$('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnJoin').click(); });
+$('btnStart').onclick=()=>{ try{ Engine.start(G); hostBroadcast(); }catch(e){ toast(e.message); } };
+$('btnCopy').onclick=()=>{ const link=location.href.split('#')[0]+'#'+NET.code; (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied', true), ()=>toast(link, true)); };
+try{
+  const saved = JSON.parse(store.get('amber-host')||'null');
+  if(saved && saved.G && saved.G.phase!=='lobby' && saved.G.phase!=='over'){
+    $('resumeWrap').classList.remove('hidden'); $('btnResume').textContent = `Resume your hosted game (${saved.code})`;
+    $('btnResume').onclick=()=>{ hostStart(null, saved); };
+  }
+}catch(e){}
+window.addEventListener('beforeunload', e=>{ if(NET.role==='host' && G && G.phase!=='lobby' && G.phase!=='over'){ e.preventDefault(); e.returnValue=''; } });
+
+// debug/test hook: local hot-seat sandbox (?sandbox)
+if(/sandbox/.test(location.search)){
+  NET.role='host'; NET.code='TEST'; G=Engine.newGame(); Engine.addPlayer(G,'host','You','host'); Engine.addPlayer(G,'p2','Bot','x'); Engine.start(G);
+  G.players.forEach(p=>{ if(p.id!=='host') Engine.act(G,p.id,{type:'keepTickets',ids:p.pending.slice(0,2)}); });
+  window.__G=G; hostBroadcast();
+  setInterval(()=>{ const p=G.players[G.turn]; if(G.phase!=='play'||p.id==='host') return;
+    try{ if(p.pending){ Engine.act(G,p.id,{type:'keepTickets',ids:[p.pending[0]]}); } else {
+      const r=MAP.routes.find(r=>!Engine.routeBlocked(G,r,p)&&Engine.payOptions(p,r).length&&G.drawn===0);
+      if(r && Math.random()<.5) Engine.act(G,p.id,{type:'claim',routeId:r.id,color:Engine.payOptions(p,r)[0].key}); else Engine.act(G,p.id,{type:'drawDeck'}); } }catch(e){ console.warn(e.message); }
+    hostBroadcast(); }, 700);
+}
+</script>
+</body>
+</html>
