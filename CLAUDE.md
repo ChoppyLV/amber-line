@@ -5,25 +5,29 @@ Train-route board game (base rules of the classic genre) on an original Baltic-c
 ## Layout
 - `src/mapgen.js` — cities, routes, coastline. Generates `src/map.json` (colour balancing, ticket picking, fisheye projection centred on Rīga). Run: `npm run map`
 - `src/engine.js` — pure rules engine, host-authoritative, works in node + browser. `view(g, pid)` hides other players' hands and tickets.
-- `src/app.html` — UI + networking template. Placeholders `__MAP__` and `__ENGINE__` are filled in by the build.
-- `src/build.js` — inlines PeerJS + map + engine → **`index.html`** at the repo root (that's what GitHub Pages serves). Run: `npm run build`
-- `tests/test.js` — 600 simulated bot games, checks for invariant violations. Run: `npm test`
-- `server/server.js` — self-hosted server: serves `index.html` + WebSocket message relay (see Networking). Run: `npm start`
+- `src/app.html` — UI template. Placeholders `__MAP__`, `__ENGINE__` and `/*__NET__*/` (shared networking) are filled in by the build.
+- `src/build.js` — inlines PeerJS + `shared/net.js` + map + engine → **`index.html`** at the repo root (that's what GitHub Pages serves). Run: `npm run build`
+- `tests/test.js` — 600 simulated bot games, checks for invariant violations. Run: `npm run test:amber`
+- `games.json` — **the one list of games** (id, folder, title, blurb, players, room `prefix`, `storage` key prefix, home-page card colours). Read by the builds, `server/server.js`, the home page and `tests/server.test.js`. Helpers: `shared/games.js`.
+- `shared/net.js` — networking shared by every game (see Networking). `shared/build-net.js` inlines it (plus PeerJS) into a game's page.
+- `tests/server.test.js` — starts `server/server.js` on a free port; for every game in `games.json` checks its page loads with the ws transport and the current `shared/net.js`, and that a host and a player can create/join a room, exchange messages and reconnect over the server (runs `shared/net.js` in node with a stub engine). Run: `npm run test:server`
+- **`npm test`** runs everything: Amber Line sims, Driftholm sims, server check. `npm run build:all` rebuilds both games.
+- `server/server.js` — self-hosted server: serves every game's page from `games.json` + WebSocket message relay (see Networking). Run: `npm start`
 - `tests/p2p.py`, `tests/end.py` — Playwright browser tests. PeerJS mode needs a local PeerJS server (`npm run peer-server`, port 9000) and `python3 -m http.server 8080`. The page uses a local peer server when given `?peerhost=127.0.0.1:9000`. Self-hosted mode: `PORT=8090 npm start`, then `URL=http://127.0.0.1:8090/ python3 tests/p2p.py`. Set `CHROME=/path/to/chrome` if Playwright's bundled browser isn't installed.
 
 ## Networking
-The host's browser holds the full game state and runs the engine. Clients send actions and get back per-player views. There are two interchangeable **transports** in `src/app.html` (section "TRANSPORT"). Both expose the same small PeerJS-like API (`peer.on('open'|'connection'|'error'|'disconnected')`, `peer.connect()`, `conn.send/on('data'|'open'|'close')`), so the game code doesn't care which one is used:
+The host's browser holds the full game state and runs the engine. Clients send actions and get back per-player views. All of it lives in **`shared/net.js`**, used by every game: the two transports (section "TRANSPORT"), Metered TURN config, host/client lobby, join/reconnect, autosave/resume, landing-page wiring (`netInitLanding()`). It is not a module: the build inlines it into the game's main `<script>` at `/*__NET__*/`, preceded by `const NET_CFG = {prefix, storage, sandboxNoSave}` taken from the game's `games.json` entry, so it shares globals with the game. The game provides `$`, `Engine` (`newGame/addPlayer/start/act/view`), `render()` and the standard landing/lobby element ids (listed at the top of `net.js`); it reads `NET`, `G`, `V`. Change networking only in `shared/net.js`, then `npm run build:all`. There are two interchangeable **transports**. Both expose the same small PeerJS-like API (`peer.on('open'|'connection'|'error'|'disconnected')`, `peer.connect()`, `conn.send/on('data'|'open'|'close')`), so the game code doesn't care which one is used:
 
 1. **`peer`** (default; used on GitHub Pages): PeerJS public broker (`0.peerjs.com`) for signalling, then direct WebRTC between browsers. TURN relay is Metered (workspace "choppy", trial tier) with static credentials in `app.html`. `?relay` forces relay-only, for testing. `?peerhost=host:port` points at a custom PeerJS server (used by the tests).
-2. **`ws`** (self-hosted; no third-party services): `server/server.js` serves `index.html` and relays every game message over its own WebSocket (`/ws`). No PeerJS, no WebRTC, no STUN/TURN, no Metered. It works behind any NAT and in countries where PeerJS/Metered are blocked (e.g. Russia). The server injects `window.AMBER_TRANSPORT="ws"` into the page, so players just open the server's URL. `?transport=ws|peer` overrides.
+2. **`ws`** (self-hosted; no third-party services): `server/server.js` serves the games' pages and relays every game message over its own WebSocket (`/ws`). No PeerJS, no WebRTC, no STUN/TURN, no Metered. It works behind any NAT and in countries where PeerJS/Metered are blocked (e.g. Russia). The server injects `window.AMBER_TRANSPORT="ws"` into the page, so players just open the server's URL. `?transport=ws|peer` overrides.
 
 Common to both:
-- Room id: `amberline-v1-<CODE>`. Clients reconnect using a token stored in localStorage. The host autosaves to localStorage, and the landing page offers "Resume".
-- `?sandbox` = solo practice game against a dumb bot (no network).
+- Room id: `<prefix><CODE>` (`amberline-v1-`, `driftholm-v1-`, from `games.json`). Storage keys `<storage>-name`, `<storage>-token-<CODE>`, `<storage>-host`. Clients reconnect using the token stored in localStorage. The host autosaves to localStorage, and the landing page offers "Resume".
+- `?sandbox` = practice game against bots (no network), defined by each game.
 
 ### Self-hosted server (`server/server.js`)
 - Run: `npm install --omit=dev` then `PORT=8080 node server/server.js` (or `npm start`). Env: `PORT` (default 8080), `HOST` (default 0.0.0.0).
-- Serves the same URL layout as GitHub Pages: `/` (Amber Line), `/home/` (game picker), `/driftholm/` (Driftholm), plus `/health`. Pages are read on every request, so `git pull` goes live without a restart. Everything else is 404 (source, package files etc. are never exposed). New game → add it to `PAGES` and `ROOM_RE` in `server/server.js`, and copy the TRANSPORT block into its `app.html`.
+- Serves the same URL layout as GitHub Pages, built from `games.json`: each game at `/<folder>/` (folder `""` = `/`, Amber Line), `/<folder>` redirects, plus `/home/` (game picker), `/games.json` and `/health`. Room ids are accepted only with a prefix from `games.json`. Pages are read on every request, so `git pull` goes live without a restart (a changed `games.json` needs a restart). Everything else is 404 (source, package files etc. are never exposed).
 - WS protocol (JSON): host → `{op:'host', room}` ← `{op:'hosted'}` / `{op:'error', code:'taken'}`; player → `{op:'join', room}` ← `{op:'joined'}` / `{op:'error', code:'no-room'}`; server → host `{op:'peer-open'|'peer-close', id}`; messages `{op:'msg', data}` (player→host, server adds `from`) and `{op:'msg', to, data}` (host→player).
 - If the host disconnects, the room is closed. Players keep retrying, so when the host reloads and clicks "Resume", everyone reconnects automatically. A server restart recovers the same way (tested).
 - Limits: 512 KB per message, 8 connections per room, 200 rooms. Heartbeat ping every 30 s drops dead sockets.
@@ -31,17 +35,25 @@ Common to both:
 - Keep it running with systemd/pm2/Docker. Never run `npm install` or repo scripts automatically on `git pull`; only `index.html` changes need to go live.
 
 ## Workflow
-Edit `src/`, run `npm run build`, run `npm test`, commit `index.html` together with the source. Don't push mid-playtest. Keep scope small. See TODO.md.
+Edit `src/` (or `shared/`), run `npm run build` (or `npm run build:all`), run `npm test`, commit the built `index.html` files together with the source. Don't push mid-playtest. Keep scope small. See TODO.md.
+
+## New game checklist
+1. Put it in its own folder: `<folder>/src/app.html` + engine + `<folder>/src/build.js` → `<folder>/index.html` (one self-contained page).
+2. Networking: don't copy it. In `app.html` keep the PeerJS `<script src>` tag, put `/*__NET__*/` in the main `<script>` after `$` is defined, call `netInitLanding()` after the UI handlers, and use the standard landing/lobby element ids. In `build.js` call `inlineNet(html, '<id>')` from `shared/build-net.js`.
+3. Add one entry to `games.json` (id, folder, title, blurb, players, `prefix: '<id>-v1-'`, `storage`, card colours). That's all the server and home page need.
+4. Add `build:<id>` / `test:<id>` scripts and add the game's sims to `npm test`.
+5. Build, then run `npm test` — it includes the server check, which must pass for the new game (page loads over the server with the ws transport, host + player join a room).
 
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
-- Networking is a **copy** of Amber Line's (peer prefix `driftholm-v1-`, storage keys `drift-*`, same Metered TURN credentials). Has both transports (`peer` on GitHub Pages, `ws` on the self-hosted server), same TRANSPORT block as Amber Line. Still copied, not shared code, on purpose.
-- `home/index.html` links both games. Amber Line stays at the repo root.
+- Networking: `shared/net.js` (prefix `driftholm-v1-`, storage keys `drift-*`, same Metered TURN credentials; `sandboxNoSave`). Both transports.
+- `home/index.html` lists the games from `games.json`. Amber Line stays at the repo root.
 - Theme names: timber/clay/fleece/barley/stone; trail, hamlet, town; raiders (robber); harbours (ports); charters (dev cards: guard, monument, causeway, bounty, embargo); Strongest Watch (largest army); Longest Trail (longest road).
 - `?sandbox` = you + 2 bots on one device. Bots wait for you to answer their trade offers.
 
 ## Changelog
+- 2026-11-29: Networking moved into `shared/net.js` (inlined by both builds; prefix/storage keys from `games.json`). `games.json` is the one list of games for the server, home page and builds. Added `tests/server.test.js` to `npm test`; `npm test` now runs both games' sims and exits non-zero on failure. No gameplay changes. Browser-tested both games in both modes (join, actions, client reconnect; ws: host resume).
 - 2026-11-29: Driftholm got the same `ws` transport; the server now also serves `/home/` and `/driftholm/` and accepts `driftholm-v1-*` rooms. Tested: 3-player Driftholm game over the server, Amber Line regression.
 - 2026-11-29: Added the self-hosted `ws` transport + `server/server.js` (works without VPN or third-party services, e.g. from Russia). PeerJS mode on GitHub Pages is unchanged. Both modes pass the 3-player browser test; ws mode also passes host reload/resume and server restart.
 

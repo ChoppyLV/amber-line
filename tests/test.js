@@ -1,5 +1,5 @@
 const E = require('../src/engine.js'); const MAP = require('../src/map.json'); E.setMap(MAP);
-let games=0, errors=0, turnsTot=0, scores=[], early=0;
+let games=0, errors=0, turnsTot=0, scores=[], early=0, bad=0;
 for (let n=0;n<600;n++){
   const N=2+(n%4); const g=E.newGame();
   for(let i=0;i<N;i++) E.addPlayer(g,'p'+i,'Bot'+i,'t'+i);
@@ -27,13 +27,13 @@ for (let n=0;n<600;n++){
   games++; turnsTot+=turns; scores.push(g.results[0].total);
   // invariants
   const cards = g.deck.length+g.discard.length+g.faceUp.filter(Boolean).length+g.players.reduce((s,p)=>s+Object.values(p.hand).reduce((a,b)=>a+b,0),0);
-  if(cards!==110) console.log('CARD COUNT',cards);
+  if(cards!==110){ bad++; console.log('CARD COUNT',cards); }
   const v=E.view(g,'p0'); JSON.stringify(v);
 }
 console.log({games, early, errors, avgTurns:(turnsTot/games).toFixed(0), avgWin:(scores.reduce((a,b)=>a+b,0)/games).toFixed(0)});
 // hidden info check
 const g=E.newGame(); E.addPlayer(g,'a','A');E.addPlayer(g,'b','B');E.start(g);
-const v=E.view(g,'a'); console.log('other hand hidden:', v.players.find(p=>p.id==='b').hand===null, 'own pending visible:', !!v.players.find(p=>p.id==='a').pending);
+const v=E.view(g,'a'); const hid=v.players.find(p=>p.id==='b').hand===null, vis=!!v.players.find(p=>p.id==='a').pending; console.log('other hand hidden:', hid, 'own pending visible:', vis); if(!hid||!vis) bad++;
 // rematch: same online players, same ids/tokens, fresh lobby state; offline players dropped
 {
   const g=E.newGame(); ['host','a','b'].forEach(id=>E.addPlayer(g,id,id.toUpperCase(),'tok-'+id)); E.start(g);
@@ -42,5 +42,7 @@ const v=E.view(g,'a'); console.log('other hand hidden:', v.players.find(p=>p.id=
   g.phase='over'; g.players.find(p=>p.id==='b').online=false; E.rematch(g);
   const ok = threw && g.phase==='lobby' && g.players.map(p=>p.id).sort().join()==='a,host' && g.players.every(p=>p.token==='tok-'+p.id && p.tickets.length===0 && p.trains===45 && p.score===0)
     && Object.keys(g.claimed).length===0 && g.results===null && g.deck.length===0;
-  E.start(g); console.log('rematch ok:', ok && g.phase==='setup');
+  E.start(g); console.log('rematch ok:', ok && g.phase==='setup'); if(!(ok && g.phase==='setup')) bad++;
 }
+// exit code for npm test
+if(errors||early||bad){ console.log('FAILED', {errors, early, bad}); process.exit(1); }

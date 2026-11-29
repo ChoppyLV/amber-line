@@ -1,0 +1,23 @@
+[
+  {
+    "id": "amberline",
+    "folder": "",
+    "title": "Amber Line",
+    "blurb": "Claim railway routes across the Baltic and connect your destination tickets.",
+    "players": "2–5 players",
+    "prefix": "amberline-v1-",
+    "storage": "amber",
+    "card": { "bg": "radial-gradient(ellipse at 20% 0%,#4a3b22 0,#262e35 70%)", "accent": "#e2a83a" }
+  },
+  {
+    "id": "driftholm",
+    "folder": "driftholm",
+    "title": "Driftholm",
+    "blurb": "Settle a windswept island: gather resources, trade, and grow hamlets into towns.",
+    "players": "3–4 players",
+    "prefix": "driftholm-v1-",
+    "storage": "drift",
+    "sandboxNoSave": true,
+    "card": { "bg": "radial-gradient(ellipse at 20% 0%,#2a5260 0,#1c2f38 70%)", "accent": "#f2a541" }
+  }
+]

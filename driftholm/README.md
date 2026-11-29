@@ -14,5 +14,5 @@ Rules in short: roll for resources, build trails, hamlets and towns, trade with 
 
 ## Development
 - `src/engine.js`: the rules engine (pure, host-authoritative). `src/bot.js`: a simple bot for tests and the sandbox.
-- `src/app.html`: UI plus networking. The networking is copied from Amber Line (peer id prefix `driftholm-v1-`, localStorage keys `drift-*`).
+- `src/app.html`: UI. Networking comes from `../../shared/net.js` (shared with Amber Line), inlined by the build with this game's `games.json` entry (room prefix `driftholm-v1-`, localStorage keys `drift-*`).
 - `npm run build:drift` builds `driftholm/index.html`. `npm run test:drift` runs simulated bot games and rule checks.

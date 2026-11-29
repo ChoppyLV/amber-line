@@ -1,4 +1,4 @@
-// Self-hosted server for the board games (Amber Line, Driftholm): serves the pages and relays game messages over WebSocket.
+// Self-hosted server for the board games listed in games.json: serves the pages and relays game messages over WebSocket.
 // No third-party services: players only talk to this server.
 //
 //   npm install --omit=dev
@@ -12,20 +12,22 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
+const { games, urlOf, pageOf } = require('../shared/games.js');
 
-const PORT = +process.env.PORT || 8080;
+const PORT = process.env.PORT != null && process.env.PORT !== '' ? +process.env.PORT : 8080; // PORT=0 = any free port (tests)
 const HOST = process.env.HOST || '0.0.0.0';
 const ROOT = path.join(__dirname, '..');
 // Same URL layout as GitHub Pages, so the pages' relative links work unchanged.
-// Only these pages are served; everything else is 404.
-const PAGES = {
-  '/': 'index.html',                    // Amber Line
-  '/index.html': 'index.html',
-  '/home/': 'home/index.html',          // game picker
-  '/driftholm/': 'driftholm/index.html',
-};
-const REDIRECTS = { '/home': '/home/', '/driftholm': '/driftholm/' };
-const ROOM_RE = /^(amberline|driftholm)-v1-[A-Z0-9]{4}$/;
+// The games come from games.json (one entry per game). Only these pages are served; everything else is 404.
+const PAGES = { '/home/': 'home/index.html' };           // game picker (reads /games.json)
+const REDIRECTS = { '/home': '/home/' };
+for (const g of games) {
+  PAGES[urlOf(g)] = pageOf(g);
+  if (g.folder) REDIRECTS['/' + g.folder] = urlOf(g); else PAGES['/index.html'] = pageOf(g);
+}
+// Prefixes are validated in shared/games.js ([a-z0-9]+-vN-), so they need no regex escaping.
+const ROOM_RE = new RegExp('^(' + games.map(g => g.prefix).join('|') + ')[A-Z0-9]{4}$');
+const GAMES_JSON = JSON.stringify(games);
 const MAX_MSG = 512 * 1024;          // a game state view is a few KB; this is generous
 const MAX_PEERS = 8;                 // per room (game allows 5 incl. host; leaves room for reconnects)
 const MAX_ROOMS = 200;
@@ -45,6 +47,7 @@ const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (req.method === 'GET' && PAGES[url]) return servePage(res, PAGES[url]);
   if (req.method === 'GET' && REDIRECTS[url]) { res.writeHead(301, { Location: REDIRECTS[url] }); return res.end(); }
+  if (req.method === 'GET' && url === '/games.json') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(GAMES_JSON); }
   if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`ok rooms=${rooms.size}\n`); }
   res.writeHead(404); res.end('not found');
 });
@@ -126,4 +129,4 @@ setInterval(() => {
   }
 }, 30000);
 
-server.listen(PORT, HOST, () => console.log(`Amber Line server on http://${HOST}:${PORT}/`));
+server.listen(PORT, HOST, () => console.log(`Game server on http://${HOST}:${server.address().port}/ (${games.map(g => g.title).join(', ')})`));

@@ -16,18 +16,25 @@
   a.game h2{font:700 26px Georgia,serif;margin:0 0 6px}
   a.game p{margin:0;color:#c9cdd0}
   a.game .meta{margin-top:14px;font-size:13px;color:#9fa9b0}
-  .amber{background:radial-gradient(ellipse at 20% 0%,#4a3b22 0,#262e35 70%)} .amber h2{color:#e2a83a}
-  .drift{background:radial-gradient(ellipse at 20% 0%,#2a5260 0,#1c2f38 70%)} .drift h2{color:#f2a541}
+  .err{color:#ef7a6c}
 </style>
 </head>
 <body>
 <main>
   <h1>Board games with friends</h1>
   <p class="sub">Play in the browser, peer-to-peer. One person hosts and shares a 4-letter code.</p>
-  <div class="games">
-    <a class="game amber" href="../"><h2>Amber Line</h2><p>Claim railway routes across the Baltic and connect your destination tickets.</p><div class="meta">2–5 players</div></a>
-    <a class="game drift" href="../driftholm/"><h2>Driftholm</h2><p>Settle a windswept island: gather resources, trade, and grow hamlets into towns.</p><div class="meta">3–4 players</div></a>
-  </div>
+  <div class="games" id="games"></div>
 </main>
+<script>
+// The list of games lives in games.json at the site root (also read by server/server.js and the builds).
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+fetch('../games.json', { cache: 'no-cache' }).then(r => r.json()).then(games => {
+  document.getElementById('games').innerHTML = games.map(g => {
+    const href = '../' + (g.folder ? g.folder + '/' : '');
+    const c = g.card || {};
+    return `<a class="game" href="${esc(href)}" style="background:${esc(c.bg || '#262e35')}"><h2 style="color:${esc(c.accent || '#ecebe6')}">${esc(g.title)}</h2><p>${esc(g.blurb || '')}</p><div class="meta">${esc(g.players || '')}</div></a>`;
+  }).join('');
+}).catch(() => { document.getElementById('games').innerHTML = '<p class="err">Could not load the list of games.</p>'; });
+</script>
 </body>
 </html>

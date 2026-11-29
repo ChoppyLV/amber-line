@@ -807,9 +807,24 @@ const ICON = { timber:'🪵', clay:'🧱', fleece:'🐑', barley:'🌾', stone:'
 const TER = { forest:{fill:'#3f7a3a',g:'🌲',n:'Pinewood'}, claypit:{fill:'#b9603a',g:'🧱',n:'Claybank'}, meadow:{fill:'#93c255',g:'🐑',n:'Meadow'},
   field:{fill:'#e0bd45',g:'🌾',n:'Barley field'}, crag:{fill:'#858c95',g:'⛰️',n:'Crag'}, dunes:{fill:'#e3cf98',g:'🏜️',n:'Dunes'} };
 const PIPS = {2:1,3:2,4:3,5:4,6:5,8:5,9:4,10:3,11:2,12:1};
-const PREFIX = 'driftholm-v1-';
+// ---- shared/net.js ----
+const NET_CFG = {"prefix":"driftholm-v1-","storage":"drift","sandboxNoSave":true};
+// Shared networking for every game in this repo: transports (PeerJS/WebRTC + Metered TURN, or the
+// self-hosted WebSocket relay in server/server.js), host/client lobby, reconnect, autosave/resume.
+// Not a module: each game's build inlines this file into its main <script> (placeholder /*__NET__*/),
+// so it shares globals with the game code.
+//
+// The build defines, from games.json:   const NET_CFG = { prefix, storage, sandboxNoSave };
+//   prefix  - room id prefix, e.g. 'amberline-v1-' (the server only accepts prefixes listed in games.json)
+//   storage - localStorage key prefix: <storage>-name, <storage>-token-<CODE>, <storage>-host
+//   sandboxNoSave - don't autosave / warn on unload in the ?sandbox game (NET.code === 'TEST')
+// The game must define: $ (getElementById), Engine (newGame/addPlayer/act/view/start), render().
+// It may read/write: NET, G (host: full state), V (the view being rendered).
+// Page elements used: #toast #name #joinCode #btnCreate #btnJoin #joinStatus #btnStart #btnCopy #resumeWrap #btnResume
+//   and #landing #lobby #game (show()).
+const PREFIX = NET_CFG.prefix;
 const PEER_OPTS = (()=>{ const m=location.search.match(/peerhost=([\w.-]+):(\d+)/); return m ? {host:m[1],port:+m[2],path:'/',secure:false} : {}; })();
-// Relay (TURN) for networks that block direct connections (Metered, workspace "choppy") — shared with Amber Line.
+// Relay (TURN) for networks that block direct connections (Metered, workspace "choppy").
 async function getIce(){ return ICE; }
 const TURN_USER = '833765800c9dcffa21b3f3b6', TURN_PASS = 'Chw2GuF37gcCIcAs';
 const ICE = { iceServers: [
@@ -884,16 +899,14 @@ const PeerImpl = TRANSPORT==='ws' ? WsPeer : (typeof Peer==='undefined' ? null :
 let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
 let G = null;      // host only: full state
 let V = null;      // the view we render
-let lastSeq = -1;
-let mode = null;   // build mode: null | 'trail' | 'hamlet' | 'town'
 
 function toast(msg, info){ const t=$('toast'); t.textContent=msg; t.className=info?'info':''; clearTimeout(t._h); t._h=setTimeout(()=>t.className='hidden',3200); }
 function randCode(){ const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
 function rid(){ return Math.random().toString(36).slice(2,10); }
-function myName(){ const n=$('name').value.trim(); if(!n){ toast('Enter your name first'); return null; } store.set('drift-name',n); return n; }
+function myName(){ const n=$('name').value.trim(); if(!n){ toast('Enter your name first'); return null; } store.set(NET_CFG.storage+'-name',n); return n; }
 function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('hidden',x!==id)); }
 
-// ---------------- HOST (copied from Amber Line) ----------------
+// ---------------- HOST ----------------
 function hostStart(name, resume){
   NET.role='host';
   const code = resume ? resume.code : randCode();
@@ -952,11 +965,11 @@ function hostHandle(conn, d){
 function hostBroadcast(){
   for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
   V = Engine.view(G,'host');
-  if(NET.code!=='TEST'){ if(G.phase==='over') store.del('drift-host'); else store.set('drift-host', JSON.stringify({code:NET.code, G})); }
+  if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); }
   render();
 }
 
-// ---------------- CLIENT (copied from Amber Line) ----------------
+// ---------------- CLIENT ----------------
 function joinStatus(msg, bad){ const j=$('joinStatus'); j.classList.toggle('hidden', !msg); j.textContent=msg||''; j.style.color = bad ? '#ef7a6c' : 'var(--text)'; }
 function joinFail(msg){
   clearTimeout(NET.joinTimer); joinStatus(msg, true);
@@ -969,7 +982,7 @@ async function clientJoin(code, name){
   NET.role='client'; NET.code=code; NET.stage=0;
   $('btnJoin').disabled=true; $('btnJoin').textContent='Joining…';
   joinStatus('Step 1/3: contacting the matchmaking server…');
-  let token = store.get('drift-token-'+code); if(!token){ token=rid()+rid(); store.set('drift-token-'+code, token); }
+  let token = store.get(NET_CFG.storage+'-token-'+code); if(!token){ token=rid()+rid(); store.set(NET_CFG.storage+'-token-'+code, token); }
   NET.ice = await getIce();
   NET.peer = TRANSPORT==='ws' ? new WsPeer(undefined) : new Peer(undefined, { config: NET.ice, ...PEER_OPTS });
   clearTimeout(NET.joinTimer);
@@ -1007,6 +1020,30 @@ function send(a){
   else if(NET.conn && NET.conn.open) NET.conn.send({t:'action', a});
   else toast('Not connected');
 }
+
+
+// ---------------- LANDING ----------------
+// Wires the landing/lobby buttons. Call once, after the game has set up its own UI handlers.
+function netInitLanding(){
+  $('name').value = store.get(NET_CFG.storage+'-name') || '';
+  const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
+  $('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
+  $('btnJoin').onclick=()=>{ const n=myName(); const c=$('joinCode').value.trim().toUpperCase(); if(!n) return; if(!/^[A-Z0-9]{4}$/.test(c)){ toast('Enter the 4-letter code'); return; } clientJoin(c,n); };
+  $('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnJoin').click(); });
+  $('btnStart').onclick=()=>{ try{ Engine.start(G); hostBroadcast(); }catch(e){ toast(e.message); } };
+  $('btnCopy').onclick=()=>{ const link=location.href.split('#')[0]+'#'+NET.code; (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied', true), ()=>toast(link, true)); };
+  try{
+    const saved = JSON.parse(store.get(NET_CFG.storage+'-host')||'null');
+    if(saved && saved.G && saved.G.phase!=='lobby' && saved.G.phase!=='over'){
+      $('resumeWrap').classList.remove('hidden'); $('btnResume').textContent = `Resume your hosted game (${saved.code})`;
+      $('btnResume').onclick=()=>{ hostStart(null, saved); };
+    }
+  }catch(e){}
+  window.addEventListener('beforeunload', e=>{ if(NET.role==='host' && !(NET_CFG.sandboxNoSave && NET.code==='TEST') && G && G.phase!=='lobby' && G.phase!=='over'){ e.preventDefault(); e.returnValue=''; } });
+}
+// ---- end shared/net.js ----
+let lastSeq = -1;
+let mode = null;   // build mode: null | 'trail' | 'hamlet' | 'town'
 
 // ---------------- BOARD ----------------
 const svg = $('board');
@@ -1351,21 +1388,7 @@ $('btnRules').onclick=()=>openModal('rules', rulesHTML());
 $('btnAgain').onclick=hostRematch;
 
 // ---------------- landing ----------------
-$('name').value = store.get('drift-name') || '';
-const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
-$('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
-$('btnJoin').onclick=()=>{ const n=myName(); const c=$('joinCode').value.trim().toUpperCase(); if(!n) return; if(!/^[A-Z0-9]{4}$/.test(c)){ toast('Enter the 4-letter code'); return; } clientJoin(c,n); };
-$('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnJoin').click(); });
-$('btnStart').onclick=()=>{ try{ Engine.start(G); hostBroadcast(); }catch(e){ toast(e.message); } };
-$('btnCopy').onclick=()=>{ const link=location.href.split('#')[0]+'#'+NET.code; (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied', true), ()=>toast(link, true)); };
-try{
-  const saved = JSON.parse(store.get('drift-host')||'null');
-  if(saved && saved.G && saved.G.phase!=='lobby' && saved.G.phase!=='over'){
-    $('resumeWrap').classList.remove('hidden'); $('btnResume').textContent = `Resume your hosted game (${saved.code})`;
-    $('btnResume').onclick=()=>{ hostStart(null, saved); };
-  }
-}catch(e){}
-window.addEventListener('beforeunload', e=>{ if(NET.role==='host' && NET.code!=='TEST' && G && G.phase!=='lobby' && G.phase!=='over'){ e.preventDefault(); e.returnValue=''; } });
+netInitLanding();
 
 // practice mode: you + 2 bots on this device (?sandbox)
 if(/sandbox/.test(location.search)){

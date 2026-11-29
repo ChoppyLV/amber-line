@@ -488,7 +488,22 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CARD_HEX = {red:'#d63a32',orange:'#ee8a1e',yellow:'#f1cd2b',green:'#3a9d4a',blue:'#2f6fd6',purple:'#8c4bc4',black:'#2a2a2a',white:'#f4f1ea',gray:'#b3ab9c'};
 const ORDER = ['red','orange','yellow','green','blue','purple','black','white','loco'];
-const PREFIX = 'amberline-v1-';
+// ---- shared/net.js ----
+const NET_CFG = {"prefix":"amberline-v1-","storage":"amber","sandboxNoSave":false};
+// Shared networking for every game in this repo: transports (PeerJS/WebRTC + Metered TURN, or the
+// self-hosted WebSocket relay in server/server.js), host/client lobby, reconnect, autosave/resume.
+// Not a module: each game's build inlines this file into its main <script> (placeholder /*__NET__*/),
+// so it shares globals with the game code.
+//
+// The build defines, from games.json:   const NET_CFG = { prefix, storage, sandboxNoSave };
+//   prefix  - room id prefix, e.g. 'amberline-v1-' (the server only accepts prefixes listed in games.json)
+//   storage - localStorage key prefix: <storage>-name, <storage>-token-<CODE>, <storage>-host
+//   sandboxNoSave - don't autosave / warn on unload in the ?sandbox game (NET.code === 'TEST')
+// The game must define: $ (getElementById), Engine (newGame/addPlayer/act/view/start), render().
+// It may read/write: NET, G (host: full state), V (the view being rendered).
+// Page elements used: #toast #name #joinCode #btnCreate #btnJoin #joinStatus #btnStart #btnCopy #resumeWrap #btnResume
+//   and #landing #lobby #game (show()).
+const PREFIX = NET_CFG.prefix;
 const PEER_OPTS = (()=>{ const m=location.search.match(/peerhost=([\w.-]+):(\d+)/); return m ? {host:m[1],port:+m[2],path:'/',secure:false} : {}; })();
 // Relay (TURN) for networks that block direct connections (Metered, workspace "choppy").
 async function getIce(){ return ICE; }
@@ -565,12 +580,11 @@ const PeerImpl = TRANSPORT==='ws' ? WsPeer : (typeof Peer==='undefined' ? null :
 let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
 let G = null;      // host only: full state
 let V = null;      // the view we render
-let lastSeq = -1, lastClaimed = {};
 
 function toast(msg, info){ const t=$('toast'); t.textContent=msg; t.className=info?'info':''; clearTimeout(t._h); t._h=setTimeout(()=>t.className='hidden',3200); }
 function randCode(){ const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
 function rid(){ return Math.random().toString(36).slice(2,10); }
-function myName(){ const n=$('name').value.trim(); if(!n){ toast('Enter your name first'); return null; } store.set('amber-name',n); return n; }
+function myName(){ const n=$('name').value.trim(); if(!n){ toast('Enter your name first'); return null; } store.set(NET_CFG.storage+'-name',n); return n; }
 function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('hidden',x!==id)); }
 
 // ---------------- HOST ----------------
@@ -632,7 +646,7 @@ function hostHandle(conn, d){
 function hostBroadcast(){
   for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
   V = Engine.view(G,'host');
-  if(G.phase==='over') store.del('amber-host'); else store.set('amber-host', JSON.stringify({code:NET.code, G}));
+  if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); }
   render();
 }
 
@@ -649,7 +663,7 @@ async function clientJoin(code, name){
   NET.role='client'; NET.code=code; NET.stage=0;
   $('btnJoin').disabled=true; $('btnJoin').textContent='Joining…';
   joinStatus('Step 1/3: contacting the matchmaking server…');
-  let token = store.get('amber-token-'+code); if(!token){ token=rid()+rid(); store.set('amber-token-'+code, token); }
+  let token = store.get(NET_CFG.storage+'-token-'+code); if(!token){ token=rid()+rid(); store.set(NET_CFG.storage+'-token-'+code, token); }
   NET.ice = await getIce();
   NET.peer = TRANSPORT==='ws' ? new WsPeer(undefined) : new Peer(undefined, { config: NET.ice, ...PEER_OPTS });
   clearTimeout(NET.joinTimer);
@@ -687,6 +701,29 @@ function send(a){
   else if(NET.conn && NET.conn.open) NET.conn.send({t:'action', a});
   else toast('Not connected');
 }
+
+
+// ---------------- LANDING ----------------
+// Wires the landing/lobby buttons. Call once, after the game has set up its own UI handlers.
+function netInitLanding(){
+  $('name').value = store.get(NET_CFG.storage+'-name') || '';
+  const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
+  $('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
+  $('btnJoin').onclick=()=>{ const n=myName(); const c=$('joinCode').value.trim().toUpperCase(); if(!n) return; if(!/^[A-Z0-9]{4}$/.test(c)){ toast('Enter the 4-letter code'); return; } clientJoin(c,n); };
+  $('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnJoin').click(); });
+  $('btnStart').onclick=()=>{ try{ Engine.start(G); hostBroadcast(); }catch(e){ toast(e.message); } };
+  $('btnCopy').onclick=()=>{ const link=location.href.split('#')[0]+'#'+NET.code; (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied', true), ()=>toast(link, true)); };
+  try{
+    const saved = JSON.parse(store.get(NET_CFG.storage+'-host')||'null');
+    if(saved && saved.G && saved.G.phase!=='lobby' && saved.G.phase!=='over'){
+      $('resumeWrap').classList.remove('hidden'); $('btnResume').textContent = `Resume your hosted game (${saved.code})`;
+      $('btnResume').onclick=()=>{ hostStart(null, saved); };
+    }
+  }catch(e){}
+  window.addEventListener('beforeunload', e=>{ if(NET.role==='host' && !(NET_CFG.sandboxNoSave && NET.code==='TEST') && G && G.phase!=='lobby' && G.phase!=='over'){ e.preventDefault(); e.returnValue=''; } });
+}
+// ---- end shared/net.js ----
+let lastSeq = -1, lastClaimed = {};
 
 // ---------------- BOARD ----------------
 const svg = $('board');
@@ -988,21 +1025,7 @@ $('btnRules').onclick=()=>openModal('rules', rulesHTML());
 $('btnAgain').onclick=hostRematch;
 
 // ---------------- landing ----------------
-$('name').value = store.get('amber-name') || '';
-const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
-$('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
-$('btnJoin').onclick=()=>{ const n=myName(); const c=$('joinCode').value.trim().toUpperCase(); if(!n) return; if(!/^[A-Z0-9]{4}$/.test(c)){ toast('Enter the 4-letter code'); return; } clientJoin(c,n); };
-$('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnJoin').click(); });
-$('btnStart').onclick=()=>{ try{ Engine.start(G); hostBroadcast(); }catch(e){ toast(e.message); } };
-$('btnCopy').onclick=()=>{ const link=location.href.split('#')[0]+'#'+NET.code; (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied', true), ()=>toast(link, true)); };
-try{
-  const saved = JSON.parse(store.get('amber-host')||'null');
-  if(saved && saved.G && saved.G.phase!=='lobby' && saved.G.phase!=='over'){
-    $('resumeWrap').classList.remove('hidden'); $('btnResume').textContent = `Resume your hosted game (${saved.code})`;
-    $('btnResume').onclick=()=>{ hostStart(null, saved); };
-  }
-}catch(e){}
-window.addEventListener('beforeunload', e=>{ if(NET.role==='host' && G && G.phase!=='lobby' && G.phase!=='over'){ e.preventDefault(); e.returnValue=''; } });
+netInitLanding();
 
 // debug/test hook: local hot-seat sandbox (?sandbox)
 if(/sandbox/.test(location.search)){
