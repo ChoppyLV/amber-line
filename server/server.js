@@ -28,6 +28,39 @@ for (const g of games) {
 // Prefixes are validated in shared/games.js ([a-z0-9]+-vN-), so they need no regex escaping.
 const ROOM_RE = new RegExp('^(' + games.map(g => g.prefix).join('|') + ')[A-Z0-9]{4}$');
 const GAMES_JSON = JSON.stringify(games);
+
+// ---- game records: the host's page POSTs one at the end of each game ----
+// Saved as files in server/records/ (or $RECORDS_DIR). Never served over HTTP: copy them off the machine
+// (scp/rsync) and analyse them with `npm run analyze -- server/records/*.json`.
+const { checkRecord } = require('../shared/records.js');
+const RECORDS_DIR = process.env.RECORDS_DIR || path.join(__dirname, 'records');
+const MAX_RECORD = 1024 * 1024;        // a long 6-player game is ~100 KB
+const MAX_RECORDS_PER_HOUR = 30;        // per IP
+const MAX_RECORD_FILES = 20000;
+const recHits = new Map();              // ip -> [timestamps]
+function saveRecord(req, res) {
+  const reply = (code, msg) => { if (!res.headersSent) { res.writeHead(code, { 'Content-Type': 'text/plain' }); res.end(msg + '\n'); } };
+  if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return reply(415, 'expected JSON');
+  const ip = req.socket.remoteAddress || '?', now = Date.now();
+  const hits = (recHits.get(ip) || []).filter(x => now - x < 3600e3);
+  if (hits.length >= MAX_RECORDS_PER_HOUR) return reply(429, 'too many records');
+  let size = 0; const chunks = [];
+  req.on('data', c => { size += c.length; if (size > MAX_RECORD) { reply(413, 'record too large'); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => {
+    if (res.headersSent) return;
+    let r; try { r = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { return reply(400, 'bad JSON'); }
+    const err = checkRecord(r, games.map(g => g.id)); if (err) return reply(400, 'bad record: ' + err);
+    fs.mkdirSync(RECORDS_DIR, { recursive: true });
+    if (fs.readdirSync(RECORDS_DIR).length >= MAX_RECORD_FILES) return reply(507, 'record storage full');
+    const name = `${r.game}-${new Date(r.endedAt).toISOString().slice(0, 19).replace(/[:T]/g, '-')}-${r.id}.json`;
+    fs.writeFile(path.join(RECORDS_DIR, name), JSON.stringify(r), { flag: 'wx' }, e => {   // never overwrite
+      if (e) return reply(e.code === 'EEXIST' ? 409 : 500, e.code === 'EEXIST' ? 'already saved' : 'could not save');
+      hits.push(now); recHits.set(ip, hits);
+      console.log('saved game record', name);
+      res.writeHead(201, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ saved: name }));
+    });
+  });
+}
 const MAX_MSG = 512 * 1024;          // a game state view is a few KB; this is generous
 const MAX_PEERS = 8;                 // per room (game allows 5 incl. host; leaves room for reconnects)
 const MAX_ROOMS = 200;
@@ -48,6 +81,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && PAGES[url]) return servePage(res, PAGES[url]);
   if (req.method === 'GET' && REDIRECTS[url]) { res.writeHead(301, { Location: REDIRECTS[url] }); return res.end(); }
   if (req.method === 'GET' && url === '/games.json') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(GAMES_JSON); }
+  if (req.method === 'POST' && url === '/records') return saveRecord(req, res);
   if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`ok rooms=${rooms.size}\n`); }
   res.writeHead(404); res.end('not found');
 });

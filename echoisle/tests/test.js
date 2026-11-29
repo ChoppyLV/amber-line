@@ -162,7 +162,8 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
   E.act(g, b.id, { type: 'pass' }); E.act(g, c.id, { type: 'pass' });
   check('arrive: treasure revealed', b.shownT.includes(t.id) && !b.treasures.includes(t.id));
   check('arrive: curse revealed', c.shownC.includes(cu.id) && E.score(g, c) === 10 + cu.value + c.shownT.reduce((s, id) => s + E.GOAL[id].value, 0));
-  // finish the draw phase quickly
+  // finish the draw phase quickly (plain goats on top, so no event or Press On changes the flow)
+  for (let k = 0; k < 3; k++) { g.deck.splice(g.deck.indexOf('mountain'), 1); g.deck.push('mountain'); }
   while (g.phase === 'draw') { const p = g.players[g.turn]; E.act(g, p.id, g.draw.stage === 'free' ? { type: 'take', from: 'deck' } : { type: 'skip' }); }
   check('draw: everyone drew 1', g.players.every(p => E.handSize(p.hand) === 1) && g.phase === 'bid');
   E.act(g, g.players[g.leader].id, { type: 'bid', path: mv('howler', 'camp').path, dest: 'camp', amount: 0 });
@@ -452,7 +453,7 @@ const moveTo = (g, dest, type) => { // the leader opens a 0 pot / bid to dest, e
   const g = atBid(3), [a, b, c] = g.players;
   const take = (p, pred) => { const t = E.GOALS.treasures.find(x => pred(x) && g.treasureDeck.includes(x.id)); g.treasureDeck.splice(g.treasureDeck.indexOf(t.id), 1); p.treasures.push(t.id); return t; };
   // clear everyone's treasures so only ours matter
-  g.players.forEach(p => { p.treasures = []; });
+  g.players.forEach(p => { p.treasures = []; p.curses = []; });   // only our cards matter (a curse here would change the score)
   const t1 = take(b, x => x.site === 'howler'), t2 = take(b, x => x.site === 'howler' && x.id !== t1.id);
   const nb = take(c, x => x.site === 'vine');          // Vine Temple: next to Howler Grove by jungle
   const sea = take(c, x => x.site === 'cove');          // not a neighbour of Howler

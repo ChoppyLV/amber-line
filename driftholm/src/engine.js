@@ -54,28 +54,31 @@ const Engine = (function () {
     return { S, hexes, verts, edges, coast };
   })();
 
-  function shuffle(a) {
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  // Seeded randomness: everything random in a game comes from g.rng, so seed + the list of actions replays it exactly.
+  function rnd(g) { g.rng = (g.rng + 0x6D2B79F5) >>> 0; let t = g.rng; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function seedGame(g, seed) { g.seed = (seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296) : seed) >>> 0; g.rng = g.seed; }
+  function shuffle(g, a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(g) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
   const emptyDev = () => { const o = {}; DEV.forEach(d => o[d] = 0); return o; };
   const emptyRes = () => { const o = {}; RES.forEach(r => o[r] = 0); return o; };
   const total = res => RES.reduce((s, r) => s + (res[r] || 0), 0);
 
-  function makeBoard() {
-    const terr = shuffle([].concat(Array(4).fill('forest'), Array(3).fill('claypit'), Array(4).fill('meadow'),
+  function makeBoard(g) {
+    const terr = shuffle(g, [].concat(Array(4).fill('forest'), Array(3).fill('claypit'), Array(4).fill('meadow'),
       Array(4).fill('field'), Array(3).fill('crag'), ['dunes']));
     const NUMS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
     let nums;
     for (let guard = 0; guard < 2000; guard++) {
-      const pool = shuffle(NUMS.slice()); nums = terr.map(t => t === 'dunes' ? null : pool.pop());
+      const pool = shuffle(g, NUMS.slice()); nums = terr.map(t => t === 'dunes' ? null : pool.pop());
       const hot = i => nums[i] === 6 || nums[i] === 8;
       if (!GEO.hexes.some((h, i) => hot(i) && h.nb.some(j => hot(j)))) break; // no adjacent 6/8
     }
     const hexes = terr.map((t, i) => ({ terrain: t, num: nums[i] }));
     // 9 harbours spread evenly around the coast (every 3–4 coastal edges, so no two share a corner)
-    const types = shuffle(['any', 'any', 'any', 'any'].concat(RES));
-    const k = Math.floor(Math.random() * GEO.coast.length);
+    const types = shuffle(g, ['any', 'any', 'any', 'any'].concat(RES));
+    const k = Math.floor(rnd(g) * GEO.coast.length);
     const ports = types.map((type, i) => ({ edge: GEO.coast[(Math.round(i * GEO.coast.length / 9) + k) % GEO.coast.length], type }));
     return { hexes, robber: terr.indexOf('dunes'), ports };
   }
@@ -104,14 +107,15 @@ const Engine = (function () {
     log(g, 'Rematch! Back in the waiting room.');
   }
 
-  function start(g) {
+  function start(g, seed) {
     if (g.phase !== 'lobby') throw new Error('Already started');
     if (g.players.length < MIN_PLAYERS) throw new Error(`Need at least ${MIN_PLAYERS} players`);
-    shuffle(g.players);
+    seedGame(g, seed);
+    shuffle(g, g.players);
     g.players.forEach((p, i) => p.color = PLAYER_COLORS[i]);
-    g.board = makeBoard();
+    g.board = makeBoard(g);
     g.bank = {}; RES.forEach(r => g.bank[r] = BANK_EACH);
-    g.devDeck = shuffle([].concat(...DEV.map(d => Array(DEV_COUNT[d]).fill(d))));
+    g.devDeck = shuffle(g, [].concat(...DEV.map(d => Array(DEV_COUNT[d]).fill(d))));
     const n = g.players.length, order = [];
     for (let i = 0; i < n; i++) order.push(i);
     for (let i = n - 1; i >= 0; i--) order.push(i);
@@ -316,7 +320,7 @@ const Engine = (function () {
         if (g.rolled) throw new Error('Already rolled');
         if (g.mustRob) throw new Error('Move the raiders first');
         if (g.freeTrails) throw new Error('Place your free trails first');
-        const d = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+        const d = [1 + Math.floor(rnd(g) * 6), 1 + Math.floor(rnd(g) * 6)];
         g.dice = d; g.rolled = true;
         const sum = d[0] + d[1];
         log(g, `${p.name} rolled ${sum}.`);
@@ -353,7 +357,7 @@ const Engine = (function () {
           if (!vics.includes(a.victim)) throw new Error('Pick a player to rob');
           const v = player(g, a.victim);
           const bag = []; RES.forEach(r => { for (let i = 0; i < v.res[r]; i++) bag.push(r); });
-          const r = bag[Math.floor(Math.random() * bag.length)];
+          const r = bag[Math.floor(rnd(g) * bag.length)];
           v.res[r]--; p.res[r]++;
           msg += ` and stole a card from ${v.name}`;
         }
@@ -502,7 +506,7 @@ const Engine = (function () {
     };
   }
 
-  return { RES, TERRAIN, COST, PIECES, WIN_VP, MIN_PLAYERS, MAX_PLAYERS, PLAYER_COLORS, GEO,
+  return { rnd, RES, TERRAIN, COST, PIECES, WIN_VP, MIN_PLAYERS, MAX_PLAYERS, PLAYER_COLORS, GEO,
     DEV, ARMY_MIN, TRAIL_MIN, newGame, addPlayer, start, rematch, act, view, legal, trailLength, publicVp, canPay, tradeRate, portsOf, robVictims, vp, total, needsSetup };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

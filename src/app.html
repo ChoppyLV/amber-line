@@ -220,7 +220,7 @@ const NS='http://www.w3.org/2000/svg';
 function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
 const LABEL = { // [dx,dy,anchor]
   JUR:[-14,-12,'end'], RIX:[14,6,'start'], JEL:[-14,20,'end'], VNT:[-14,-8,'end'], LPX:[-14,6,'end'], KLJ:[-14,6,'end'],
-  KGD:[-12,22,'end'], GDA:[-12,-12,'end'], SZC:[0,-16,'middle'], BER:[0,26,'middle'], HAM:[0,-16,'middle'], POZ:[0,26,'middle'],
+  KGD:[14,-10,'start'], GDA:[-12,-12,'end'], SZC:[0,-16,'middle'], BER:[0,26,'middle'], HAM:[0,-16,'middle'], POZ:[0,26,'middle'],
   WAW:[14,-8,'start'], LUB:[0,26,'middle'], BRE:[14,16,'start'], BIA:[14,-8,'start'], MIN:[14,6,'start'], SMO:[0,26,'middle'],
   VIT:[14,-8,'start'], DGP:[14,14,'start'], REZ:[14,-6,'start'], PSK:[14,6,'start'], NOV:[0,26,'middle'], LED:[0,-16,'middle'],
   NAR:[0,-16,'middle'], TAY:[14,14,'start'], PRN:[-14,6,'end'], TLL:[0,-16,'middle'], HEL:[0,-16,'middle'], TKU:[-14,-8,'end'],
@@ -480,10 +480,12 @@ function showResults(){
    ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color};width:12px;height:12px;vertical-align:middle;margin-right:6px"></span>${esc(r.name)}</td><td>${r.routePts}</td><td>${r.ticketPts>0?'+':''}${r.ticketPts} <span style="color:var(--muted)">(${r.done}/${r.tickets.length})</span></td><td>${r.longest}${r.bonus?' <b style="color:var(--accent)">+'+r.bonus+'</b>':''}</td><td><b>${r.total}</b></td></tr>`).join('')}</table>
    ${R.map(r=>`<div style="margin-top:12px"><b>${esc(r.name)}</b>: ${r.tickets.map(t=>`<span style="color:${t.ok?'#6fd08c':'#ef7a6c'}">${esc(tName(t.id))} (${t.pts>0?'+':''}${t.pts})</span>`).join(', ')||'—'}</div>`).join('')}
    ${NET.role==='host' ? '' : '<div class="note">The host can start a rematch with the same players.</div>'}
+   ${netRecordHTML()}
    <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
      ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
      : '<button id="rMenu" style="flex:1">Back to menu</button>'}</div>`);
   $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
+  netWireRecord();
   if($('rMenu')) $('rMenu').onclick=()=>location.reload();
   if($('rAgain')) $('rAgain').onclick=hostRematch;
 }

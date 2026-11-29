@@ -64,5 +64,8 @@ const choke = MAP.routes.map(r => {
 console.log('top 5 chokepoints (route cut → tickets affected, extra trains in total / worst ticket):');
 choke.slice(0, 5).forEach(x => console.log(`  ${MAP.cities[x.r.a].name}–${MAP.cities[x.r.b].name} (${x.r.len}, ${x.r.color}${x.r.twin !== null ? ', one lane of a double' : ''}): ${x.n} tickets, +${x.extra} trains, worst +${x.worst}${x.cutOff ? ', ' + x.cutOff + ' cut off!' : ''}`));
 if (choke.some(x => x.cutOff)) { bad++; console.log('A single route cut disconnects a ticket'); }
+// city labels must not cover dots or each other (LABEL offsets in src/app.html)
+const labelIssues = require('./labels.js').labelProblems(MAP);
+if (labelIssues.length) { bad++; console.log('LABELS:', labelIssues.join('; ')); } else console.log('labels: no overlaps');
 // exit code for npm test
 if(errors||early||bad){ console.log('FAILED', {errors, early, bad}); process.exit(1); }

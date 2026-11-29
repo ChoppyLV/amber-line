@@ -7,8 +7,11 @@ const Engine = (function () {
   let MAP = null;
   function setMap(m) { MAP = m; }
 
-  function shuffle(a) {
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  // Seeded randomness: everything random in a game comes from g.rng, so seed + the list of actions replays it exactly.
+  function rnd(g) { g.rng = (g.rng + 0x6D2B79F5) >>> 0; let t = g.rng; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function seedGame(g, seed) { g.seed = (seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296) : seed) >>> 0; g.rng = g.seed; }
+  function shuffle(g, a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(g) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
   function emptyHand() { const h = { loco: 0 }; COLORS.forEach(c => h[c] = 0); return h; }
@@ -38,7 +41,7 @@ const Engine = (function () {
   }
 
   function drawCard(g) {
-    if (!g.deck.length) { g.deck = shuffle(g.discard); g.discard = []; }
+    if (!g.deck.length) { g.deck = shuffle(g, g.discard); g.discard = []; }
     return g.deck.pop() || null;
   }
   function fillFaceUp(g) {
@@ -55,17 +58,18 @@ const Engine = (function () {
     }
   }
 
-  function start(g) {
+  function start(g, seed) {
     if (g.phase !== 'lobby') throw new Error('Already started');
     if (g.players.length < 2) throw new Error('Need at least 2 players');
-    shuffle(g.players);
+    seedGame(g, seed);
+    shuffle(g, g.players);
     g.players.forEach((p, i) => p.color = PLAYER_COLORS[i]);
     g.deck = [];
     COLORS.forEach(c => { for (let i = 0; i < 12; i++) g.deck.push(c); });
     for (let i = 0; i < 14; i++) g.deck.push('loco');
-    shuffle(g.deck);
-    g.ticketDeck = shuffle(MAP.tickets.filter(t => !t.long).map(t => t.id));
-    const longs = shuffle(MAP.tickets.filter(t => t.long).map(t => t.id));
+    shuffle(g, g.deck);
+    g.ticketDeck = shuffle(g, MAP.tickets.filter(t => !t.long).map(t => t.id));
+    const longs = shuffle(g, MAP.tickets.filter(t => t.long).map(t => t.id));
     g.players.forEach(p => {
       for (let i = 0; i < 4; i++) p.hand[drawCard(g)]++;
       // setup: 1 long + 3 regular, keep at least 2

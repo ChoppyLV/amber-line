@@ -9,7 +9,7 @@ function inlineNet(html, gameId) {
   const g = byId(gameId);
   if (!html.includes(PEER_TAG) || !html.includes('/*__NET__*/')) throw new Error(gameId + ': app.html needs the PeerJS tag and /*__NET__*/');
   const peer = fs.readFileSync(require.resolve('peerjs/dist/peerjs.min.js'), 'utf8').replace(/\/\/# sourceMappingURL=.*$/m, '');
-  const cfg = { prefix: g.prefix, storage: g.storage, sandboxNoSave: !!g.sandboxNoSave };
+  const cfg = { id: g.id, prefix: g.prefix, storage: g.storage, sandboxNoSave: !!g.sandboxNoSave };
   const net = '// ---- shared/net.js ----\nconst NET_CFG = ' + JSON.stringify(cfg) + ';\n' + fs.readFileSync(path.join(__dirname, 'net.js'), 'utf8') + '// ---- end shared/net.js ----';
   html = html.replace(PEER_TAG, () => '<script>' + peer + '</script>').replace('/*__NET__*/', () => net);
   // optional shared board helpers (pan/zoom, sheets): shared/ui.js at /*__UI__*/

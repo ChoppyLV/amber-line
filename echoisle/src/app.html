@@ -623,10 +623,12 @@ function showResults(){
    <table class="res"><tr><th>Player</th><th>Gold</th><th>Treasures</th><th>Curses</th><th>Bonus</th><th>Destiny</th><th>Points</th></tr>
    ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.gold}</td><td>+${r.treasures} <small style="color:var(--muted)">(${r.shownT.length})</small></td><td>${r.curses} <small style="color:var(--muted)">(${r.shownC.length})</small></td><td>+${r.bonus||0}</td><td title="${esc(r.destinyId?Engine.destinyText(r.destinyId):'')}">+${r.destiny} <small style="color:var(--muted)">${esc(r.destinyId?Engine.DESTINY[r.destinyId].name:'')}</small></td><td><b>${r.total}</b></td></tr>`).join('')}</table>
    <div class="note">Treasures still in hand and curses that were never triggered score nothing. Ties go to the player with more gold.</div>
+   ${netRecordHTML()}
    <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
      ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
      : '<button id="rMenu" style="flex:1">Back to menu</button>'}</div>`);
   $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
+  netWireRecord();
   if($('rMenu')) $('rMenu').onclick=()=>location.reload();
   if($('rAgain')) $('rAgain').onclick=hostRematch;
 }

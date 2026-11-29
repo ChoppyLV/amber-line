@@ -1,5 +1,7 @@
 // Driftholm engine checks: simulated bot games + targeted rule tests. Run: npm run test:drift
 const E = require('../src/engine.js');
+// the game is seeded: find an rng state whose next two dice are d1, d2 (for tests that need a given roll)
+function forceDice(g, d1, d2) { for (let s = 0; ; s++) { g.rng = s; const a = 1 + Math.floor(E.rnd(g) * 6), b = 1 + Math.floor(E.rnd(g) * 6); if (a === d1 && b === d2) { g.rng = s; return; } } }
 const Bot = require('../src/bot.js');
 const G = E.GEO;
 let fails = 0;
@@ -116,10 +118,8 @@ console.log({ games, stuck, errors, sevens, trades, played: JSON.stringify(playe
     g.buildings[v] = { owner: p.id, type: 'town' }; p.left.town--;
     const res = E.TERRAIN[g.board.hexes[hi].terrain];
     const before = p.res[res];
-    const rnd = Math.random; let k = 0; const seq = [0.51, 0.51]; // dice 4 + 4
-    Math.random = () => seq[k++ % 2];
+    forceDice(g, 4, 4);
     E.act(g, p.id, { type: 'roll' });
-    Math.random = rnd;
     check('roll was 8', g.dice[0] + g.dice[1] === 8, g.dice);
     check('town gives 2', p.res[res] - before >= 2, p.res[res] - before);
   }
@@ -151,8 +151,8 @@ console.log({ games, stuck, errors, sevens, trades, played: JSON.stringify(playe
   const [a, b, c] = g.players;
   const give = (p, res) => E.RES.forEach(r => { g.bank[r] += p.res[r]; p.res[r] = 0; const n = res[r] || 0; p.res[r] = n; g.bank[r] -= n; });
   give(a, { timber: 9 }); give(b, { clay: 4, stone: 3 }); give(c, { fleece: 5, barley: 4 });
-  const rnd = Math.random; let k = 0; Math.random = () => [0.1, 0.99][k++ % 2]; // 1 + 6
-  E.act(g, a.id, { type: 'roll' }); Math.random = rnd;
+  forceDice(g, 1, 6);
+  E.act(g, a.id, { type: 'roll' });
   check('rolled 7', g.dice[0] + g.dice[1] === 7);
   check('discard list', g.discard && g.discard[a.id] === 4 && g.discard[c.id] === 4 && !g.discard[b.id], JSON.stringify(g.discard));
   let t1 = false; try { E.act(g, a.id, { type: 'endTurn' }); } catch (e) { t1 = true; }
@@ -191,8 +191,8 @@ console.log({ games, stuck, errors, sevens, trades, played: JSON.stringify(playe
   g.buildings[v1] = { owner: p.id, type: 'hamlet' }; g.buildings[v2] = { owner: p.id, type: 'hamlet' };
   g.board.robber = h;
   const num = g.board.hexes[h].num, d1 = Math.min(6, num - 1), d2 = num - d1;
-  const rnd = Math.random; let j = 0; Math.random = () => [(d1 - 1) / 6 + 0.01, (d2 - 1) / 6 + 0.01][j++ % 2];
-  E.act(g, p.id, { type: 'roll' }); Math.random = rnd;
+  forceDice(g, d1, d2);
+  E.act(g, p.id, { type: 'roll' });
   const rH = E.TERRAIN[g.board.hexes[h].terrain], rO = E.TERRAIN[g.board.hexes[other].terrain];
   check('rolled the raided number', g.dice[0] + g.dice[1] === num);
   check('raided tile blocked, other pays', E.total(p.res) === 1 && p.res[rO] === 1 && (rH === rO || p.res[rH] === 0), JSON.stringify(p.res));

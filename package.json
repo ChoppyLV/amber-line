@@ -4,7 +4,7 @@
   "scripts": {
     "build": "node src/build.js",
     "map": "node src/mapgen.js",
-    "test": "node tests/test.js && node driftholm/tests/test.js && node echoisle/tests/test.js && node tests/server.test.js",
+    "test": "node tests/test.js && node driftholm/tests/test.js && node echoisle/tests/test.js && node tests/replay.test.js && node tests/server.test.js",
     "peer-server": "node tests/ps.js",
     "start": "node server/server.js",
     "build:drift": "node driftholm/src/build.js",
@@ -14,7 +14,9 @@
     "build:all": "node src/build.js && node driftholm/src/build.js && node echoisle/src/build.js",
     "build:echo": "node echoisle/src/build.js",
     "test:echo": "node echoisle/tests/test.js",
-    "report:echo": "node echoisle/tests/report.js"
+    "report:echo": "node echoisle/tests/report.js",
+    "test:replay": "node tests/replay.test.js",
+    "analyze": "node tools/analyze.js"
   },
   "dependencies": {
     "peerjs": "1.5.4",

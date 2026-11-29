@@ -11,6 +11,9 @@ const path = require('path');
 const vm = require('vm');
 const WebSocket = require('ws');
 const { games, urlOf, ROOT } = require('../shared/games.js');
+const os = require('os');
+const RECORDS = require('../shared/records.js');
+const RECORDS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'records-'));   // the server saves test records here, not in server/records
 
 let fails = 0;
 const check = (name, ok, extra) => { if (!ok) { fails++; console.log('FAIL', name, extra === undefined ? '' : extra); } else console.log('ok  ', name); };
@@ -23,7 +26,7 @@ async function until(fn, ms, what) {
 
 function startServer() {
   return new Promise((resolve, reject) => {
-    const p = spawn(process.execPath, [path.join(ROOT, 'server', 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    const p = spawn(process.execPath, [path.join(ROOT, 'server', 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', RECORDS_DIR }, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     const t = setTimeout(() => { p.kill(); reject(new Error('server did not start: ' + out)); }, 10000);
     p.stdout.on('data', d => { out += d; const m = out.match(/http:\/\/127\.0\.0\.1:(\d+)\//); if (m) { clearTimeout(t); resolve({ proc: p, port: +m[1] }); } });
@@ -82,6 +85,25 @@ function wsTry(port, msg) { // one raw protocol exchange: send msg, return the f
     check('/games.json lists every game', JSON.stringify(list.map(g => g.id)) === JSON.stringify(games.map(g => g.id)));
     for (const p of ['/package.json', '/server/server.js', '/shared/net.js', '/src/app.html', '/games.json/../package.json'])
       check('404 for ' + p, (await fetch(base + p)).status === 404);
+    // game records: POST /records saves a file (never served); bad, oversized or duplicate records are refused
+    const post = (body, type) => fetch(base + '/records', { method: 'POST', headers: { 'Content-Type': type || 'application/json' }, body });
+    for (const g of games) {
+      const rec = RECORDS.simulate(g.id, g.id === 'amberline' ? 2 : 3, { seed: 11 }).rec;
+      const r1 = await post(JSON.stringify(rec));
+      const saved = r1.status === 201 && (await r1.json()).saved;
+      check(`records: ${g.id} record saved`, saved && fs.existsSync(path.join(RECORDS_DIR, saved)), r1.status);
+      check(`records: ${g.id} saved file replays`, saved && JSON.stringify(RECORDS.replay(JSON.parse(fs.readFileSync(path.join(RECORDS_DIR, saved), 'utf8'))).results) === JSON.stringify(rec.results));
+      if (g.id === 'echoisle') {
+        check('records: duplicate refused', (await post(JSON.stringify(rec))).status === 409);
+        check('records: not served', (await fetch(base + '/records')).status === 404 && (await fetch(base + '/records/' + saved)).status === 404 && (await fetch(base + '/server/records/' + saved)).status === 404);
+      }
+    }
+    check('records: bad JSON refused', (await post('{nope')).status === 400);
+    check('records: nonsense refused', (await post(JSON.stringify({ format: 1, game: 'echoisle', id: 'x' }))).status === 400);
+    check('records: wrong content type refused', (await post('{}', 'text/plain')).status === 415);
+    const huge = await post(JSON.stringify({ pad: 'x'.repeat(1100 * 1024) })).catch(() => ({ status: 413 }));
+    check('records: over 1 MB refused', huge.status === 413, huge.status);
+    check('records: only the good ones on disk', fs.readdirSync(RECORDS_DIR).length === games.length, fs.readdirSync(RECORDS_DIR));
     const bad = await wsTry(port, { op: 'host', room: 'nosuchgame-v1-ABCD' });
     check('unknown room prefix refused', bad.op === 'error' && bad.code === 'bad-room', bad);
 
@@ -130,6 +152,7 @@ function wsTry(port, msg) { // one raw protocol exchange: send msg, return the f
     fails++; console.log('FAIL', e.message);
   } finally {
     proc.kill();
+    fs.rmSync(RECORDS_DIR, { recursive: true, force: true });
   }
   console.log(fails ? `\n${fails} server check(s) FAILED` : '\nserver checks passed');
   process.exit(fails ? 1 : 0);

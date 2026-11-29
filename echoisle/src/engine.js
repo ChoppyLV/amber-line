@@ -202,7 +202,10 @@ const Engine = (function () {
   }
 
   // ---- helpers ----
-  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Seeded randomness: everything random in a game comes from g.rng, so seed + the list of actions replays it exactly.
+  function rnd(g) { g.rng = (g.rng + 0x6D2B79F5) >>> 0; let t = g.rng; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function seedGame(g, seed) { g.seed = (seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296) : seed) >>> 0; g.rng = g.seed; }
+  const shuffle = (g, a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(g) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const emptyHand = () => { const h = {}; CARDS.forEach(c => h[c] = 0); return h; };
   const handSize = h => CARDS.reduce((s, c) => s + (h[c] || 0), 0);
   function log(g, msg) { g.log.push(msg); if (g.log.length > 150) g.log.shift(); }
@@ -304,14 +307,14 @@ const Engine = (function () {
     log(g, 'Rematch! Back in the waiting room.');
   }
   function drawCard(g) {
-    if (!g.deck.length) { if (!g.discardPile.length) return null; g.deck = shuffle(g.discardPile); g.discardPile = []; log(g, 'The discard pile is shuffled into a new deck.'); }
+    if (!g.deck.length) { if (!g.discardPile.length) return null; g.deck = shuffle(g, g.discardPile); g.discardPile = []; log(g, 'The discard pile is shuffled into a new deck.'); }
     return g.deck.pop();
   }
   // a card for a starting hand or the face-up row: events are put back into the deck (§4.5)
   function drawKeepable(g) {
     const aside = []; let c;
     while ((c = drawCard(g)) && IS_EVENT[c]) aside.push(c);
-    aside.forEach(e => g.deck.splice(Math.floor(Math.random() * (g.deck.length + 1)), 0, e));
+    aside.forEach(e => g.deck.splice(Math.floor(rnd(g) * (g.deck.length + 1)), 0, e));
     return c;
   }
   // Fill the face-up row. House rule (§5.6): if all 4 cards are the same kind, discard them and deal 4 new ones (at most 3 times).
@@ -326,16 +329,17 @@ const Engine = (function () {
     }
   }
 
-  function start(g) {
+  function start(g, seed) {
     if (g.phase !== 'lobby') throw new Error('Already started');
     if (g.players.length < MIN_PLAYERS) throw new Error(`Need at least ${MIN_PLAYERS} players`);
+    seedGame(g, seed);
     g.players.forEach((p, i) => { p.color = PLAYER_COLORS[i]; p.gold = START_GOLD; });
     g.bank = TOTAL_GOLD - START_GOLD * g.players.length;
-    g.deck = shuffle([].concat(...CARDS.map(c => Array(DECK_COUNT[c]).fill(c))));
-    const starts = shuffle(GOALS.treasures.filter(t => t.start).map(t => t.id));
-    g.treasureDeck = shuffle(GOALS.treasures.filter(t => !t.start).map(t => t.id));
-    g.curseDeck = shuffle(GOALS.curses.map(c => c.id));
-    g.destinyDeck = shuffle(DESTINIES.map(d => d.id));
+    g.deck = shuffle(g, [].concat(...CARDS.map(c => Array(DECK_COUNT[c]).fill(c))));
+    const starts = shuffle(g, GOALS.treasures.filter(t => t.start).map(t => t.id));
+    g.treasureDeck = shuffle(g, GOALS.treasures.filter(t => !t.start).map(t => t.id));
+    g.curseDeck = shuffle(g, GOALS.curses.map(c => c.id));
+    g.destinyDeck = shuffle(g, DESTINIES.map(d => d.id));
     g.picks = {}; g.pickKind = 'start';
     g.players.forEach(p => {
       p.curses.push(g.curseDeck.pop());
@@ -343,7 +347,7 @@ const Engine = (function () {
       for (let i = 0; i < START_HAND; i++) { const c = drawKeepable(g); if (c) p.hand[c]++; }
     });
     refillRow(g);
-    g.leader = Math.floor(Math.random() * g.players.length);
+    g.leader = Math.floor(rnd(g) * g.players.length);
     g.phase = 'pick';
     log(g, `The expedition is stranded at Wreck Camp (${g.options.bidding === 'shared' ? 'shared bidding' : 'classic bidding'}). Everyone keeps 2 of their 3 starting treasures and 1 of 2 destinies.`);
   }
@@ -486,7 +490,7 @@ const Engine = (function () {
     if (c === 'fate') g.event.destiny = g.destinyDeck.pop() || null;
     if (c === 'storm') {
       const all = g.deck.concat(g.row.filter(Boolean), g.discardPile);
-      g.deck = shuffle(all); g.discardPile = []; g.row = [];
+      g.deck = shuffle(g, all); g.discardPile = []; g.row = [];
       refillRow(g);
       log(g, 'Deck, row and discard pile are shuffled together and a new row is dealt.');
       if (!g.row.some(Boolean)) return endEvent(g);
@@ -504,10 +508,10 @@ const Engine = (function () {
       if (ids.length !== 2 || ids.some(id => !pool.some(q => q.id === id))) throw new Error(`Choose 2 ${self ? '' : 'other '}players`); return ids.map(id => player(g, id)); };
     switch (c) {
       case 'monkeys': { const q = target(), pool = []; CARDS.forEach(k => { for (let j = 0; j < q.hand[k]; j++) pool.push(k); });
-        if (pool.length) { const k = pool[Math.floor(Math.random() * pool.length)]; q.hand[k]--; p.hand[k]++; log(g, `The monkeys snatch a card from ${q.name} for ${p.name}.`); }
+        if (pool.length) { const k = pool[Math.floor(rnd(g) * pool.length)]; q.hand[k]--; p.hand[k]++; log(g, `The monkeys snatch a card from ${q.name} for ${p.name}.`); }
         else log(g, `${q.name} has no cards for the monkeys.`); break; }
       case 'trader': { const q = target();
-        if (q.treasures.length) { const id = q.treasures.splice(Math.floor(Math.random() * q.treasures.length), 1)[0]; p.treasures.push(id); log(g, `The shady trader takes a secret treasure from ${q.name} for ${p.name}.`); }
+        if (q.treasures.length) { const id = q.treasures.splice(Math.floor(rnd(g) * q.treasures.length), 1)[0]; p.treasures.push(id); log(g, `The shady trader takes a secret treasure from ${q.name} for ${p.name}.`); }
         else log(g, `${q.name} has no secret treasures left.`); break; }
       case 'landbeast': case 'seabeast': { const id = a.path | 0, ok = (c === 'landbeast' ? landPaths() : waterPaths()).includes(id);
         if (!ok) throw new Error(c === 'landbeast' ? 'Choose a mountain, sand or jungle path' : 'Choose a river, lake or sea path');
@@ -582,7 +586,8 @@ const Engine = (function () {
         else throw new Error('Unknown option');
       } else if (a.type === 'addBot') {   // bots played by the host's browser (lobby + rematch)
         const n = BOT_NAMES.find(nm => !g.players.some(q => q.name === nm)) || 'Bot';
-        addPlayer(g, 'bot' + Math.random().toString(36).slice(2, 8), n, null, true);
+        let k = 1; while (g.players.some(q => q.id === 'bot' + k)) k++;
+        addPlayer(g, 'bot' + k, n, null, true);
       } else if (a.type === 'removeBot') {
         const k = g.players.map(q => q.bot).lastIndexOf(true); if (k < 0) throw new Error('No bots to remove');
         g.players.splice(k, 1);
@@ -599,7 +604,7 @@ const Engine = (function () {
         p.treasures.push(...keep);
         if (pk.destinies) { p.destiny = a.destiny; g.destinyDeck.unshift(...pk.destinies.filter(d => d !== a.destiny)); }   // the other to the bottom
         const rest = pk.options.filter(id => !keep.includes(id));
-        if (g.pickKind === 'news') g.treasureDeck.unshift(...shuffle(rest));   // to the bottom of the deck
+        if (g.pickKind === 'news') g.treasureDeck.unshift(...shuffle(g, rest));   // to the bottom of the deck
         // unkept starting treasures leave the game
         delete g.picks[pid];
         if (!Object.keys(g.picks).length) finishPick(g);

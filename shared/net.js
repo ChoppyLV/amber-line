@@ -3,7 +3,8 @@
 // Not a module: each game's build inlines this file into its main <script> (placeholder /*__NET__*/),
 // so it shares globals with the game code.
 //
-// The build defines, from games.json:   const NET_CFG = { prefix, storage, sandboxNoSave };
+// The build defines, from games.json:   const NET_CFG = { id, prefix, storage, sandboxNoSave };
+//   id      - the game id (games.json), written into game records
 //   prefix  - room id prefix, e.g. 'amberline-v1-' (the server only accepts prefixes listed in games.json)
 //   storage - localStorage key prefix: <storage>-name, <storage>-token-<CODE>, <storage>-host
 //   sandboxNoSave - don't autosave / warn on unload in the ?sandbox game (NET.code === 'TEST')
@@ -154,6 +155,7 @@ function hostHandle(conn, d){
 function hostBroadcast(){
   for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
   V = Engine.view(G,'host');
+  if(G.phase==='over') netFinishRecord();
   if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); }
   render();
 }
@@ -210,6 +212,52 @@ function send(a){
   else toast('Not connected');
 }
 
+
+// ---------------- GAME RECORDS ----------------
+// The host records every game: seed, options, players, every successful action (player + time), results.
+// Engines are seeded (g.seed), so seed + actions replays the game exactly (shared/records.js, npm run analyze).
+// At the end: on the self-hosted server (ws) the record is POSTed to /records (saved in server/records/,
+// never served); everywhere the host gets a "Download game record" button on the results screen.
+// The record lives in G (G.record), so it survives autosave + Resume.
+const REC_FORMAT = 1;
+NET.lastRecord = null;
+function recIsBot(p){ return !!p.bot || (NET.code==='TEST' && p.id!=='host'); }
+(function(){
+  const _start = Engine.start, _act = Engine.act;
+  Engine.start = function(g, seed){
+    const lobby = g.players.map(p=>({ id:p.id, name:p.name, bot:recIsBot(p) }));
+    const out = _start.call(this, g, seed);
+    if(g===G) g.record = { format:REC_FORMAT, game:NET_CFG.id, id:(NET.code||'X')+'-'+Date.now().toString(36)+'-'+rid().slice(0,4), seed:g.seed,
+      options: g.options ? JSON.parse(JSON.stringify(g.options)) : null, room:NET.code, sandbox:NET.code==='TEST', transport:TRANSPORT,
+      startedAt:new Date().toISOString(), lobby, players:g.players.map((p,i)=>({ id:p.id, name:p.name, seat:i, bot:recIsBot(p) })), actions:[] };
+    return out;
+  };
+  Engine.act = function(g, pid, a){
+    const out = _act.call(this, g, pid, a);   // throws on an illegal action: nothing is recorded
+    if(g===G && g.record && !g.record.endedAt) g.record.actions.push({ t: Date.now()-Date.parse(g.record.startedAt), p:pid, a:JSON.parse(JSON.stringify(a)) });
+    return out;
+  };
+})();
+function netFinishRecord(){
+  const r=G && G.record; if(!r || r.endedAt) return;
+  r.endedAt=new Date().toISOString();
+  r.results=G.results||null; r.winner=G.winner || (G.results && G.results[0] && G.results[0].id) || null;
+  NET.lastRecord=r; r.upload = (TRANSPORT==='ws' && !r.sandbox) ? 'sending' : 'none';
+  if(r.upload==='sending'){
+    const body=JSON.stringify(Object.assign({}, r, {upload:undefined}));
+    fetch('/records', { method:'POST', headers:{'Content-Type':'application/json'}, body })
+      .then(res=>{ r.upload = res.ok ? 'saved' : 'failed'; }, ()=>{ r.upload='failed'; })
+      .then(()=>{ const s=document.getElementById('recStatus'); if(s) s.textContent=recStatusText(r); });
+  }
+}
+function recStatusText(r){ return r.upload==='saved' ? '✓ Game record saved on the server.' : r.upload==='sending' ? 'Saving the game record on the server…' : r.upload==='failed' ? 'Could not save the record on the server: download it instead.' : ''; }
+// for the results screen (host only: clients don't have the record)
+function netRecordHTML(){ const r=NET.lastRecord; if(NET.role!=='host' || !r) return '';
+  return `<div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="recDl" type="button">⬇ Download game record</button><span id="recStatus">${recStatusText(r)}</span></div>`; }
+function netWireRecord(){ const b=document.getElementById('recDl'); if(!b) return;
+  b.onclick=()=>{ const r=NET.lastRecord; if(!r) return; const out=Object.assign({}, r, {upload:undefined});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(out)], {type:'application/json'}));
+    a.download=`${r.game}-${r.endedAt.slice(0,16).replace(/[:T]/g,'-')}-${r.id}.json`; document.body.appendChild(a); a.click(); a.remove(); }; }
 
 // ---------------- LANDING ----------------
 // Wires the landing/lobby buttons. Call once, after the game has set up its own UI handlers.

@@ -513,10 +513,12 @@ function showResults(){
    <table class="res"><tr><th>Player</th><th>Hamlets</th><th>Towns</th><th>Monuments</th><th>Bonuses</th><th>Points</th></tr>
    ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.hamlets}</td><td>${r.towns}</td><td>${r.monuments||0}</td><td>${[r.army?'Watch +2':'',r.longest?'Trail +2':''].filter(Boolean).join(', ')||'—'}</td><td><b>${r.vp}</b></td></tr>`).join('')}</table>
    ${NET.role==='host' ? '' : '<div class="note">The host can start a rematch with the same players.</div>'}
+   ${netRecordHTML()}
    <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
      ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
      : '<button id="rMenu" style="flex:1">Back to menu</button>'}</div>`);
   $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
+  netWireRecord();
   if($('rMenu')) $('rMenu').onclick=()=>location.reload();
   if($('rAgain')) $('rAgain').onclick=hostRematch;
 }
