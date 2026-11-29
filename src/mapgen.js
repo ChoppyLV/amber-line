@@ -16,6 +16,7 @@ const cities = {
   TLL: ['Tallinn', 59.44, 24.75], HEL: ['Helsinki', 60.17, 24.94], TKU: ['Turku', 60.45, 22.27],
   TMP: ['Tampere', 61.50, 23.76], MHQ: ['Mariehamn', 60.10, 19.94], STO: ['Stockholm', 59.33, 18.07],
   VBY: ['Visby', 57.64, 18.29], JEL: ['Jelgava', 56.65, 23.72],
+  VYB: ['Vyborg', 60.71, 28.75],
 };
 
 // [a, b, double?, sea?]
@@ -30,7 +31,9 @@ const edges = [
   ['PRN','TLL'],['TLL','TAY'],['TLL','NAR'],['TLL','HEL',1,1],['TAY','NAR'],['TAY','PSK'],['NAR','LED'],
   ['PSK','NOV'],['NOV','LED'],['PSK','REZ'],['REZ','DGP'],['REZ','VAL'],['REZ','VIT'],['DGP','VNO'],
   ['DGP','VIT'],['VNO','MIN',1],['MIN','VIT'],['MIN','SMO'],['VIT','SMO'],['NOV','VIT'],['HEL','LED',1],
-  ['HEL','TMP'],['HEL','TKU'],['TKU','TMP'],['TKU','MHQ',0,1],['MHQ','STO',0,1],['TMP','LED'],['DGP','KUN'],
+  ['HEL','TMP'],['HEL','TKU'],['TKU','TMP'],['TKU','MHQ',0,1],['MHQ','STO',0,1],
+  // Tampere reaches St. Petersburg via Vyborg, so it doesn't run alongside the Helsinki double lanes
+  ['TMP','VYB'],['VYB','LED'],['DGP','KUN'],
   ['JEL','DGP'],
 ];
 
@@ -82,6 +85,16 @@ for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
   const a = outCities[ids[i]], b = outCities[ids[j]];
   const d = Math.hypot(a.x - b.x, a.y - b.y);
   if (d < 55) console.log('close', ids[i], ids[j], d.toFixed(0));
+}
+
+// route-angle check: routes leaving a city at nearly the same angle overlap and are hard to count
+for (const id of ids) {
+  const dirs = edges.filter(e => e[0] === id || e[1] === id).map(e => { const o = outCities[e[0] === id ? e[1] : e[0]]; const c = outCities[id];
+    return [e[0] === id ? e[1] : e[0], Math.atan2(o.y - c.y, o.x - c.x) * 180 / Math.PI]; });
+  for (let i = 0; i < dirs.length; i++) for (let j = i + 1; j < dirs.length; j++) {
+    let d = Math.abs(dirs[i][1] - dirs[j][1]); if (d > 180) d = 360 - d;
+    if (d < 20) console.log('tight angle at', id, dirs[i][0], dirs[j][0], d.toFixed(0) + '°');
+  }
 }
 
 const SEG = 62;

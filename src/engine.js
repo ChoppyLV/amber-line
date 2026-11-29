@@ -26,6 +26,17 @@ const Engine = (function () {
       tickets: [], pending: null, trains: TRAINS, score: 0, online: true });
   }
 
+  // After game over: back to the lobby with the same (still connected) players. Mutates g in place.
+  function rematch(g) {
+    if (g.phase !== 'over') throw new Error('Game is not over yet');
+    const keep = g.players.filter(p => p.online);
+    const fresh = newGame();
+    for (const k in g) delete g[k];
+    Object.assign(g, fresh);
+    keep.forEach(p => addPlayer(g, p.id, p.name, p.token));
+    log(g, 'Rematch! Back in the waiting room.');
+  }
+
   function drawCard(g) {
     if (!g.deck.length) { g.deck = shuffle(g.discard); g.discard = []; }
     return g.deck.pop() || null;
@@ -261,6 +272,6 @@ const Engine = (function () {
     };
   }
 
-  return { COLORS, ROUTE_PTS, PLAYER_COLORS, setMap, newGame, addPlayer, start, act, view, payOptions, routeBlocked, connected, longestPath };
+  return { COLORS, ROUTE_PTS, PLAYER_COLORS, setMap, newGame, addPlayer, start, rematch, act, view, payOptions, routeBlocked, connected, longestPath };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

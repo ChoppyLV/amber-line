@@ -5,7 +5,7 @@ async def main():
         b = await p.chromium.launch()
         pg = await b.new_page(viewport={'width':1400,'height':900}); errs=[]
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto('http://127.0.0.1:8080/index.html?sandbox'); await pg.click('#keepBtn')
+        await pg.goto('http://127.0.0.1:8080/index.html?sandbox'); await pg.click('#pick .ticket >> nth=0'); await pg.click('#pick .ticket >> nth=1'); await pg.click('#keepBtn')
         await pg.evaluate("""()=>{const h=__G.players.find(p=>p.id==='host'); ['red','orange','yellow','green','blue','purple','black','white'].forEach(c=>h.hand[c]+=8); h.hand.loco+=6; h.trains=8; hostBroadcast();}""")
         await pg.wait_for_function("document.getElementById('banner').classList.contains('mine')", timeout=10000)
         # click Riga-Jurmala route
@@ -24,7 +24,7 @@ async def main():
         await asyncio.sleep(.5); await pg.screenshot(path='over.png')
         print('phase', await pg.evaluate("__G.phase"), errs)
         m = await b.new_page(viewport={'width':390,'height':844}, device_scale_factor=2)
-        await m.goto('http://127.0.0.1:8080/index.html?sandbox'); await m.click('#keepBtn'); await asyncio.sleep(.5)
+        await m.goto('http://127.0.0.1:8080/index.html?sandbox'); await m.click('#pick .ticket >> nth=0'); await m.click('#pick .ticket >> nth=1'); await m.click('#keepBtn'); await asyncio.sleep(.5)
         await m.screenshot(path='mobile.png', full_page=True)
         await b.close()
 asyncio.run(main())

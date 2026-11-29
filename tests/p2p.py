@@ -21,7 +21,7 @@ async def main():
         print('lobby ok'); await host.click('#btnStart')
         pages=[host]+[pg for _,pg in clients]
         for pg in pages:
-            await pg.wait_for_selector('#keepBtn', timeout=10000); await pg.click('#keepBtn')
+            await pg.wait_for_selector('#keepBtn', timeout=10000); await pg.click('#pick .ticket >> nth=0'); await pg.click('#pick .ticket >> nth=1'); await pg.click('#keepBtn')
         await asyncio.sleep(1)
         # play 6 turns: current player draws deck twice
         for t in range(6):

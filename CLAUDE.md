@@ -18,3 +18,8 @@ Train-route board game (base rules of the classic genre) on an original Baltic-c
 
 ## Workflow
 Edit `src/`, run `npm run build`, run `npm test`, commit `index.html` together with the source. Don't push mid-playtest. Keep scope small. See TODO.md.
+
+## Working rules
+- You may push to amber-line without asking.
+- Never push while I'm playtesting.
+- Ask before anything that costs money.

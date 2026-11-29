@@ -34,3 +34,13 @@ console.log({games, early, errors, avgTurns:(turnsTot/games).toFixed(0), avgWin:
 // hidden info check
 const g=E.newGame(); E.addPlayer(g,'a','A');E.addPlayer(g,'b','B');E.start(g);
 const v=E.view(g,'a'); console.log('other hand hidden:', v.players.find(p=>p.id==='b').hand===null, 'own pending visible:', !!v.players.find(p=>p.id==='a').pending);
+// rematch: same online players, same ids/tokens, fresh lobby state; offline players dropped
+{
+  const g=E.newGame(); ['host','a','b'].forEach(id=>E.addPlayer(g,id,id.toUpperCase(),'tok-'+id)); E.start(g);
+  g.players.forEach(p=>E.act(g,p.id,{type:'keepTickets',ids:p.pending.slice(0,2)}));
+  let threw=false; try{E.rematch(g);}catch(e){threw=true;}
+  g.phase='over'; g.players.find(p=>p.id==='b').online=false; E.rematch(g);
+  const ok = threw && g.phase==='lobby' && g.players.map(p=>p.id).sort().join()==='a,host' && g.players.every(p=>p.token==='tok-'+p.id && p.tickets.length===0 && p.trains===45 && p.score===0)
+    && Object.keys(g.claimed).length===0 && g.results===null && g.deck.length===0;
+  E.start(g); console.log('rematch ok:', ok && g.phase==='setup');
+}

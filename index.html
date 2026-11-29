@@ -52,6 +52,11 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 #board.dragging{cursor:grabbing}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .zoom button{width:36px;height:36px;padding:0;font-size:18px;background:#1d2328cc;backdrop-filter:blur(4px)}
+#legend{position:absolute;left:10px;bottom:10px;display:flex;align-items:center;gap:4px;padding:5px 8px;border-radius:10px;background:#1d2328d9;backdrop-filter:blur(4px);font-size:12px;pointer-events:none;color:var(--muted)}
+#legend .lg{display:flex;flex-direction:column;align-items:center;min-width:30px;padding:0 3px}
+#legend .lg b{color:var(--text);font:700 14px Georgia,serif}
+#legend .cars{display:flex;gap:1px;height:7px;margin:2px 0}
+#legend .cars i{width:4px;height:7px;background:var(--c-gray);border-radius:1px}
 #side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #side section{padding:12px;border-bottom:1px solid var(--line)}
 #side h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:system-ui;margin-bottom:8px}
@@ -102,7 +107,14 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 .opt{display:flex;align-items:center;gap:10px;padding:10px;background:var(--panel2);border-radius:10px;cursor:pointer;border:2px solid transparent}
 .opt:hover{border-color:var(--accent)}
 .mini{width:22px;height:30px;border-radius:4px;border:1px solid #0007;display:inline-block}
-.tixpick{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.tixpick{display:flex;flex-direction:column;gap:8px}
+/* ticket picker: docked at the top of the side panel (desktop) / bottom sheet (mobile) — never over the map */
+#pick{padding:12px;background:#33291a;border-bottom:2px solid var(--accent);overflow:auto;max-height:70%;flex:none}
+#pick .pickHead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px}
+#pick h3{color:var(--accent)!important;margin:0!important}
+#pick .ticket{opacity:.8}
+#pick .ticket.sel{opacity:1}
+body.picking #side section:has(#market){display:none}
 table.res{width:100%;border-collapse:collapse;margin-top:12px}
 table.res td,table.res th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
 table.res td:first-child,table.res th:first-child{text-align:left}
@@ -118,11 +130,15 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 .route{cursor:pointer}
 .route .seg{stroke:#2b2114;stroke-width:1.6}
 .route:hover .seg{stroke:#fff;stroke-width:3}
-.route.taken .seg{stroke:#fff;stroke-width:2.2}
+.route .bed{display:none;stroke:#17120c;stroke-width:24;stroke-linecap:round}
+.route .dot{display:none;fill:#fff;stroke:#17120c;stroke-width:1.5;pointer-events:none}
+.route.taken .bed,.route.taken .dot{display:inline}
+.route.taken .seg{stroke:#17120c;stroke-width:1.5}
 .route.taken{cursor:default}
 .route.blocked{opacity:.35}
-.route.fresh .seg{animation:pulse 1.2s ease-out 2}
-@keyframes pulse{0%{stroke:#ffd24a;stroke-width:6}100%{stroke:#fff;stroke-width:2.2}}
+.route.afford .seg{stroke:#fff8d0;stroke-width:2}
+.route.fresh .bed{animation:pulse 1.2s ease-out 2}
+@keyframes pulse{0%{stroke:#ffd24a}100%{stroke:#17120c}}
 
 @media (max-width:860px){
   #game{grid-template-columns:1fr;grid-template-rows:auto 56vh auto auto;grid-template-areas:"top" "board" "hand" "side";height:auto;min-height:100%}
@@ -132,6 +148,8 @@ table.res td:first-child,table.res th:first-child{text-align:left}
   #top .t,#top .room{display:none} #banner{font-size:13px}
   #market{grid-template-columns:repeat(7,1fr);gap:5px} #market .card{width:100%;height:68px;font-size:8.5px} #market .card svg{width:30px;top:12px}
   #side section:has(#market){order:-1}
+  #pick{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:36vh;border-bottom:0;border-top:2px solid var(--accent);border-radius:14px 14px 0 0;box-shadow:0 -10px 30px #0009}
+  body.picking #game{padding-bottom:36vh}
 }
 </style>
 </head>
@@ -165,12 +183,14 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 </div>
 
 <div id="game" class="hidden">
-  <div id="top"><span class="t">Amber Line</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnRules">Rules</button></div>
+  <div id="top"><span class="t">Amber Line</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnRules">Rules</button></div>
   <div id="boardWrap">
     <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zfit" title="Fit">⤢</button></div>
+    <div id="legend" title="Points for claiming a route of each length"></div>
   </div>
   <div id="side">
+    <div id="pick" class="hidden"></div>
     <section><h3>Players</h3><div id="players"></div></section>
     <section><h3>Draw</h3><div id="market"></div></section>
     <section style="flex:1;display:flex;flex-direction:column;min-height:120px;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
@@ -182,7 +202,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 <div id="modal" class="hidden"><div class="box" id="modalBox"></div></div>
 <div id="toast" class="hidden"></div>
 
-<script>const MAP = {"W":1637,"H":1537,"cities":{"OSL":{"name":"Oslo","x":98.1,"y":367.3},"GOT":{"name":"Göteborg","x":135,"y":623.6},"CPH":{"name":"København","x":166.8,"y":878.2},"HAM":{"name":"Hamburg","x":70,"y":1111.6},"BER":{"name":"Berlin","x":253.7,"y":1254.1},"SZC":{"name":"Szczecin","x":297.6,"y":1164.7},"POZ":{"name":"Poznań","x":453.2,"y":1303.8},"WAW":{"name":"Warszawa","x":724.2,"y":1364.6},"LUB":{"name":"Lublin","x":846.5,"y":1467.3},"GDA":{"name":"Gdańsk","x":517.8,"y":1099.6},"KGD":{"name":"Königsberg","x":636.5,"y":1077.2},"BIA":{"name":"Białystok","x":874.9,"y":1288.6},"BRE":{"name":"Brest","x":923,"y":1393.2},"MIN":{"name":"Minsk","x":1242.3,"y":1192.2},"VIT":{"name":"Vitebsk","x":1462.1,"y":991.1},"SMO":{"name":"Smolensk","x":1566.5,"y":1026.5},"VNO":{"name":"Vilnius","x":1057,"y":1119},"KUN":{"name":"Kaunas","x":922.6,"y":1093},"KLJ":{"name":"Klaipėda","x":656.4,"y":940.9},"SQQ":{"name":"Šiauliai","x":841.6,"y":940.6},"LPX":{"name":"Liepāja","x":630.5,"y":802.5},"VNT":{"name":"Ventspils","x":668.7,"y":635.9},"JUR":{"name":"Jūrmala","x":857.1,"y":720.9},"RIX":{"name":"Rīga","x":898.1,"y":729.5},"VAL":{"name":"Valmiera","x":1108.7,"y":572.3},"DGP":{"name":"Daugavpils","x":1204.2,"y":939.3},"REZ":{"name":"Rēzekne","x":1289.6,"y":810.2},"PSK":{"name":"Pskov","x":1357.3,"y":564.5},"NOV":{"name":"Novgorod","x":1533.5,"y":485.3},"LED":{"name":"St. Petersburg","x":1443.4,"y":285.1},"NAR":{"name":"Narva","x":1307.2,"y":328},"TAY":{"name":"Tartu","x":1213,"y":447.6},"PRN":{"name":"Pärnu","x":980.4,"y":422.8},"TLL":{"name":"Tallinn","x":1005.9,"y":288},"HEL":{"name":"Helsinki","x":1021.3,"y":205.5},"TKU":{"name":"Turku","x":798.3,"y":186},"TMP":{"name":"Tampere","x":926.5,"y":70},"MHQ":{"name":"Mariehamn","x":615.3,"y":252.2},"STO":{"name":"Stockholm","x":474.2,"y":372.9},"VBY":{"name":"Visby","x":459.3,"y":612.8},"JEL":{"name":"Jelgava","x":860.8,"y":807.6}},"routes":[{"id":0,"a":"OSL","b":"GOT","len":4,"color":"green","lane":0,"twin":null,"sea":false},{"id":1,"a":"OSL","b":"STO","len":6,"color":"red","lane":0,"twin":null,"sea":false},{"id":2,"a":"GOT","b":"STO","len":6,"color":"blue","lane":0,"twin":null,"sea":false},{"id":3,"a":"GOT","b":"CPH","len":4,"color":"white","lane":0,"twin":null,"sea":false},{"id":4,"a":"CPH","b":"HAM","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":5,"a":"CPH","b":"BER","len":6,"color":"gray","lane":0,"twin":null,"sea":true},{"id":6,"a":"CPH","b":"STO","len":6,"color":"black","lane":0,"twin":null,"sea":false},{"id":7,"a":"HAM","b":"BER","len":3,"color":"purple","lane":-1,"twin":8,"sea":false},{"id":8,"a":"HAM","b":"BER","len":3,"color":"orange","lane":1,"twin":7,"sea":false},{"id":9,"a":"HAM","b":"SZC","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":10,"a":"BER","b":"SZC","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":11,"a":"BER","b":"POZ","len":3,"color":"red","lane":-1,"twin":12,"sea":false},{"id":12,"a":"BER","b":"POZ","len":3,"color":"yellow","lane":1,"twin":11,"sea":false},{"id":13,"a":"SZC","b":"POZ","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":14,"a":"SZC","b":"GDA","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":15,"a":"POZ","b":"WAW","len":4,"color":"purple","lane":-1,"twin":16,"sea":false},{"id":16,"a":"POZ","b":"WAW","len":4,"color":"white","lane":1,"twin":15,"sea":false},{"id":17,"a":"POZ","b":"GDA","len":3,"color":"blue","lane":0,"twin":null,"sea":false},{"id":18,"a":"GDA","b":"WAW","len":5,"color":"orange","lane":0,"twin":null,"sea":false},{"id":19,"a":"GDA","b":"KGD","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":20,"a":"WAW","b":"BIA","len":2,"color":"black","lane":0,"twin":null,"sea":false},{"id":21,"a":"WAW","b":"LUB","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":22,"a":"WAW","b":"BRE","len":3,"color":"green","lane":0,"twin":null,"sea":false},{"id":23,"a":"LUB","b":"BRE","len":1,"color":"red","lane":0,"twin":null,"sea":false},{"id":24,"a":"BRE","b":"BIA","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":25,"a":"BRE","b":"MIN","len":6,"color":"purple","lane":0,"twin":null,"sea":false},{"id":26,"a":"KGD","b":"KLJ","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":27,"a":"KGD","b":"KUN","len":4,"color":"black","lane":0,"twin":null,"sea":false},{"id":28,"a":"KGD","b":"BIA","len":5,"color":"blue","lane":0,"twin":null,"sea":false},{"id":29,"a":"BIA","b":"VNO","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":30,"a":"BIA","b":"KUN","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":31,"a":"KUN","b":"VNO","len":2,"color":"yellow","lane":-1,"twin":32,"sea":false},{"id":32,"a":"KUN","b":"VNO","len":2,"color":"white","lane":1,"twin":31,"sea":false},{"id":33,"a":"KUN","b":"SQQ","len":2,"color":"blue","lane":0,"twin":null,"sea":false},{"id":34,"a":"KUN","b":"KLJ","len":4,"color":"green","lane":0,"twin":null,"sea":false},{"id":35,"a":"KLJ","b":"LPX","len":2,"color":"black","lane":0,"twin":null,"sea":false},{"id":36,"a":"KLJ","b":"SQQ","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":37,"a":"SQQ","b":"JEL","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":38,"a":"JEL","b":"RIX","len":1,"color":"white","lane":-1,"twin":39,"sea":false},{"id":39,"a":"JEL","b":"RIX","len":1,"color":"purple","lane":1,"twin":38,"sea":false},{"id":40,"a":"JEL","b":"JUR","len":1,"color":"red","lane":0,"twin":null,"sea":false},{"id":41,"a":"SQQ","b":"LPX","len":4,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":42,"a":"LPX","b":"VNT","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":43,"a":"VNT","b":"JUR","len":3,"color":"green","lane":0,"twin":null,"sea":false},{"id":44,"a":"JUR","b":"RIX","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":45,"a":"VNT","b":"VBY","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":46,"a":"VBY","b":"STO","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":47,"a":"VBY","b":"GDA","len":6,"color":"gray","lane":0,"twin":null,"sea":true},{"id":48,"a":"RIX","b":"VAL","len":4,"color":"blue","lane":-1,"twin":49,"sea":false},{"id":49,"a":"RIX","b":"VAL","len":4,"color":"red","lane":1,"twin":48,"sea":false},{"id":50,"a":"RIX","b":"DGP","len":6,"color":"orange","lane":0,"twin":null,"sea":false},{"id":51,"a":"RIX","b":"PRN","len":5,"color":"green","lane":0,"twin":null,"sea":false},{"id":52,"a":"VAL","b":"TAY","len":2,"color":"white","lane":0,"twin":null,"sea":false},{"id":53,"a":"VAL","b":"PRN","len":3,"color":"purple","lane":0,"twin":null,"sea":false},{"id":54,"a":"PRN","b":"TLL","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":55,"a":"TLL","b":"TAY","len":4,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":56,"a":"TLL","b":"NAR","len":4,"color":"blue","lane":0,"twin":null,"sea":false},{"id":57,"a":"TLL","b":"HEL","len":1,"color":"orange","lane":-1,"twin":58,"sea":true},{"id":58,"a":"TLL","b":"HEL","len":1,"color":"purple","lane":1,"twin":57,"sea":true},{"id":59,"a":"TAY","b":"NAR","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":60,"a":"TAY","b":"PSK","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":61,"a":"NAR","b":"LED","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":62,"a":"PSK","b":"NOV","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":63,"a":"NOV","b":"LED","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":64,"a":"PSK","b":"REZ","len":4,"color":"purple","lane":0,"twin":null,"sea":false},{"id":65,"a":"REZ","b":"DGP","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":66,"a":"REZ","b":"VAL","len":4,"color":"black","lane":0,"twin":null,"sea":false},{"id":67,"a":"REZ","b":"VIT","len":4,"color":"orange","lane":0,"twin":null,"sea":false},{"id":68,"a":"DGP","b":"VNO","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":69,"a":"DGP","b":"VIT","len":4,"color":"orange","lane":0,"twin":null,"sea":false},{"id":70,"a":"VNO","b":"MIN","len":3,"color":"black","lane":-1,"twin":71,"sea":false},{"id":71,"a":"VNO","b":"MIN","len":3,"color":"orange","lane":1,"twin":70,"sea":false},{"id":72,"a":"MIN","b":"VIT","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":73,"a":"MIN","b":"SMO","len":5,"color":"white","lane":0,"twin":null,"sea":false},{"id":74,"a":"VIT","b":"SMO","len":1,"color":"green","lane":0,"twin":null,"sea":false},{"id":75,"a":"NOV","b":"VIT","len":6,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":76,"a":"HEL","b":"LED","len":6,"color":"black","lane":-1,"twin":77,"sea":false},{"id":77,"a":"HEL","b":"LED","len":6,"color":"green","lane":1,"twin":76,"sea":false},{"id":78,"a":"HEL","b":"TMP","len":2,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":79,"a":"HEL","b":"TKU","len":3,"color":"white","lane":0,"twin":null,"sea":false},{"id":80,"a":"TKU","b":"TMP","len":2,"color":"blue","lane":0,"twin":null,"sea":false},{"id":81,"a":"TKU","b":"MHQ","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":82,"a":"MHQ","b":"STO","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":83,"a":"TMP","b":"LED","len":6,"color":"white","lane":0,"twin":null,"sea":false},{"id":84,"a":"DGP","b":"KUN","len":5,"color":"purple","lane":0,"twin":null,"sea":false},{"id":85,"a":"JEL","b":"DGP","len":5,"color":"yellow","lane":0,"twin":null,"sea":false}],"tickets":[{"id":0,"a":"LED","b":"TKU","pts":8,"long":false},{"id":1,"a":"VNO","b":"JEL","pts":6,"long":false},{"id":2,"a":"REZ","b":"NOV","pts":7,"long":false},{"id":3,"a":"SZC","b":"STO","pts":12,"long":false},{"id":4,"a":"KLJ","b":"PRN","pts":11,"long":false},{"id":5,"a":"BIA","b":"SQQ","pts":5,"long":false},{"id":6,"a":"BRE","b":"RIX","pts":9,"long":false},{"id":7,"a":"MIN","b":"JUR","pts":10,"long":false},{"id":8,"a":"WAW","b":"GDA","pts":5,"long":false},{"id":9,"a":"LUB","b":"VNT","pts":13,"long":false},{"id":10,"a":"TLL","b":"VBY","pts":13,"long":false},{"id":11,"a":"TAY","b":"HEL","pts":5,"long":false},{"id":12,"a":"LPX","b":"MHQ","pts":11,"long":false},{"id":13,"a":"KGD","b":"DGP","pts":9,"long":false},{"id":14,"a":"VIT","b":"RIX","pts":10,"long":false},{"id":15,"a":"LUB","b":"SMO","pts":12,"long":false},{"id":16,"a":"OSL","b":"TKU","pts":12,"long":false},{"id":17,"a":"HAM","b":"VNO","pts":13,"long":false},{"id":18,"a":"DGP","b":"LED","pts":12,"long":false},{"id":19,"a":"POZ","b":"SQQ","pts":9,"long":false},{"id":20,"a":"REZ","b":"TAY","pts":6,"long":false},{"id":21,"a":"SZC","b":"LPX","pts":8,"long":false},{"id":22,"a":"GOT","b":"STO","pts":6,"long":false},{"id":23,"a":"BIA","b":"MIN","pts":7,"long":false},{"id":24,"a":"BRE","b":"VBY","pts":13,"long":false},{"id":25,"a":"WAW","b":"KGD","pts":6,"long":false},{"id":26,"a":"VIT","b":"KLJ","pts":13,"long":false},{"id":27,"a":"HEL","b":"JEL","pts":9,"long":false},{"id":28,"a":"NAR","b":"PRN","pts":6,"long":false},{"id":29,"a":"VAL","b":"MHQ","pts":12,"long":false},{"id":30,"a":"VNT","b":"PSK","pts":13,"long":false},{"id":31,"a":"JUR","b":"TMP","pts":11,"long":false},{"id":32,"a":"CPH","b":"GDA","pts":10,"long":false},{"id":33,"a":"BER","b":"KUN","pts":9,"long":false},{"id":34,"a":"CPH","b":"NAR","pts":20,"long":true},{"id":35,"a":"HAM","b":"VAL","pts":19,"long":true},{"id":36,"a":"POZ","b":"SMO","pts":18,"long":true},{"id":37,"a":"BER","b":"TMP","pts":20,"long":true},{"id":38,"a":"OSL","b":"KUN","pts":20,"long":true},{"id":39,"a":"GOT","b":"PSK","pts":23,"long":true}],"sea":[[[8,503.6],[67.5,474.6],[89.2,386.5],[96.8,448.1],[107.7,481.8],[120.5,564.3],[129.2,631.3],[148.9,712],[173.1,775.7],[167.3,813.3],[173.7,851.4],[185.6,889.9],[200,922.4],[249.2,924.4],[255.9,884.2],[272.8,833.2],[329.5,837.8],[358.1,769.4],[363.1,668.7],[372.3,582.4],[397.6,482.3],[463.1,417.9],[490.9,373.6],[533.3,291.1],[518.8,235.8],[456.8,214.1],[464.6,127.3],[487.8,52.9],[765,13.8],[751.8,82.8],[734.8,145.8],[754.3,185.8],[791.1,197.7],[841.1,248.1],[939,219.3],[1022.4,213.2],[1110.5,190.1],[1190.8,186.6],[1303.6,190.9],[1383.8,249.3],[1439.9,286.8],[1354.9,275.6],[1290.3,313.8],[1210.2,305.9],[1075.3,277.5],[1005.9,286.8],[885.3,321.2],[873.9,373.4],[884.3,406.2],[980.2,432.8],[965.8,497.2],[946.8,613],[897.7,704.9],[858.1,712],[809.5,686.3],[755.4,592.7],[761.4,553.4],[698,596.2],[669.2,630.2],[633.2,712],[628.5,804.1],[643.2,892.3],[654.4,942],[653.8,1001],[628.9,1040.3],[588.2,1043.1],[578.5,1098.9],[519.9,1093.8],[505.6,1046.8],[408.9,1028.8],[360.6,1075.8],[290.8,1104.5],[246.6,1079.4],[218.9,1016.1],[176.6,1027.4],[111,1068.7],[100.1,1033.5],[69,1017.9],[53.1,964.9],[62.7,879],[55.3,813.5],[72,772.3],[58,712],[72.6,625.2],[41,646.7],[22.8,694.3],[1.1,700.3]]],"islands":[[[98.2,870],[132.9,830],[163.3,831.9],[168.4,882.1],[160.1,930.1],[136.6,957.3],[106.7,930.3]],[[43.3,889.1],[71.7,879.7],[87.5,916.5],[80.6,945],[53.1,936.3]],[[100.4,964.7],[142.4,969.9],[154.2,995],[112.3,995.2]],[[449.8,642.6],[462.6,573.2],[511.6,559.7],[492.9,663.8],[457,727.6]],[[355.2,826],[382.2,660.8],[390.2,667.8],[360.6,826.5]],[[585.9,269.3],[602,220.4],[647.7,212.6],[638.2,262.1]],[[709.4,471.3],[752.1,418.7],[853.7,409.8],[804.3,469.1],[741.1,521.9]],[[743.3,378.6],[800.5,343.3],[831.5,371.7],[781.5,399.5]],[[272.9,962.8],[298.8,940.9],[300.2,979.3]]],"lakes":[[[1237.5,364.8],[1295.9,382],[1321.5,480.5],[1314,552.3],[1281.4,537.9],[1279.3,457.1]],[[1447.9,278.8],[1464.3,169.7],[1544.1,152.9],[1593.8,238.2],[1547.7,298.2],[1488.6,298.6]]]};</script>
+<script>const MAP = {"W":1637,"H":1537,"cities":{"OSL":{"name":"Oslo","x":98.1,"y":367.3},"GOT":{"name":"Göteborg","x":135,"y":623.6},"CPH":{"name":"København","x":166.8,"y":878.2},"HAM":{"name":"Hamburg","x":70,"y":1111.6},"BER":{"name":"Berlin","x":253.7,"y":1254.1},"SZC":{"name":"Szczecin","x":297.6,"y":1164.7},"POZ":{"name":"Poznań","x":453.2,"y":1303.8},"WAW":{"name":"Warszawa","x":724.2,"y":1364.6},"LUB":{"name":"Lublin","x":846.5,"y":1467.3},"GDA":{"name":"Gdańsk","x":517.8,"y":1099.6},"KGD":{"name":"Königsberg","x":636.5,"y":1077.2},"BIA":{"name":"Białystok","x":874.9,"y":1288.6},"BRE":{"name":"Brest","x":923,"y":1393.2},"MIN":{"name":"Minsk","x":1242.3,"y":1192.2},"VIT":{"name":"Vitebsk","x":1462.1,"y":991.1},"SMO":{"name":"Smolensk","x":1566.5,"y":1026.5},"VNO":{"name":"Vilnius","x":1057,"y":1119},"KUN":{"name":"Kaunas","x":922.6,"y":1093},"KLJ":{"name":"Klaipėda","x":656.4,"y":940.9},"SQQ":{"name":"Šiauliai","x":841.6,"y":940.6},"LPX":{"name":"Liepāja","x":630.5,"y":802.5},"VNT":{"name":"Ventspils","x":668.7,"y":635.9},"JUR":{"name":"Jūrmala","x":857.1,"y":720.9},"RIX":{"name":"Rīga","x":898.1,"y":729.5},"VAL":{"name":"Valmiera","x":1108.7,"y":572.3},"DGP":{"name":"Daugavpils","x":1204.2,"y":939.3},"REZ":{"name":"Rēzekne","x":1289.6,"y":810.2},"PSK":{"name":"Pskov","x":1357.3,"y":564.5},"NOV":{"name":"Novgorod","x":1533.5,"y":485.3},"LED":{"name":"St. Petersburg","x":1443.4,"y":285.1},"NAR":{"name":"Narva","x":1307.2,"y":328},"TAY":{"name":"Tartu","x":1213,"y":447.6},"PRN":{"name":"Pärnu","x":980.4,"y":422.8},"TLL":{"name":"Tallinn","x":1005.9,"y":288},"HEL":{"name":"Helsinki","x":1021.3,"y":205.5},"TKU":{"name":"Turku","x":798.3,"y":186},"TMP":{"name":"Tampere","x":926.5,"y":70},"MHQ":{"name":"Mariehamn","x":615.3,"y":252.2},"STO":{"name":"Stockholm","x":474.2,"y":372.9},"VBY":{"name":"Visby","x":459.3,"y":612.8},"JEL":{"name":"Jelgava","x":860.8,"y":807.6},"VYB":{"name":"Vyborg","x":1318.4,"y":175.8}},"routes":[{"id":0,"a":"OSL","b":"GOT","len":4,"color":"purple","lane":0,"twin":null,"sea":false},{"id":1,"a":"OSL","b":"STO","len":6,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":2,"a":"GOT","b":"STO","len":6,"color":"red","lane":0,"twin":null,"sea":false},{"id":3,"a":"GOT","b":"CPH","len":4,"color":"white","lane":0,"twin":null,"sea":false},{"id":4,"a":"CPH","b":"HAM","len":4,"color":"green","lane":0,"twin":null,"sea":false},{"id":5,"a":"CPH","b":"BER","len":6,"color":"gray","lane":0,"twin":null,"sea":true},{"id":6,"a":"CPH","b":"STO","len":6,"color":"orange","lane":0,"twin":null,"sea":false},{"id":7,"a":"HAM","b":"BER","len":3,"color":"blue","lane":-1,"twin":8,"sea":false},{"id":8,"a":"HAM","b":"BER","len":3,"color":"white","lane":1,"twin":7,"sea":false},{"id":9,"a":"HAM","b":"SZC","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":10,"a":"BER","b":"SZC","len":1,"color":"orange","lane":0,"twin":null,"sea":false},{"id":11,"a":"BER","b":"POZ","len":3,"color":"purple","lane":-1,"twin":12,"sea":false},{"id":12,"a":"BER","b":"POZ","len":3,"color":"black","lane":1,"twin":11,"sea":false},{"id":13,"a":"SZC","b":"POZ","len":3,"color":"red","lane":0,"twin":null,"sea":false},{"id":14,"a":"SZC","b":"GDA","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":15,"a":"POZ","b":"WAW","len":4,"color":"green","lane":-1,"twin":16,"sea":false},{"id":16,"a":"POZ","b":"WAW","len":4,"color":"yellow","lane":1,"twin":15,"sea":false},{"id":17,"a":"POZ","b":"GDA","len":3,"color":"green","lane":0,"twin":null,"sea":false},{"id":18,"a":"GDA","b":"WAW","len":5,"color":"black","lane":0,"twin":null,"sea":false},{"id":19,"a":"GDA","b":"KGD","len":1,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":20,"a":"WAW","b":"BIA","len":2,"color":"purple","lane":0,"twin":null,"sea":false},{"id":21,"a":"WAW","b":"LUB","len":2,"color":"white","lane":0,"twin":null,"sea":false},{"id":22,"a":"WAW","b":"BRE","len":3,"color":"orange","lane":0,"twin":null,"sea":false},{"id":23,"a":"LUB","b":"BRE","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":24,"a":"BRE","b":"BIA","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":25,"a":"BRE","b":"MIN","len":6,"color":"white","lane":0,"twin":null,"sea":false},{"id":26,"a":"KGD","b":"KLJ","len":2,"color":"green","lane":0,"twin":null,"sea":false},{"id":27,"a":"KGD","b":"KUN","len":4,"color":"orange","lane":0,"twin":null,"sea":false},{"id":28,"a":"KGD","b":"BIA","len":5,"color":"white","lane":0,"twin":null,"sea":false},{"id":29,"a":"BIA","b":"VNO","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":30,"a":"BIA","b":"KUN","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":31,"a":"KUN","b":"VNO","len":2,"color":"purple","lane":-1,"twin":32,"sea":false},{"id":32,"a":"KUN","b":"VNO","len":2,"color":"yellow","lane":1,"twin":31,"sea":false},{"id":33,"a":"KUN","b":"SQQ","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":34,"a":"KUN","b":"KLJ","len":4,"color":"black","lane":0,"twin":null,"sea":false},{"id":35,"a":"KLJ","b":"LPX","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":36,"a":"KLJ","b":"SQQ","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":37,"a":"SQQ","b":"JEL","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":38,"a":"JEL","b":"RIX","len":1,"color":"blue","lane":-1,"twin":39,"sea":false},{"id":39,"a":"JEL","b":"RIX","len":1,"color":"orange","lane":1,"twin":38,"sea":false},{"id":40,"a":"JEL","b":"JUR","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":41,"a":"SQQ","b":"LPX","len":4,"color":"blue","lane":0,"twin":null,"sea":false},{"id":42,"a":"LPX","b":"VNT","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":43,"a":"VNT","b":"JUR","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":44,"a":"JUR","b":"RIX","len":1,"color":"orange","lane":0,"twin":null,"sea":false},{"id":45,"a":"VNT","b":"VBY","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":46,"a":"VBY","b":"STO","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":47,"a":"VBY","b":"GDA","len":6,"color":"gray","lane":0,"twin":null,"sea":true},{"id":48,"a":"RIX","b":"VAL","len":4,"color":"white","lane":-1,"twin":49,"sea":false},{"id":49,"a":"RIX","b":"VAL","len":4,"color":"yellow","lane":1,"twin":48,"sea":false},{"id":50,"a":"RIX","b":"DGP","len":6,"color":"black","lane":0,"twin":null,"sea":false},{"id":51,"a":"RIX","b":"PRN","len":5,"color":"purple","lane":0,"twin":null,"sea":false},{"id":52,"a":"VAL","b":"TAY","len":2,"color":"red","lane":0,"twin":null,"sea":false},{"id":53,"a":"VAL","b":"PRN","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":54,"a":"PRN","b":"TLL","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":55,"a":"TLL","b":"TAY","len":4,"color":"black","lane":0,"twin":null,"sea":false},{"id":56,"a":"TLL","b":"NAR","len":4,"color":"blue","lane":0,"twin":null,"sea":false},{"id":57,"a":"TLL","b":"HEL","len":1,"color":"red","lane":-1,"twin":58,"sea":true},{"id":58,"a":"TLL","b":"HEL","len":1,"color":"yellow","lane":1,"twin":57,"sea":true},{"id":59,"a":"TAY","b":"NAR","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":60,"a":"TAY","b":"PSK","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":61,"a":"NAR","b":"LED","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":62,"a":"PSK","b":"NOV","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":63,"a":"NOV","b":"LED","len":3,"color":"gray","lane":0,"twin":null,"sea":false},{"id":64,"a":"PSK","b":"REZ","len":4,"color":"purple","lane":0,"twin":null,"sea":false},{"id":65,"a":"REZ","b":"DGP","len":2,"color":"green","lane":0,"twin":null,"sea":false},{"id":66,"a":"REZ","b":"VAL","len":4,"color":"orange","lane":0,"twin":null,"sea":false},{"id":67,"a":"REZ","b":"VIT","len":4,"color":"red","lane":0,"twin":null,"sea":false},{"id":68,"a":"DGP","b":"VNO","len":3,"color":"white","lane":0,"twin":null,"sea":false},{"id":69,"a":"DGP","b":"VIT","len":4,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":70,"a":"VNO","b":"MIN","len":3,"color":"blue","lane":-1,"twin":71,"sea":false},{"id":71,"a":"VNO","b":"MIN","len":3,"color":"black","lane":1,"twin":70,"sea":false},{"id":72,"a":"MIN","b":"VIT","len":4,"color":"green","lane":0,"twin":null,"sea":false},{"id":73,"a":"MIN","b":"SMO","len":5,"color":"yellow","lane":0,"twin":null,"sea":false},{"id":74,"a":"VIT","b":"SMO","len":1,"color":"gray","lane":0,"twin":null,"sea":false},{"id":75,"a":"NOV","b":"VIT","len":6,"color":"purple","lane":0,"twin":null,"sea":false},{"id":76,"a":"HEL","b":"LED","len":6,"color":"blue","lane":-1,"twin":77,"sea":false},{"id":77,"a":"HEL","b":"LED","len":6,"color":"orange","lane":1,"twin":76,"sea":false},{"id":78,"a":"HEL","b":"TMP","len":2,"color":"purple","lane":0,"twin":null,"sea":false},{"id":79,"a":"HEL","b":"TKU","len":3,"color":"green","lane":0,"twin":null,"sea":false},{"id":80,"a":"TKU","b":"TMP","len":2,"color":"gray","lane":0,"twin":null,"sea":false},{"id":81,"a":"TKU","b":"MHQ","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":82,"a":"MHQ","b":"STO","len":3,"color":"gray","lane":0,"twin":null,"sea":true},{"id":83,"a":"TMP","b":"VYB","len":6,"color":"green","lane":0,"twin":null,"sea":false},{"id":84,"a":"VYB","b":"LED","len":2,"color":"red","lane":0,"twin":null,"sea":false},{"id":85,"a":"DGP","b":"KUN","len":5,"color":"blue","lane":0,"twin":null,"sea":false},{"id":86,"a":"JEL","b":"DGP","len":5,"color":"red","lane":0,"twin":null,"sea":false}],"tickets":[{"id":0,"a":"KGD","b":"REZ","pts":11,"long":false},{"id":1,"a":"SZC","b":"JEL","pts":11,"long":false},{"id":2,"a":"SQQ","b":"STO","pts":12,"long":false},{"id":3,"a":"NOV","b":"VYB","pts":5,"long":false},{"id":4,"a":"VNT","b":"TLL","pts":11,"long":false},{"id":5,"a":"SMO","b":"JUR","pts":11,"long":false},{"id":6,"a":"BER","b":"LPX","pts":9,"long":false},{"id":7,"a":"VIT","b":"PRN","pts":11,"long":false},{"id":8,"a":"BIA","b":"PSK","pts":13,"long":false},{"id":9,"a":"RIX","b":"LED","pts":10,"long":false},{"id":10,"a":"GDA","b":"VAL","pts":13,"long":false},{"id":11,"a":"KLJ","b":"VBY","pts":7,"long":false},{"id":12,"a":"BRE","b":"VNO","pts":5,"long":false},{"id":13,"a":"CPH","b":"TKU","pts":12,"long":false},{"id":14,"a":"SZC","b":"DGP","pts":13,"long":false},{"id":15,"a":"OSL","b":"STO","pts":6,"long":false},{"id":16,"a":"HEL","b":"JEL","pts":9,"long":false},{"id":17,"a":"BER","b":"WAW","pts":7,"long":false},{"id":18,"a":"NAR","b":"PRN","pts":6,"long":false},{"id":19,"a":"LUB","b":"KUN","pts":5,"long":false},{"id":20,"a":"SQQ","b":"VNT","pts":6,"long":false},{"id":21,"a":"RIX","b":"MHQ","pts":13,"long":false},{"id":22,"a":"SMO","b":"VYB","pts":12,"long":false},{"id":23,"a":"GDA","b":"JUR","pts":9,"long":false},{"id":24,"a":"REZ","b":"TKU","pts":13,"long":false},{"id":25,"a":"KGD","b":"VIT","pts":13,"long":false},{"id":26,"a":"BIA","b":"MIN","pts":7,"long":false},{"id":27,"a":"HAM","b":"LPX","pts":11,"long":false},{"id":28,"a":"VNO","b":"TAY","pts":11,"long":false},{"id":29,"a":"CPH","b":"POZ","pts":9,"long":false},{"id":30,"a":"NOV","b":"TLL","pts":9,"long":false},{"id":31,"a":"KLJ","b":"DGP","pts":9,"long":false},{"id":32,"a":"GOT","b":"VBY","pts":9,"long":false},{"id":33,"a":"BRE","b":"VAL","pts":13,"long":false},{"id":34,"a":"WAW","b":"HEL","pts":18,"long":true},{"id":35,"a":"MIN","b":"MHQ","pts":22,"long":true},{"id":36,"a":"HAM","b":"TAY","pts":21,"long":true},{"id":37,"a":"GOT","b":"KUN","pts":19,"long":true},{"id":38,"a":"LUB","b":"NAR","pts":18,"long":true},{"id":39,"a":"POZ","b":"TMP","pts":20,"long":true}],"sea":[[[8,503.6],[67.5,474.6],[89.2,386.5],[96.8,448.1],[107.7,481.8],[120.5,564.3],[129.2,631.3],[148.9,712],[173.1,775.7],[167.3,813.3],[173.7,851.4],[185.6,889.9],[200,922.4],[249.2,924.4],[255.9,884.2],[272.8,833.2],[329.5,837.8],[358.1,769.4],[363.1,668.7],[372.3,582.4],[397.6,482.3],[463.1,417.9],[490.9,373.6],[533.3,291.1],[518.8,235.8],[456.8,214.1],[464.6,127.3],[487.8,52.9],[765,13.8],[751.8,82.8],[734.8,145.8],[754.3,185.8],[791.1,197.7],[841.1,248.1],[939,219.3],[1022.4,213.2],[1110.5,190.1],[1190.8,186.6],[1303.6,190.9],[1383.8,249.3],[1439.9,286.8],[1354.9,275.6],[1290.3,313.8],[1210.2,305.9],[1075.3,277.5],[1005.9,286.8],[885.3,321.2],[873.9,373.4],[884.3,406.2],[980.2,432.8],[965.8,497.2],[946.8,613],[897.7,704.9],[858.1,712],[809.5,686.3],[755.4,592.7],[761.4,553.4],[698,596.2],[669.2,630.2],[633.2,712],[628.5,804.1],[643.2,892.3],[654.4,942],[653.8,1001],[628.9,1040.3],[588.2,1043.1],[578.5,1098.9],[519.9,1093.8],[505.6,1046.8],[408.9,1028.8],[360.6,1075.8],[290.8,1104.5],[246.6,1079.4],[218.9,1016.1],[176.6,1027.4],[111,1068.7],[100.1,1033.5],[69,1017.9],[53.1,964.9],[62.7,879],[55.3,813.5],[72,772.3],[58,712],[72.6,625.2],[41,646.7],[22.8,694.3],[1.1,700.3]]],"islands":[[[98.2,870],[132.9,830],[163.3,831.9],[168.4,882.1],[160.1,930.1],[136.6,957.3],[106.7,930.3]],[[43.3,889.1],[71.7,879.7],[87.5,916.5],[80.6,945],[53.1,936.3]],[[100.4,964.7],[142.4,969.9],[154.2,995],[112.3,995.2]],[[449.8,642.6],[462.6,573.2],[511.6,559.7],[492.9,663.8],[457,727.6]],[[355.2,826],[382.2,660.8],[390.2,667.8],[360.6,826.5]],[[585.9,269.3],[602,220.4],[647.7,212.6],[638.2,262.1]],[[709.4,471.3],[752.1,418.7],[853.7,409.8],[804.3,469.1],[741.1,521.9]],[[743.3,378.6],[800.5,343.3],[831.5,371.7],[781.5,399.5]],[[272.9,962.8],[298.8,940.9],[300.2,979.3]]],"lakes":[[[1237.5,364.8],[1295.9,382],[1321.5,480.5],[1314,552.3],[1281.4,537.9],[1279.3,457.1]],[[1447.9,278.8],[1464.3,169.7],[1544.1,152.9],[1593.8,238.2],[1547.7,298.2],[1488.6,298.6]]]};</script>
 <script>// Amber Line rules engine — pure, host-authoritative. Works in browser and node.
 const Engine = (function () {
   const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'black', 'white'];
@@ -209,6 +229,17 @@ const Engine = (function () {
     if (g.players.length >= 5) throw new Error('Game is full (5 players)');
     g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, hand: emptyHand(),
       tickets: [], pending: null, trains: TRAINS, score: 0, online: true });
+  }
+
+  // After game over: back to the lobby with the same (still connected) players. Mutates g in place.
+  function rematch(g) {
+    if (g.phase !== 'over') throw new Error('Game is not over yet');
+    const keep = g.players.filter(p => p.online);
+    const fresh = newGame();
+    for (const k in g) delete g[k];
+    Object.assign(g, fresh);
+    keep.forEach(p => addPlayer(g, p.id, p.name, p.token));
+    log(g, 'Rematch! Back in the waiting room.');
   }
 
   function drawCard(g) {
@@ -446,7 +477,7 @@ const Engine = (function () {
     };
   }
 
-  return { COLORS, ROUTE_PTS, PLAYER_COLORS, setMap, newGame, addPlayer, start, act, view, payOptions, routeBlocked, connected, longestPath };
+  return { COLORS, ROUTE_PTS, PLAYER_COLORS, setMap, newGame, addPlayer, start, rematch, act, view, payOptions, routeBlocked, connected, longestPath };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 </script>
@@ -618,6 +649,7 @@ function buildBoard(){
   const defs = el('defs',{},svg);
   defs.innerHTML = `<pattern id="waves" width="60" height="30" patternUnits="userSpaceOnUse"><path d="M0 15 Q15 8 30 15 T60 15" fill="none" stroke="#ffffff22" stroke-width="2"/></pattern>
    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".35"/></filter>
+   <filter id="glow" x="-20%" y="-30%" width="140%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#fff2a8" flood-opacity=".95"/></filter>
    <radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#3a2a10" stop-opacity=".35"/></radialGradient>`;
   el('rect',{x:-2000,y:-2000,width:MAP.W+4000,height:MAP.H+4000,fill:'#d9cfb2'},svg);
   el('rect',{x:0,y:0,width:MAP.W,height:MAP.H,fill:'#eadfc2'},svg);
@@ -634,12 +666,16 @@ function buildBoard(){
     const off = r.lane*10, start=17, end=D-17, usable=end-start, seg=usable/r.len, gap=Math.min(4, seg*0.12);
     const ang = Math.atan2(dy,dx)*180/Math.PI;
     const g = el('g',{class:'route','data-id':r.id, filter:'url(#shadow)'},rg);
+    const line = {x1:A.x+ux*start+nx*off,y1:A.y+uy*start+ny*off,x2:A.x+ux*end+nx*off,y2:A.y+uy*end+ny*off};
     // hit area
-    el('line',{x1:A.x+ux*start+nx*off,y1:A.y+uy*start+ny*off,x2:A.x+ux*end+nx*off,y2:A.y+uy*end+ny*off,stroke:'transparent','stroke-width':22},g);
+    el('line',{...line,stroke:'transparent','stroke-width':22},g);
+    // dark bed shown under claimed routes: joins the cars into one solid train
+    el('line',{...line,class:'bed'},g);
     for(let i=0;i<r.len;i++){
       const cx = A.x + ux*(start+seg*(i+.5)) + nx*off, cy = A.y + uy*(start+seg*(i+.5)) + ny*off;
       el('rect',{class:'seg',x:cx-(seg-gap)/2,y:cy-8,width:seg-gap,height:16,rx:2.5,fill:CARD_HEX[r.color],
         transform:`rotate(${ang} ${cx} ${cy})`, 'stroke-dasharray': r.sea ? '5 3' : 'none'},g);
+      el('circle',{class:'dot',cx,cy,r:4},g); // white token on each claimed car
     }
     g.addEventListener('click', e=>{ if(dragMoved) return; onRouteClick(r.id); });
     routeEls[r.id]=g;
@@ -658,10 +694,15 @@ function buildBoard(){
 function paintRoutes(){
   if(!V) return;
   const me = V.players.find(p=>p.id===V.me);
+  const canClaim = myTurn() && !V.drawn && me && !me.pending;
+  const fakeG = { claimed:V.claimed, players:V.players };
   for(const r of MAP.routes){
     const g = routeEls[r.id]; const owner = V.claimed[r.id];
     const segs = g.querySelectorAll('.seg');
     g.classList.toggle('taken', owner!==undefined);
+    const afford = canClaim && owner===undefined && !Engine.routeBlocked(fakeG, r, me) && Engine.payOptions(me, r).length>0;
+    g.classList.toggle('afford', afford);
+    g.setAttribute('filter', afford ? 'url(#glow)' : 'url(#shadow)');
     if(owner!==undefined){
       const p=V.players.find(p=>p.id===owner);
       segs.forEach(s=>{ s.setAttribute('fill', p?p.color:'#777'); s.setAttribute('stroke-dasharray','none'); });
@@ -703,6 +744,8 @@ svg.addEventListener('pointermove', e=>{
 });
 const up = e=>{ pointers.delete(e.pointerId); svg.classList.remove('dragging'); if(pointers.size<2) pinchD=0; if(pointers.size===1){ const p=[...pointers.values()][0]; dragStart={x:p.x,y:p.y,vb:{...vb}}; } setTimeout(()=>{ if(!pointers.size) dragMoved=false; },0); };
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+$('legend').innerHTML = '<span style="margin-right:4px">Points</span>' + Object.entries(Engine.ROUTE_PTS).map(([len,pts])=>
+  `<div class="lg"><span>${len}</span><span class="cars">${'<i></i>'.repeat(+len)}</span><b>${pts}</b></div>`).join('');
 $('zin').onclick=()=>zoomAt(1/1.3); $('zout').onclick=()=>zoomAt(1.3); $('zfit').onclick=fit;
 
 // ---------------- UI ----------------
@@ -715,7 +758,13 @@ function ticketDone(id){ const t=MAP.tickets[id]; return Engine.connected({claim
 
 function render(){
   if(!V) return;
-  if(V.phase==='lobby'){ renderLobby(); return; }
+  if(V.phase==='lobby'){
+    // also reached after a rematch: clear leftovers from the previous game
+    if(modalKind) closeModal();
+    closePick(); lastSeq=-1; lastClaimed={}; prevTurn=false; prevFinal=null;
+    Object.values(routeEls).forEach(g=>g.classList.remove('fresh'));
+    renderLobby(); return;
+  }
   if($('game').classList.contains('hidden')){ show('game'); if(!svg.childNodes.length) buildBoard(); }
   $('roomCode').textContent = 'Room '+(NET.code||'');
   paintRoutes();
@@ -752,11 +801,39 @@ function render(){
     return `<div class="ticket ${t.long?'long':''} ${ok?'ok':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${ok?'✓ connected':t.long?'long route':'not yet connected'}</div><div class="pts">${t.pts}</div></div>`; }).join('') || '<span style="color:var(--muted)">No tickets yet</span>';
   $('tix').querySelectorAll('.ticket').forEach(d=>{ const t=MAP.tickets[d.dataset.t];
     d.onmouseenter=()=>highlight([t.a,t.b]); d.onmouseleave=()=>highlight([]); d.onclick=()=>highlight([t.a,t.b]); });
-  // modals
+  $('btnAgain').classList.toggle('hidden', !(V.phase==='over' && NET.role==='host'));
+  // ticket picker (docked panel, never over the map) / results
   if(me.pending) showTicketPick(me.pending, V.phase==='setup'?2:1);
-  else if(V.phase==='over') showResults();
-  else if(modalKind==='tickets') closeModal();
+  else closePick();
+  if(V.phase==='over') showResults();
+  playCues(me);
   lastSeq = V.seq;
+}
+
+// ---------------- SOUNDS ----------------
+// Synthesised with Web Audio (no files). Browsers only allow audio after a user gesture, so unlock on first input.
+let AC=null;
+function audio(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; } } if(AC.state==='suspended') AC.resume(); return AC; }
+['pointerdown','keydown'].forEach(ev=>window.addEventListener(ev, ()=>audio(), {once:true, capture:true}));
+function tone(freq, at, dur, vol, type){
+  const ac=AC; if(!ac || ac.state!=='running') return;
+  const t=ac.currentTime+at, o=ac.createOscillator(), g=ac.createGain();
+  o.type=type||'sine'; o.frequency.value=freq;
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur+0.05);
+}
+const SOUND = {
+  turn(){ tone(1318.5,0,0.9,0.18); tone(2637,0,0.5,0.04); },                                   // single bell "ding"
+  final(){ [523.25,659.25,783.99].forEach((f,i)=>tone(f,i*0.16,0.5,0.14,'triangle')); tone(1046.5,0.48,0.9,0.14,'triangle'); }, // rising 4-note call
+};
+let prevTurn=false, prevFinal=null;
+function playCues(){
+  const mine = !!myTurn(), fin = V.phase==='play' ? V.finalTurnsLeft : null;
+  if(lastSeq>=0){ // not on the first render (joining / resuming mid-game)
+    if(fin!==null && prevFinal===null) SOUND.final();
+    else if(mine && !prevTurn) SOUND.turn();
+  }
+  prevTurn=mine; prevFinal=fin;
 }
 
 let modalKind=null;
@@ -765,18 +842,28 @@ function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); highl
 $('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && (modalKind==='claim'||modalKind==='rules'||modalKind==='results')) closeModal(); });
 
 let pickSel = null, pickKey='';
+function selCities(){ const s=[]; pickSel && pickSel.forEach(id=>{ const t=MAP.tickets[id]; s.push(t.a,t.b); }); return s; }
 function showTicketPick(ids, min){
   const key = ids.join(',');
-  if(modalKind==='tickets' && pickKey===key) return;
-  pickKey=key; pickSel=new Set(ids);
-  openModal('tickets', `<h2>Destination tickets</h2><div class="note" style="margin-top:4px">Keep at least ${min}. Completed tickets score their points, unfinished ones subtract them. Tap to select / unselect.</div>
-    <div class="tixpick">${ids.map(id=>{const t=MAP.tickets[id]; return `<div class="ticket pick sel ${t.long?'long':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${t.long?'long route':''}</div><div class="pts">${t.pts}</div></div>`;}).join('')}</div>
-    <button class="primary" id="keepBtn" style="width:100%;margin-top:14px">Keep selected</button>`);
-  $('modalBox').querySelectorAll('.ticket').forEach(d=>{ const id=+d.dataset.t, t=MAP.tickets[id];
-    d.onmouseenter=()=>highlight([t.a,t.b]); d.onmouseleave=()=>highlight([]);
-    d.onclick=()=>{ pickSel.has(id)?pickSel.delete(id):pickSel.add(id); d.classList.toggle('sel'); highlight([t.a,t.b]); $('keepBtn').disabled = pickSel.size<Math.min(min,ids.length); }; });
-  $('keepBtn').onclick=()=>{ send({type:'keepTickets', ids:[...pickSel]}); closeModal(); };
+  if(pickKey===key) return;
+  pickKey=key; pickSel=new Set(); // start unselected: the player opts in to each ticket
+  const need = Math.min(min, ids.length);
+  const P=$('pick');
+  P.innerHTML = `<div class="pickHead"><h3>Destination tickets</h3><span class="note" id="pickCount"></span></div>
+    <div class="note" style="margin:0 0 8px">Pick at least ${need}. Done = + points, unfinished = − points. Hover a ticket to see it on the map.</div>
+    <div class="tixpick">${ids.map(id=>{const t=MAP.tickets[id]; return `<div class="ticket pick ${t.long?'long':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${t.long?'long route':'tap to keep'}</div><div class="pts">${t.pts}</div></div>`;}).join('')}</div>
+    <button class="primary" id="keepBtn" style="width:100%;margin-top:10px" disabled></button>`;
+  const upd=()=>{ $('keepBtn').disabled = pickSel.size<need; $('keepBtn').textContent = pickSel.size ? `Keep ${pickSel.size} ticket${pickSel.size>1?'s':''}` : `Select at least ${need}`;
+    $('pickCount').textContent = `${pickSel.size}/${ids.length} selected`; highlight(selCities()); };
+  P.querySelectorAll('.ticket').forEach(d=>{ const id=+d.dataset.t, t=MAP.tickets[id];
+    d.onmouseenter=()=>highlight(selCities().concat(t.a,t.b)); d.onmouseleave=()=>highlight(selCities());
+    d.onclick=()=>{ pickSel.has(id)?pickSel.delete(id):pickSel.add(id); d.classList.toggle('sel', pickSel.has(id));
+      d.querySelector('.stt').textContent = pickSel.has(id) ? '✓ keeping' : (t.long?'long route':'tap to keep'); upd(); }; });
+  $('keepBtn').onclick=()=>{ if(pickSel.size<need) return; send({type:'keepTickets', ids:[...pickSel]}); closePick(); };
+  upd();
+  P.classList.remove('hidden'); document.body.classList.add('picking'); P.scrollTop=0;
 }
+function closePick(){ if(!pickKey && $('pick').classList.contains('hidden')) return; pickKey=''; pickSel=null; $('pick').classList.add('hidden'); $('pick').innerHTML=''; document.body.classList.remove('picking'); highlight([]); }
 
 function onRouteClick(id){
   if(!V || V.phase!=='play') return;
@@ -805,9 +892,16 @@ function showResults(){
    <table class="res"><tr><th>Player</th><th>Routes</th><th>Tickets</th><th>Longest</th><th>Total</th></tr>
    ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color};width:12px;height:12px;vertical-align:middle;margin-right:6px"></span>${esc(r.name)}</td><td>${r.routePts}</td><td>${r.ticketPts>0?'+':''}${r.ticketPts} <span style="color:var(--muted)">(${r.done}/${r.tickets.length})</span></td><td>${r.longest}${r.bonus?' <b style="color:var(--accent)">+'+r.bonus+'</b>':''}</td><td><b>${r.total}</b></td></tr>`).join('')}</table>
    ${R.map(r=>`<div style="margin-top:12px"><b>${esc(r.name)}</b>: ${r.tickets.map(t=>`<span style="color:${t.ok?'#6fd08c':'#ef7a6c'}">${esc(tName(t.id))} (${t.pts>0?'+':''}${t.pts})</span>`).join(', ')||'—'}</div>`).join('')}
-   <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button><button class="primary" id="rMenu" style="flex:1">Back to menu</button></div>`);
+   ${NET.role==='host' ? '' : '<div class="note">The host can start a rematch with the same players.</div>'}
+   <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
+     ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
+     : '<button id="rMenu" style="flex:1">Back to menu</button>'}</div>`);
   $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
-  $('rMenu').onclick=()=>location.reload();
+  if($('rMenu')) $('rMenu').onclick=()=>location.reload();
+  if($('rAgain')) $('rAgain').onclick=hostRematch;
+}
+function hostRematch(){
+  try{ Engine.rematch(G); closeModal(); hostBroadcast(); }catch(e){ toast(e.message); }
 }
 
 function renderLobby(){
@@ -832,6 +926,7 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <p><b>End:</b> when someone has 2 or fewer trains left, everyone (including them) gets one final turn. Completed tickets add their points and failed ones subtract them. The longest continuous railway gets +10.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
 $('btnRules').onclick=()=>openModal('rules', rulesHTML());
+$('btnAgain').onclick=hostRematch;
 
 // ---------------- landing ----------------
 $('name').value = store.get('amber-name') || '';
@@ -855,7 +950,9 @@ if(/sandbox/.test(location.search)){
   NET.role='host'; NET.code='TEST'; G=Engine.newGame(); Engine.addPlayer(G,'host','You','host'); Engine.addPlayer(G,'p2','Bot','x'); Engine.start(G);
   G.players.forEach(p=>{ if(p.id!=='host') Engine.act(G,p.id,{type:'keepTickets',ids:p.pending.slice(0,2)}); });
   window.__G=G; hostBroadcast();
-  setInterval(()=>{ const p=G.players[G.turn]; if(G.phase!=='play'||p.id==='host') return;
+  setInterval(()=>{
+    if(G.phase==='setup'){ const b=G.players.find(p=>p.id!=='host'&&p.pending); if(b){ Engine.act(G,b.id,{type:'keepTickets',ids:b.pending.slice(0,2)}); hostBroadcast(); } return; }
+    const p=G.players[G.turn]; if(G.phase!=='play'||p.id==='host') return;
     try{ if(p.pending){ Engine.act(G,p.id,{type:'keepTickets',ids:[p.pending[0]]}); } else {
       const r=MAP.routes.find(r=>!Engine.routeBlocked(G,r,p)&&Engine.payOptions(p,r).length&&G.drawn===0);
       if(r && Math.random()<.5) Engine.act(G,p.id,{type:'claim',routeId:r.id,color:Engine.payOptions(p,r)[0].key}); else Engine.act(G,p.id,{type:'drawDeck'}); } }catch(e){ console.warn(e.message); }
