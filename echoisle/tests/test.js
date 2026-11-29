@@ -407,8 +407,9 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
   check('destiny breadth', S('d12', { markers: mk(['peak', 'crag', 'spire', 'pass', 'gull', 'whale', 'cove', 'turtle', 'vine', 'howler']) }) === 6);
   check('destiny end: at the site / 2 steps away', S('d13', { site: 'peak' }) === 20 && S('d13', { site: 'camp' }) === 12);
   check('destiny collect (capped)', S('d17', {}, { mountain: 3 }) === 12 && S('d17', {}, { mountain: 9 }) === 24);
-  check('destiny sea: landlubber', S('d21', { sea: 2 }) === 20 && S('d21', { sea: 3 }) === 10 && S('d21', { sea: 6 }) === 0);
-  check('destiny sea: old salt', S('d22', { sea: 6 }) === 20 && S('d22', { sea: 4 }) === 6 && S('d22', { sea: 1 }) === 0);
+  check('destiny sea: landlubber', S('d21', { sea: 3 }) === 20 && S('d21', { sea: 4 }) === 10 && S('d21', { sea: 7 }) === 0);
+  check('destiny sea: old salt', S('d22', { sea: 7 }) === 20 && S('d22', { sea: 5 }) === 6 && S('d22', { sea: 1 }) === 0);
+  check('destiny twice', S('d4', { markers: { gull: [1, 5], whale: [2, 6], cove: [3, 7], turtle: [4, 8] } }) === 20 && S('d4', { markers: { gull: [1, 5], whale: [2] } }) === 4);
   check('destiny: every destiny has a text', E.DESTINIES.every(d => E.destinyText(d.id).length > 20));
 }
 // ---------------- milestone 3: Press On, Bonus, Detour, events, blockers ----------------
@@ -532,6 +533,23 @@ function eventGame(card) {
     E.act(g, p.id, { type: 'take', from: 'deck' });
     check('bought event: 1 gold spent, no card', p.gold === gold - 1 && E.handSize(p.hand) === n && g.phase === 'event');
   }
+}
+{ // lobby bots: only the host adds/removes them; they play through Bot.actors; rematch keeps them (and the options)
+  const g = E.newGame(); E.addPlayer(g, 'host', 'Host', 'h'); E.addPlayer(g, 'x', 'X', 'x');
+  check('bots: only the host', throws(() => E.act(g, 'x', { type: 'addBot' })));
+  E.act(g, 'host', { type: 'addBot' }); E.act(g, 'host', { type: 'addBot' });
+  check('bots: added with names', g.players.filter(p => p.bot).length === 2 && new Set(g.players.map(p => p.name)).size === 4);
+  E.act(g, 'host', { type: 'removeBot' });
+  check('bots: removed', g.players.filter(p => p.bot).length === 1 && g.players.length === 3);
+  E.act(g, 'host', { type: 'addBot' }); E.act(g, 'host', { type: 'setOption', key: 'bidding', value: 'classic' });
+  E.start(g);
+  check('bots: visible as bots', E.view(g, 'x').players.filter(p => p.bot).length === 2);
+  // the humans play by bot logic too, to finish the game
+  let n = 0; while (g.phase !== 'over' && n++ < 30000) { const id = Bot.actor(g); E.act(g, id, Bot.next(g, id)); }
+  check('bots: game finishes', g.phase === 'over');
+  E.rematch(g);
+  check('rematch: lobby with the same players, bots and options', g.phase === 'lobby' && g.players.length === 4 && g.players.filter(p => p.bot).length === 2 && g.options.bidding === 'classic' && g.players.every(p => !p.treasures.length && !p.shownB.length));
+  E.start(g); check('rematch: starts again', g.phase === 'pick');
 }
 { // hidden information
   const g = atBid(3);

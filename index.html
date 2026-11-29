@@ -596,7 +596,7 @@ function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('
 function hostStart(name, resume){
   NET.role='host';
   const code = resume ? resume.code : randCode();
-  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host'); }
+  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host' || !!p.bot); }   // bots live in the host's browser
   else { G = Engine.newGame(); Engine.addPlayer(G,'host',name,'host'); }
   $('btnCreate').disabled = true; $('btnCreate').textContent = 'Creating…';
   getIce().then(ice=>{ NET.ice = ice; openHostPeer(code, 0); });

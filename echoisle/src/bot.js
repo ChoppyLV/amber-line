@@ -30,6 +30,7 @@ const Bot = (function () {
     const seen = !!g.markers[s];
     switch (d.kind) {
       case 'all': if (d.sites.includes(s) && !seen) { const left = d.sites.filter(x => !g.markers[x]).length; return left === 1 ? d.full - d.per * (d.sites.length - 1) : d.per; } return 0;
+      case 'twice': return d.sites.includes(s) && (g.markers[s] || []).length < 2 ? d.per : 0;
       case 'avoid': return d.sites.includes(s) && !seen ? -(d.sites.every(x => !g.markers[x]) ? d.full - d.per * (d.sites.length - 1) : d.per) : 0;
       case 'breadth': return seen ? -1 : 2;
       case 'end': { if (g.nextMarker < 11) return 0; const D = E.distances(d.site); return 2 * ((D[g.site] || 0) - (D[s] || 0)); }

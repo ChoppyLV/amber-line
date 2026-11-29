@@ -13,7 +13,8 @@
     "test:server": "node tests/server.test.js",
     "build:all": "node src/build.js && node driftholm/src/build.js && node echoisle/src/build.js",
     "build:echo": "node echoisle/src/build.js",
-    "test:echo": "node echoisle/tests/test.js"
+    "test:echo": "node echoisle/tests/test.js",
+    "report:echo": "node echoisle/tests/report.js"
   },
   "dependencies": {
     "peerjs": "1.5.4",

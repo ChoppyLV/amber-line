@@ -10,6 +10,7 @@ const Engine = (function () {
   const START_GOLD = 10, TOTAL_GOLD = 63, MARKERS = 16, HAND_LIMIT = 10, ROW = 4, START_HAND = 6;
   const NEWS = { 4: { draw: 2, keep: 1 }, 9: { draw: 3, keep: 2 } };    // exploration markers that trigger News
   const PLAYER_COLORS = ['#d8413a', '#2d6ad3', '#f1ece0', '#e08a1a', '#3aa55a', '#9a4fd0'];
+  const BOT_NAMES = ['Bot Ada', 'Bot Ivo', 'Bot Uma', 'Bot Rem', 'Bot Ola'];
 
   // ---- map: 18 sites + base camp (our own island) ----
   // region: mountain | sand | jungle | lake | coast. corner: the 4 corner sites. x/y: board coordinates (1000 x 720).
@@ -134,6 +135,7 @@ const Engine = (function () {
   // ---- destinies (22): a secret objective each, scored at the end ----
   // kind: all = visit every listed site (else 'per' each) · avoid = never stop at them (else 'per' for each never visited)
   //       breadth = 3 per different site explored beyond 8 · end = expedition ends at a site (full − 4 × distance)
+  //       twice = every listed site visited at least twice (else 'per' each)
   //       collect = points per card of a kind in hand at the end · nosea / sea = number of sea voyages (all of them:
   //       on our map the expedition nearly always makes 2+, so 'the first two voyages' would decide nothing)
   const SET = { mountain: ['peak', 'crag', 'spire', 'pass'], sand: ['dunes', 'oasis', 'obelisk', 'mirage'], jungle: ['vine', 'howler', 'falls', 'orchid'],
@@ -143,7 +145,7 @@ const Engine = (function () {
     { id: 'd1', name: 'Roof of the Isle', kind: 'all', sites: SET.mountain, full: 18, per: 4 },
     { id: 'd2', name: 'Sea of Sand', kind: 'all', sites: SET.sand, full: 18, per: 4 },
     { id: 'd3', name: 'Green Heart', kind: 'all', sites: SET.jungle, full: 18, per: 4 },
-    { id: 'd4', name: 'Four Winds', kind: 'all', sites: SET.corner, full: 16, per: 2 },
+    { id: 'd4', name: 'Four Winds', kind: 'twice', sites: SET.corner, full: 20, per: 4 },   // corners are reached in ~90% of games, so: twice each
     { id: 'd5', name: 'Lakeside Rest', kind: 'all', sites: SET.lake, full: 16, per: 3 },
     { id: 'd6', name: 'Down the Rivers', kind: 'all', sites: SET.river, full: 22, per: 3 },
     { id: 'd7', name: "Pilgrim's Way", kind: 'all', sites: ['gull', 'peak', 'whale', 'obelisk', 'cove'], full: 16, per: 3 },
@@ -160,8 +162,8 @@ const Engine = (function () {
     { id: 'd18', name: 'Lizard Keeper', kind: 'collect', card: 'sand', per: 4, full: 24 },
     { id: 'd19', name: 'Elephant Rider', kind: 'collect', card: 'jungle', per: 4, full: 24 },
     { id: 'd20', name: 'Canoe Builder', kind: 'collect', card: 'boat', per: 6, full: 24 },
-    { id: 'd21', name: 'Landlubber', kind: 'nosea', max: 2, full: 20, tiers: [10, 4] },
-    { id: 'd22', name: 'Old Salt', kind: 'sea', min: 6, full: 20, tiers: [12, 6] },
+    { id: 'd21', name: 'Landlubber', kind: 'nosea', max: 3, full: 20, tiers: [10, 4] },
+    { id: 'd22', name: 'Old Salt', kind: 'sea', min: 7, full: 20, tiers: [12, 6] },
   ];
   const DESTINY = {}; DESTINIES.forEach(d => DESTINY[d.id] = d);
   const names = ids => ids.map(id => SITE[id].name).join(', ');
@@ -169,6 +171,7 @@ const Engine = (function () {
     const d = DESTINY[id];
     switch (d.kind) {
       case 'all': return `The expedition stops at all of: ${names(d.sites)} → ${d.full}. Otherwise ${d.per} per site visited.`;
+      case 'twice': return `The expedition stops at each of ${names(d.sites)} at least twice → ${d.full}. Otherwise ${d.per} per site visited twice.`;
       case 'avoid': return `The expedition never stops at: ${names(d.sites)} → ${d.full}. Otherwise ${d.per} per one of them never visited.`;
       case 'breadth': return `${d.per} points per different site explored beyond ${d.over} (max ${d.full}: all 16 markers on different sites).`;
       case 'end': return `The expedition ends at ${SITE[d.site].name} → ${d.full}. Otherwise ${d.full} − 4 per step away (min 0).`;
@@ -187,6 +190,7 @@ const Engine = (function () {
     const visited = new Set(Object.keys(g.markers));
     switch (d.kind) {
       case 'all': { const n = d.sites.filter(s => visited.has(s)).length; return n === d.sites.length ? d.full : n * d.per; }
+      case 'twice': { const n = d.sites.filter(s => (g.markers[s] || []).length >= 2).length; return n === d.sites.length ? d.full : n * d.per; }
       case 'avoid': { const n = d.sites.filter(s => !visited.has(s)).length; return n === d.sites.length ? d.full : n * d.per; }
       case 'breadth': return Math.min(d.full, Math.max(0, visited.size - d.over) * d.per);
       case 'end': return Math.max(0, d.full - 4 * (distances(d.site)[g.site] || 0));
@@ -282,12 +286,12 @@ const Engine = (function () {
   function newGame(options) {
     return { phase: 'lobby', players: [], seq: 0, log: [], options: { ...DEFAULT_OPTIONS, ...(options || {}) }, leader: 0, turn: 0, site: CAMP, markers: {}, nextMarker: 1,
       deck: [], discardPile: [], row: [], treasureDeck: [], curseDeck: [], destinyDeck: [], bank: 0, bid: null, picks: null, pickKind: null,
-      draw: null, discard: null, lastMove: null, seaTokens: 0, seaVoyages: 0, blockers: { land: null, water: null }, move: null, reveal: null, event: null, discardThen: null, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0, air: 0, jokers: 0, pressOns: 0, bonuses: 0, detours: 0, events: {} } };
+      draw: null, discard: null, lastMove: null, seaTokens: 0, seaVoyages: 0, blockers: { land: null, water: null }, move: null, reveal: null, event: null, discardThen: null, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0, air: 0, jokers: 0, pressOns: 0, bonuses: 0, detours: 0, events: {}, paid: {} } };
   }
-  function addPlayer(g, id, name, token) {
+  function addPlayer(g, id, name, token, bot) {
     if (g.phase !== 'lobby') throw new Error('Game already started');
     if (g.players.length >= MAX_PLAYERS) throw new Error(`Game is full (${MAX_PLAYERS} players)`);
-    g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, online: true,
+    g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, online: true, bot: !!bot,
       gold: 0, hand: emptyHand(), treasures: [], curses: [], shownT: [], shownC: [], shownB: [], destiny: null });
   }
   function rematch(g) {
@@ -296,7 +300,7 @@ const Engine = (function () {
     const fresh = newGame(options);
     for (const k in g) delete g[k];
     Object.assign(g, fresh);
-    keep.forEach(p => addPlayer(g, p.id, p.name, p.token));
+    keep.forEach(p => addPlayer(g, p.id, p.name, p.token, p.bot));
     log(g, 'Rematch! Back in the waiting room.');
   }
   function drawCard(g) {
@@ -394,6 +398,7 @@ const Engine = (function () {
       for (const k in pay.cards) { p.hand[k] -= pay.cards[k]; for (let i = 0; i < pay.cards[k]; i++) g.discardPile.push(k); }
       p.gold -= pay.gold; g.bank += pay.gold;
       if (pay.cards.flyer || pay.cards.airship) g.stats.jokers++;
+      for (const k in pay.cards) g.stats.paid[k] = (g.stats.paid[k] || 0) + pay.cards[k];
       if (c.amount) paid.push(`${p.name} ${c.amount} (${payText(pay)})`);
     });
     // new leader: largest contributor; a tie goes to whoever contributed to that pot first
@@ -571,10 +576,17 @@ const Engine = (function () {
     const p = player(g, pid), i = g.players.indexOf(p);
     if (g.phase === 'over') throw new Error('The game is over');
     if (g.phase === 'lobby') {
-      if (a.type !== 'setOption') throw new Error('The game has not started');
-      if (i !== 0) throw new Error('Only the host can change the options');
-      if (a.key === 'bidding' && (a.value === 'shared' || a.value === 'classic')) g.options.bidding = a.value;
-      else throw new Error('Unknown option');
+      if (i !== 0) throw new Error('Only the host can change the game');
+      if (a.type === 'setOption') {
+        if (a.key === 'bidding' && (a.value === 'shared' || a.value === 'classic')) g.options.bidding = a.value;
+        else throw new Error('Unknown option');
+      } else if (a.type === 'addBot') {   // bots played by the host's browser (lobby + rematch)
+        const n = BOT_NAMES.find(nm => !g.players.some(q => q.name === nm)) || 'Bot';
+        addPlayer(g, 'bot' + Math.random().toString(36).slice(2, 8), n, null, true);
+      } else if (a.type === 'removeBot') {
+        const k = g.players.map(q => q.bot).lastIndexOf(true); if (k < 0) throw new Error('No bots to remove');
+        g.players.splice(k, 1);
+      } else throw new Error('The game has not started');
       g.seq++; return;
     }
     switch (a.type) {
@@ -777,7 +789,7 @@ const Engine = (function () {
       log: g.log.slice(-60), winner: g.winner, results: g.results,
       players: g.players.map(p => {
         const me = p.id === pid;
-        return { id: p.id, name: p.name, color: p.color, online: p.online, gold: p.gold,
+        return { id: p.id, name: p.name, color: p.color, online: p.online, bot: p.bot, gold: p.gold,
           handCount: handSize(p.hand), treasureCount: p.treasures.length, curseCount: p.curses.length,
           shownT: p.shownT, shownC: p.shownC, shownB: p.shownB, score: score(g, p),
           hand: me || over ? p.hand : null, treasures: me || over ? p.treasures : null, curses: me || over ? p.curses : null, destiny: me || over ? p.destiny : null };

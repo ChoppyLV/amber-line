@@ -14,4 +14,5 @@ Milestone 1 (done): map, bidding with goats / lizards / elephants / canoes (shar
 starting + standard treasures, curses, News (markers 4 and 9), drawing and buying cards, hand limit, scoring.
 Milestone 2 (done): destinies (22), Gliders / Airships (air travel + jokers, cost gold), Translators.
 Milestone 3 (done): Press On, Bonus, Detour, all 9 events, land/water blockers (full 112-card deck).
-Still to come (spec §10): polish + deck tuning (M4).
+Milestone 4 (done): card reference, sounds, rematch, bots in online lobbies (host: "Add a bot"), sim report: `npm run report:echo`.
+The game is complete per spec §10. Out of scope: chat, animations.

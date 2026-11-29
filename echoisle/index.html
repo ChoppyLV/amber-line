@@ -73,6 +73,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 .dcard b{font:700 13px Georgia,serif;color:#ffd77a}.dcard .now{margin-top:auto;color:#9fe0a8;font-weight:700}
 .dcard.pickable{cursor:pointer}.dcard.sel{outline:3px solid var(--accent);outline-offset:2px}
 .pot.air{background:#2a3d5a40}
+table.ref{width:100%;border-collapse:collapse}table.ref td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .rv{display:flex;gap:6px;align-items:center;font-size:13px;margin:3px 0}.rv.off{opacity:.45}
 .evcard{background:linear-gradient(160deg,#5a3d1a,#2e1f0d);border:1px solid #ffb84d66;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}
 .hexrow button.on{outline:2px solid var(--accent)}
@@ -203,7 +204,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 </div>
 
 <div id="game" class="hidden">
-  <div id="top"><span class="t">Echo Isle</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnRules">Rules</button></div>
+  <div id="top"><span class="t">Echo Isle</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnSound" title="Sound on/off">🔊</button><button id="btnCards" title="All cards and what they do">Cards</button><button id="btnRules">Rules</button></div>
   <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-30 -40 1060 800"></svg>
     <div id="mapLegend"><b>Path → what pays</b><br><i style="background:#a08c74"></i>🐐 mountain: Goat 1 · <i style="background:#e2c56b"></i>🦎 sand: Lizard 1<br><i style="background:#3d9a4a"></i>🐘 jungle: Elephant 1 · <i style="background:#59c2f2"></i>🛶 water: Canoe 2<br>✈️ air (any site): 🪂 Glider 2 (+1 gold), 🎈 Airship 5 (+3 gold)<br>🪂🎈 are jokers on any path · 🗣️ Translator swaps land kinds<br>🦍🐙 a beast blocks its path<br>Rivers flow one way ➜ · click a path for details</div></div>
   <div id="side">
@@ -236,6 +237,7 @@ const Engine = (function () {
   const START_GOLD = 10, TOTAL_GOLD = 63, MARKERS = 16, HAND_LIMIT = 10, ROW = 4, START_HAND = 6;
   const NEWS = { 4: { draw: 2, keep: 1 }, 9: { draw: 3, keep: 2 } };    // exploration markers that trigger News
   const PLAYER_COLORS = ['#d8413a', '#2d6ad3', '#f1ece0', '#e08a1a', '#3aa55a', '#9a4fd0'];
+  const BOT_NAMES = ['Bot Ada', 'Bot Ivo', 'Bot Uma', 'Bot Rem', 'Bot Ola'];
 
   // ---- map: 18 sites + base camp (our own island) ----
   // region: mountain | sand | jungle | lake | coast. corner: the 4 corner sites. x/y: board coordinates (1000 x 720).
@@ -360,6 +362,7 @@ const Engine = (function () {
   // ---- destinies (22): a secret objective each, scored at the end ----
   // kind: all = visit every listed site (else 'per' each) · avoid = never stop at them (else 'per' for each never visited)
   //       breadth = 3 per different site explored beyond 8 · end = expedition ends at a site (full − 4 × distance)
+  //       twice = every listed site visited at least twice (else 'per' each)
   //       collect = points per card of a kind in hand at the end · nosea / sea = number of sea voyages (all of them:
   //       on our map the expedition nearly always makes 2+, so 'the first two voyages' would decide nothing)
   const SET = { mountain: ['peak', 'crag', 'spire', 'pass'], sand: ['dunes', 'oasis', 'obelisk', 'mirage'], jungle: ['vine', 'howler', 'falls', 'orchid'],
@@ -369,7 +372,7 @@ const Engine = (function () {
     { id: 'd1', name: 'Roof of the Isle', kind: 'all', sites: SET.mountain, full: 18, per: 4 },
     { id: 'd2', name: 'Sea of Sand', kind: 'all', sites: SET.sand, full: 18, per: 4 },
     { id: 'd3', name: 'Green Heart', kind: 'all', sites: SET.jungle, full: 18, per: 4 },
-    { id: 'd4', name: 'Four Winds', kind: 'all', sites: SET.corner, full: 16, per: 2 },
+    { id: 'd4', name: 'Four Winds', kind: 'twice', sites: SET.corner, full: 20, per: 4 },   // corners are reached in ~90% of games, so: twice each
     { id: 'd5', name: 'Lakeside Rest', kind: 'all', sites: SET.lake, full: 16, per: 3 },
     { id: 'd6', name: 'Down the Rivers', kind: 'all', sites: SET.river, full: 22, per: 3 },
     { id: 'd7', name: "Pilgrim's Way", kind: 'all', sites: ['gull', 'peak', 'whale', 'obelisk', 'cove'], full: 16, per: 3 },
@@ -386,8 +389,8 @@ const Engine = (function () {
     { id: 'd18', name: 'Lizard Keeper', kind: 'collect', card: 'sand', per: 4, full: 24 },
     { id: 'd19', name: 'Elephant Rider', kind: 'collect', card: 'jungle', per: 4, full: 24 },
     { id: 'd20', name: 'Canoe Builder', kind: 'collect', card: 'boat', per: 6, full: 24 },
-    { id: 'd21', name: 'Landlubber', kind: 'nosea', max: 2, full: 20, tiers: [10, 4] },
-    { id: 'd22', name: 'Old Salt', kind: 'sea', min: 6, full: 20, tiers: [12, 6] },
+    { id: 'd21', name: 'Landlubber', kind: 'nosea', max: 3, full: 20, tiers: [10, 4] },
+    { id: 'd22', name: 'Old Salt', kind: 'sea', min: 7, full: 20, tiers: [12, 6] },
   ];
   const DESTINY = {}; DESTINIES.forEach(d => DESTINY[d.id] = d);
   const names = ids => ids.map(id => SITE[id].name).join(', ');
@@ -395,6 +398,7 @@ const Engine = (function () {
     const d = DESTINY[id];
     switch (d.kind) {
       case 'all': return `The expedition stops at all of: ${names(d.sites)} → ${d.full}. Otherwise ${d.per} per site visited.`;
+      case 'twice': return `The expedition stops at each of ${names(d.sites)} at least twice → ${d.full}. Otherwise ${d.per} per site visited twice.`;
       case 'avoid': return `The expedition never stops at: ${names(d.sites)} → ${d.full}. Otherwise ${d.per} per one of them never visited.`;
       case 'breadth': return `${d.per} points per different site explored beyond ${d.over} (max ${d.full}: all 16 markers on different sites).`;
       case 'end': return `The expedition ends at ${SITE[d.site].name} → ${d.full}. Otherwise ${d.full} − 4 per step away (min 0).`;
@@ -413,6 +417,7 @@ const Engine = (function () {
     const visited = new Set(Object.keys(g.markers));
     switch (d.kind) {
       case 'all': { const n = d.sites.filter(s => visited.has(s)).length; return n === d.sites.length ? d.full : n * d.per; }
+      case 'twice': { const n = d.sites.filter(s => (g.markers[s] || []).length >= 2).length; return n === d.sites.length ? d.full : n * d.per; }
       case 'avoid': { const n = d.sites.filter(s => !visited.has(s)).length; return n === d.sites.length ? d.full : n * d.per; }
       case 'breadth': return Math.min(d.full, Math.max(0, visited.size - d.over) * d.per);
       case 'end': return Math.max(0, d.full - 4 * (distances(d.site)[g.site] || 0));
@@ -508,12 +513,12 @@ const Engine = (function () {
   function newGame(options) {
     return { phase: 'lobby', players: [], seq: 0, log: [], options: { ...DEFAULT_OPTIONS, ...(options || {}) }, leader: 0, turn: 0, site: CAMP, markers: {}, nextMarker: 1,
       deck: [], discardPile: [], row: [], treasureDeck: [], curseDeck: [], destinyDeck: [], bank: 0, bid: null, picks: null, pickKind: null,
-      draw: null, discard: null, lastMove: null, seaTokens: 0, seaVoyages: 0, blockers: { land: null, water: null }, move: null, reveal: null, event: null, discardThen: null, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0, air: 0, jokers: 0, pressOns: 0, bonuses: 0, detours: 0, events: {} } };
+      draw: null, discard: null, lastMove: null, seaTokens: 0, seaVoyages: 0, blockers: { land: null, water: null }, move: null, reveal: null, event: null, discardThen: null, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0, air: 0, jokers: 0, pressOns: 0, bonuses: 0, detours: 0, events: {}, paid: {} } };
   }
-  function addPlayer(g, id, name, token) {
+  function addPlayer(g, id, name, token, bot) {
     if (g.phase !== 'lobby') throw new Error('Game already started');
     if (g.players.length >= MAX_PLAYERS) throw new Error(`Game is full (${MAX_PLAYERS} players)`);
-    g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, online: true,
+    g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, online: true, bot: !!bot,
       gold: 0, hand: emptyHand(), treasures: [], curses: [], shownT: [], shownC: [], shownB: [], destiny: null });
   }
   function rematch(g) {
@@ -522,7 +527,7 @@ const Engine = (function () {
     const fresh = newGame(options);
     for (const k in g) delete g[k];
     Object.assign(g, fresh);
-    keep.forEach(p => addPlayer(g, p.id, p.name, p.token));
+    keep.forEach(p => addPlayer(g, p.id, p.name, p.token, p.bot));
     log(g, 'Rematch! Back in the waiting room.');
   }
   function drawCard(g) {
@@ -620,6 +625,7 @@ const Engine = (function () {
       for (const k in pay.cards) { p.hand[k] -= pay.cards[k]; for (let i = 0; i < pay.cards[k]; i++) g.discardPile.push(k); }
       p.gold -= pay.gold; g.bank += pay.gold;
       if (pay.cards.flyer || pay.cards.airship) g.stats.jokers++;
+      for (const k in pay.cards) g.stats.paid[k] = (g.stats.paid[k] || 0) + pay.cards[k];
       if (c.amount) paid.push(`${p.name} ${c.amount} (${payText(pay)})`);
     });
     // new leader: largest contributor; a tie goes to whoever contributed to that pot first
@@ -797,10 +803,17 @@ const Engine = (function () {
     const p = player(g, pid), i = g.players.indexOf(p);
     if (g.phase === 'over') throw new Error('The game is over');
     if (g.phase === 'lobby') {
-      if (a.type !== 'setOption') throw new Error('The game has not started');
-      if (i !== 0) throw new Error('Only the host can change the options');
-      if (a.key === 'bidding' && (a.value === 'shared' || a.value === 'classic')) g.options.bidding = a.value;
-      else throw new Error('Unknown option');
+      if (i !== 0) throw new Error('Only the host can change the game');
+      if (a.type === 'setOption') {
+        if (a.key === 'bidding' && (a.value === 'shared' || a.value === 'classic')) g.options.bidding = a.value;
+        else throw new Error('Unknown option');
+      } else if (a.type === 'addBot') {   // bots played by the host's browser (lobby + rematch)
+        const n = BOT_NAMES.find(nm => !g.players.some(q => q.name === nm)) || 'Bot';
+        addPlayer(g, 'bot' + Math.random().toString(36).slice(2, 8), n, null, true);
+      } else if (a.type === 'removeBot') {
+        const k = g.players.map(q => q.bot).lastIndexOf(true); if (k < 0) throw new Error('No bots to remove');
+        g.players.splice(k, 1);
+      } else throw new Error('The game has not started');
       g.seq++; return;
     }
     switch (a.type) {
@@ -1003,7 +1016,7 @@ const Engine = (function () {
       log: g.log.slice(-60), winner: g.winner, results: g.results,
       players: g.players.map(p => {
         const me = p.id === pid;
-        return { id: p.id, name: p.name, color: p.color, online: p.online, gold: p.gold,
+        return { id: p.id, name: p.name, color: p.color, online: p.online, bot: p.bot, gold: p.gold,
           handCount: handSize(p.hand), treasureCount: p.treasures.length, curseCount: p.curses.length,
           shownT: p.shownT, shownC: p.shownC, shownB: p.shownB, score: score(g, p),
           hand: me || over ? p.hand : null, treasures: me || over ? p.treasures : null, curses: me || over ? p.curses : null, destiny: me || over ? p.destiny : null };
@@ -1051,6 +1064,7 @@ const Bot = (function () {
     const seen = !!g.markers[s];
     switch (d.kind) {
       case 'all': if (d.sites.includes(s) && !seen) { const left = d.sites.filter(x => !g.markers[x]).length; return left === 1 ? d.full - d.per * (d.sites.length - 1) : d.per; } return 0;
+      case 'twice': return d.sites.includes(s) && (g.markers[s] || []).length < 2 ? d.per : 0;
       case 'avoid': return d.sites.includes(s) && !seen ? -(d.sites.every(x => !g.markers[x]) ? d.full - d.per * (d.sites.length - 1) : d.per) : 0;
       case 'breadth': return seen ? -1 : 2;
       case 'end': { if (g.nextMarker < 11) return 0; const D = E.distances(d.site); return 2 * ((D[g.site] || 0) - (D[s] || 0)); }
@@ -1332,7 +1346,7 @@ function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('
 function hostStart(name, resume){
   NET.role='host';
   const code = resume ? resume.code : randCode();
-  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host'); }
+  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host' || !!p.bot); }   // bots live in the host's browser
   else { G = Engine.newGame(); Engine.addPlayer(G,'host',name,'host'); }
   $('btnCreate').disabled = true; $('btnCreate').textContent = 'Creating…';
   getIce().then(ice=>{ NET.ice = ice; openHostPeer(code, 0); });
@@ -1763,7 +1777,7 @@ function render(){
   $('players').innerHTML = V.players.map((p,i)=>{ const B=V.phase==='bid'&&V.bid, passed=B && B.since[p.id], hexed=B && B.hexed[p.id];
     const inPot = B && B.mode==='shared' ? B.pots.find(pt=>pt.contribs.some(c=>c.pid===p.id)) : null, amt = inPot ? inPot.contribs.find(c=>c.pid===p.id).amount : 0;
     return `<div class="pl ${i===V.turn&&V.phase!=='over'?'turn':''}"><div class="bar" style="background:${p.color}"></div>
-    <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${i===V.leader&&V.phase!=='over'?'<span class="badge lead">leader</span>':''}${passed?'<span class="badge pass">passed</span>':''}${hexed?'<span class="badge off">🪬 hexed</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
+    <div class="nm">${p.bot?'🤖 ':''}${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${i===V.leader&&V.phase!=='over'?'<span class="badge lead">leader</span>':''}${passed?'<span class="badge pass">passed</span>':''}${hexed?'<span class="badge off">🪬 hexed</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
     <div class="sc" title="Points so far: gold + revealed treasures − revealed curses">${p.score}</div>
     <div class="st"><span title="Gold (1 point each)">🪙 ${p.gold}</span><span title="Adventure cards in hand">🂠 ${p.handCount}</span><span title="Secret treasures / curses in hand">🗝️ ${p.treasureCount} · ☠️ ${p.curseCount}</span>${inPot?`<span title="In a pot this round">🎯 ${amt} → ${esc(SITE[inPot.dest].name)}</span>`:''}
     <div class="chips">${p.shownT.map(id=>`<span class="chip t" title="${esc(Engine.goalName(id))}">+${GOAL[id].value}${Engine.SYMBOL[GOAL[id].sym].icon}</span>`).join('')}${p.shownC.map(id=>`<span class="chip c" title="${esc(Engine.goalName(id))}">${GOAL[id].value}☠️</span>`).join('')}${(p.shownB||[]).map(b=>`<span class="chip t" title="${esc(CARD[b.card].name)}">+${Engine.BONUS_PTS}${CARD[b.card].icon}</span>`).join('')}</div></div></div>`; }).join('');
@@ -1911,6 +1925,8 @@ function tone(freq, at, dur, vol, type){
 }
 let prevTurn=false;
 function playCues(){
+  playLogSounds();
+  if(!soundOn){ prevTurn=!!isMyTurn(); return; }
   const mine = !!isMyTurn() || (V.phase==='pick' && !!V.pick) || (V.phase==='discard' && !!V.discard[V.me]) || (V.phase==='move' && (V.move.asked || (V.move.by && V.players[V.leader].id===V.me))) || (V.phase==='reveal' && !!V.reveal.mine) || (V.phase==='event' && V.event.pid===V.me);
   if(lastSeq>=0 && mine && !prevTurn){ tone(1318.5,0,0.9,0.18); tone(2637,0,0.5,0.04); }
   prevTurn=mine;
@@ -1942,7 +1958,7 @@ function hostRematch(){ try{ Engine.rematch(G); closeModal(); hostBroadcast(); }
 function renderLobby(){
   show('lobby');
   $('lobbyCode').textContent = NET.code || '····';
-  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${p.bot?'🤖 ':''}${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}${p.bot?'<span class="badge">bot</span>':''}</li>`).join('');
   const host = NET.role==='host', n=V.players.length, min=Engine.MIN_PLAYERS;
   $('btnStart').classList.toggle('hidden', !host);
   $('btnStart').disabled = n<min;
@@ -1950,9 +1966,11 @@ function renderLobby(){
   $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
   const mode=V.options.bidding;
   const D={shared:['Shared bidding','Open pots on routes, back other players\' pots, everyone pays their share. (Default)'], classic:['Classic bidding','One bid at a time, each higher; only the winner pays.']};
-  $('lobbyOpts').innerHTML = host ? `<div class="sep">bidding</div><div class="opt2">${['shared','classic'].map(k=>`<button data-opt="${k}" class="${mode===k?'on':''}">${D[k][0]}<small>${D[k][1]}</small></button>`).join('')}</div>`
-    : `<div class="note">Bidding: <b>${D[mode][0]}</b> — ${D[mode][1]}</div>`;
+  const nb=V.players.filter(p=>p.bot).length;
+  $('lobbyOpts').innerHTML = (host ? `<div class="sep">bots</div><div class="btns2"><button id="lAddBot" ${n>=Engine.MAX_PLAYERS?'disabled':''}>🤖 Add a bot</button><button id="lRemBot" ${nb?'':'disabled'}>Remove a bot</button></div><div class="note" style="margin-top:6px">Bots are played by the host's browser.</div>` : '') + (host ? `<div class="sep">bidding</div><div class="opt2">${['shared','classic'].map(k=>`<button data-opt="${k}" class="${mode===k?'on':''}">${D[k][0]}<small>${D[k][1]}</small></button>`).join('')}</div>`
+    : `<div class="note">Bidding: <b>${D[mode][0]}</b> — ${D[mode][1]}</div>`);
   $('lobbyOpts').querySelectorAll('[data-opt]').forEach(b=>b.onclick=()=>send({type:'setOption', key:'bidding', value:b.dataset.opt}));
+  if($('lAddBot')){ $('lAddBot').onclick=()=>send({type:'addBot'}); $('lRemBot').onclick=()=>send({type:'removeBot'}); }
 }
 
 function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
@@ -1971,9 +1989,49 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <p><b>News</b> (markers 4 and 9): everyone draws 2 treasures and keeps 1 (marker 4), or draws 3 and keeps 2 (marker 9).</p>
  <p><b>Drawing:</b> starting with the leader, everyone takes 1 free card from the supply or the deck; then, in the same order, everyone may buy 1 more for 1 gold. Hand limit: 10 travel cards.</p>
  <p><b>End:</b> after the 16th marker. Points = gold left + revealed treasures − revealed curses + your destiny. Treasures still in hand don't count. Ties: more gold wins.</p>
- <p><b>Map:</b> scroll or pinch to zoom, drag to pan, ⤢ to fit. Click a path to see what pays for it.</p></div>
+ <p><b>Map:</b> scroll or pinch to zoom, drag to pan, ⤢ to fit. Click a path to see what pays for it. <b>Cards</b> (top bar) lists every card. The host can add 🤖 bots in the waiting room.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
 $('btnRules').onclick=()=>openModal('rules', rulesHTML());
+// ---------------- card reference ----------------
+function cardsHTML(){
+  const row=c=>`<tr><td style="font-size:22px">${CARD[c].icon}</td><td><b>${esc(CARD[c].name)}</b> <span class="note">×${Engine.DECK_COUNT[c]}</span><div class="note" style="margin:0">${esc(CARD[c].text || (CARD[c].pays==='water'?'Pays river, lake and sea paths: worth 2.':'Pays '+CARD[c].pays+' paths: worth 1.'))}</div></td></tr>`;
+  const sec=(title,list)=>`<h3 style="margin:14px 0 4px">${title}</h3><table class="ref">${list.map(row).join('')}</table>`;
+  return `<h2>Card reference</h2><div class="note">The adventure deck has ${Object.values(Engine.DECK_COUNT).reduce((a,b)=>a+b,0)} cards.</div>
+    ${sec('Travel cards', Engine.TRAVEL)}${sec('Special cards (kept in hand)', Engine.SPECIAL)}${sec('Events (resolved at once when drawn from the deck)', Engine.EVENTS)}
+    <h3 style="margin:14px 0 4px">Treasures, curses, destinies</h3><div class="note" style="margin:0">Each site has 1 starting treasure (5–8), 3 treasures (2–8, symbols ${Engine.SYMBOLS.map(s=>Engine.SYMBOL[s].icon+' '+Engine.SYMBOL[s].name).join(', ')}) and 1 curse (−3 to −8). Remote sites pay more; sites near camp have harsher curses.</div>
+    <details style="margin-top:8px"><summary>All ${Engine.DESTINIES.length} destinies</summary><table class="ref">${Engine.DESTINIES.map(d=>`<tr><td>🔮</td><td><b>${esc(d.name)}</b><div class="note" style="margin:0">${esc(Engine.destinyText(d.id))}</div></td></tr>`).join('')}</table></details>
+    <button style="width:100%;margin-top:12px" onclick="closeModal()">Close</button>`;
+}
+$('btnCards').onclick=()=>openModal('rules', cardsHTML());
+// ---------------- sounds (from new log lines) ----------------
+let soundOn = store.get('echo-sound')!=='off';
+function soundBtn(){ $('btnSound').textContent = soundOn ? '🔊' : '🔇'; }
+$('btnSound').onclick=()=>{ soundOn=!soundOn; store.set('echo-sound', soundOn?'on':'off'); soundBtn(); audio(); };
+soundBtn();
+const SFX = {
+  bid:()=>tone(660,0,0.08,0.06,'triangle'),
+  move:()=>{ tone(523,0,0.18,0.08); tone(784,0.12,0.25,0.08); },
+  treasure:()=>{ tone(784,0,0.12,0.09); tone(988,0.09,0.12,0.09); tone(1319,0.18,0.3,0.1); },
+  curse:()=>{ tone(220,0,0.35,0.12,'sawtooth'); tone(165,0.15,0.4,0.1,'sawtooth'); },
+  event:()=>{ tone(110,0,0.5,0.14,'square'); tone(147,0.1,0.4,0.08,'square'); },
+  press:()=>{ for(let k=0;k<4;k++) tone(440+k*110,k*0.05,0.1,0.06,'triangle'); },
+  over:()=>{ [523,659,784,1047].forEach((f,k)=>tone(f,k*0.14,0.35,0.1)); },
+};
+let lastLogLine=null;
+function playLogSounds(){
+  if(!V || !V.log.length) return;
+  const L=V.log, k=lastLogLine===null ? L.length : L.lastIndexOf(lastLogLine)+1;
+  lastLogLine=L[L.length-1];
+  if(!soundOn || k<=0 || k>=L.length) return;
+  const fresh=L.slice(k).join('\n'), hit=re=>re.test(fresh);
+  if(hit(/expedition is over/)) SFX.over();
+  else if(hit(/draws an event/)) SFX.event();
+  else if(hit(/is hit by the/)) SFX.curse();
+  else if(hit(/uncovers the|plays the .* Bonus/)) SFX.treasure();
+  else if(hit(/plays Press On/)) SFX.press();
+  else if(hit(/travels by/)) SFX.move();
+  else if(hit(/opens a pot|backs the|raises the|switches to|bids \d/)) SFX.bid();
+}
 $('btnAgain').onclick=hostRematch;
 
 // ---------------- landing ----------------
@@ -1982,16 +2040,18 @@ netInitLanding();
 // practice mode: you + 3 bots on this device (?sandbox)
 if(/sandbox/.test(location.search)){
   NET.role='host'; NET.code='TEST'; G=Engine.newGame();
-  Engine.addPlayer(G,'host',store.get(NET_CFG.storage+'-name')||'Player','host'); ['Bot Ada','Bot Ivo','Bot Uma'].forEach((n,i)=>Engine.addPlayer(G,'b'+i,n,'x'+i)); Engine.start(G);
+  Engine.addPlayer(G,'host',store.get(NET_CFG.storage+'-name')||'Player','host'); for(let k=0;k<3;k++) Engine.act(G,'host',{type:'addBot'}); Engine.start(G);
   window.__G=G; hostBroadcast();
-  setInterval(()=>{
-    if(G.phase==='over') return;
-    const pid = Bot.actors(G).find(id=>id!=='host');
-    if(!pid) return;
-    const a=Bot.next(G,pid); if(!a) return;
-    try{ Engine.act(G,pid,a); }catch(e){ console.warn(e.message); }
-    hostBroadcast(); }, 700);
 }
+// Bots (lobby "Add a bot", the sandbox) are played here, in the host's browser, one action at a time.
+setInterval(()=>{
+  if(NET.role!=='host' || !G || G.phase==='lobby' || G.phase==='over') return;
+  const pid = Bot.actors(G).find(id=>{ const p=G.players.find(q=>q.id===id); return p && p.bot; });
+  if(!pid) return;
+  const a=Bot.next(G,pid); if(!a) return;
+  try{ Engine.act(G,pid,a); }catch(e){ console.warn('bot', e.message); }
+  hostBroadcast();
+}, 800);
 </script>
 </body>
 </html>

@@ -65,6 +65,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 .dcard b{font:700 13px Georgia,serif;color:#ffd77a}.dcard .now{margin-top:auto;color:#9fe0a8;font-weight:700}
 .dcard.pickable{cursor:pointer}.dcard.sel{outline:3px solid var(--accent);outline-offset:2px}
 .pot.air{background:#2a3d5a40}
+table.ref{width:100%;border-collapse:collapse}table.ref td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .rv{display:flex;gap:6px;align-items:center;font-size:13px;margin:3px 0}.rv.off{opacity:.45}
 .evcard{background:linear-gradient(160deg,#5a3d1a,#2e1f0d);border:1px solid #ffb84d66;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}
 .hexrow button.on{outline:2px solid var(--accent)}
@@ -195,7 +196,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 </div>
 
 <div id="game" class="hidden">
-  <div id="top"><span class="t">Echo Isle</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnRules">Rules</button></div>
+  <div id="top"><span class="t">Echo Isle</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnSound" title="Sound on/off">🔊</button><button id="btnCards" title="All cards and what they do">Cards</button><button id="btnRules">Rules</button></div>
   <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-30 -40 1060 800"></svg>
     <div id="mapLegend"><b>Path → what pays</b><br><i style="background:#a08c74"></i>🐐 mountain: Goat 1 · <i style="background:#e2c56b"></i>🦎 sand: Lizard 1<br><i style="background:#3d9a4a"></i>🐘 jungle: Elephant 1 · <i style="background:#59c2f2"></i>🛶 water: Canoe 2<br>✈️ air (any site): 🪂 Glider 2 (+1 gold), 🎈 Airship 5 (+3 gold)<br>🪂🎈 are jokers on any path · 🗣️ Translator swaps land kinds<br>🦍🐙 a beast blocks its path<br>Rivers flow one way ➜ · click a path for details</div></div>
   <div id="side">
@@ -453,7 +454,7 @@ function render(){
   $('players').innerHTML = V.players.map((p,i)=>{ const B=V.phase==='bid'&&V.bid, passed=B && B.since[p.id], hexed=B && B.hexed[p.id];
     const inPot = B && B.mode==='shared' ? B.pots.find(pt=>pt.contribs.some(c=>c.pid===p.id)) : null, amt = inPot ? inPot.contribs.find(c=>c.pid===p.id).amount : 0;
     return `<div class="pl ${i===V.turn&&V.phase!=='over'?'turn':''}"><div class="bar" style="background:${p.color}"></div>
-    <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${i===V.leader&&V.phase!=='over'?'<span class="badge lead">leader</span>':''}${passed?'<span class="badge pass">passed</span>':''}${hexed?'<span class="badge off">🪬 hexed</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
+    <div class="nm">${p.bot?'🤖 ':''}${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${i===V.leader&&V.phase!=='over'?'<span class="badge lead">leader</span>':''}${passed?'<span class="badge pass">passed</span>':''}${hexed?'<span class="badge off">🪬 hexed</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
     <div class="sc" title="Points so far: gold + revealed treasures − revealed curses">${p.score}</div>
     <div class="st"><span title="Gold (1 point each)">🪙 ${p.gold}</span><span title="Adventure cards in hand">🂠 ${p.handCount}</span><span title="Secret treasures / curses in hand">🗝️ ${p.treasureCount} · ☠️ ${p.curseCount}</span>${inPot?`<span title="In a pot this round">🎯 ${amt} → ${esc(SITE[inPot.dest].name)}</span>`:''}
     <div class="chips">${p.shownT.map(id=>`<span class="chip t" title="${esc(Engine.goalName(id))}">+${GOAL[id].value}${Engine.SYMBOL[GOAL[id].sym].icon}</span>`).join('')}${p.shownC.map(id=>`<span class="chip c" title="${esc(Engine.goalName(id))}">${GOAL[id].value}☠️</span>`).join('')}${(p.shownB||[]).map(b=>`<span class="chip t" title="${esc(CARD[b.card].name)}">+${Engine.BONUS_PTS}${CARD[b.card].icon}</span>`).join('')}</div></div></div>`; }).join('');
@@ -601,6 +602,8 @@ function tone(freq, at, dur, vol, type){
 }
 let prevTurn=false;
 function playCues(){
+  playLogSounds();
+  if(!soundOn){ prevTurn=!!isMyTurn(); return; }
   const mine = !!isMyTurn() || (V.phase==='pick' && !!V.pick) || (V.phase==='discard' && !!V.discard[V.me]) || (V.phase==='move' && (V.move.asked || (V.move.by && V.players[V.leader].id===V.me))) || (V.phase==='reveal' && !!V.reveal.mine) || (V.phase==='event' && V.event.pid===V.me);
   if(lastSeq>=0 && mine && !prevTurn){ tone(1318.5,0,0.9,0.18); tone(2637,0,0.5,0.04); }
   prevTurn=mine;
@@ -632,7 +635,7 @@ function hostRematch(){ try{ Engine.rematch(G); closeModal(); hostBroadcast(); }
 function renderLobby(){
   show('lobby');
   $('lobbyCode').textContent = NET.code || '····';
-  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${p.bot?'🤖 ':''}${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}${p.bot?'<span class="badge">bot</span>':''}</li>`).join('');
   const host = NET.role==='host', n=V.players.length, min=Engine.MIN_PLAYERS;
   $('btnStart').classList.toggle('hidden', !host);
   $('btnStart').disabled = n<min;
@@ -640,9 +643,11 @@ function renderLobby(){
   $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
   const mode=V.options.bidding;
   const D={shared:['Shared bidding','Open pots on routes, back other players\' pots, everyone pays their share. (Default)'], classic:['Classic bidding','One bid at a time, each higher; only the winner pays.']};
-  $('lobbyOpts').innerHTML = host ? `<div class="sep">bidding</div><div class="opt2">${['shared','classic'].map(k=>`<button data-opt="${k}" class="${mode===k?'on':''}">${D[k][0]}<small>${D[k][1]}</small></button>`).join('')}</div>`
-    : `<div class="note">Bidding: <b>${D[mode][0]}</b> — ${D[mode][1]}</div>`;
+  const nb=V.players.filter(p=>p.bot).length;
+  $('lobbyOpts').innerHTML = (host ? `<div class="sep">bots</div><div class="btns2"><button id="lAddBot" ${n>=Engine.MAX_PLAYERS?'disabled':''}>🤖 Add a bot</button><button id="lRemBot" ${nb?'':'disabled'}>Remove a bot</button></div><div class="note" style="margin-top:6px">Bots are played by the host's browser.</div>` : '') + (host ? `<div class="sep">bidding</div><div class="opt2">${['shared','classic'].map(k=>`<button data-opt="${k}" class="${mode===k?'on':''}">${D[k][0]}<small>${D[k][1]}</small></button>`).join('')}</div>`
+    : `<div class="note">Bidding: <b>${D[mode][0]}</b> — ${D[mode][1]}</div>`);
   $('lobbyOpts').querySelectorAll('[data-opt]').forEach(b=>b.onclick=()=>send({type:'setOption', key:'bidding', value:b.dataset.opt}));
+  if($('lAddBot')){ $('lAddBot').onclick=()=>send({type:'addBot'}); $('lRemBot').onclick=()=>send({type:'removeBot'}); }
 }
 
 function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
@@ -661,9 +666,49 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <p><b>News</b> (markers 4 and 9): everyone draws 2 treasures and keeps 1 (marker 4), or draws 3 and keeps 2 (marker 9).</p>
  <p><b>Drawing:</b> starting with the leader, everyone takes 1 free card from the supply or the deck; then, in the same order, everyone may buy 1 more for 1 gold. Hand limit: 10 travel cards.</p>
  <p><b>End:</b> after the 16th marker. Points = gold left + revealed treasures − revealed curses + your destiny. Treasures still in hand don't count. Ties: more gold wins.</p>
- <p><b>Map:</b> scroll or pinch to zoom, drag to pan, ⤢ to fit. Click a path to see what pays for it.</p></div>
+ <p><b>Map:</b> scroll or pinch to zoom, drag to pan, ⤢ to fit. Click a path to see what pays for it. <b>Cards</b> (top bar) lists every card. The host can add 🤖 bots in the waiting room.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
 $('btnRules').onclick=()=>openModal('rules', rulesHTML());
+// ---------------- card reference ----------------
+function cardsHTML(){
+  const row=c=>`<tr><td style="font-size:22px">${CARD[c].icon}</td><td><b>${esc(CARD[c].name)}</b> <span class="note">×${Engine.DECK_COUNT[c]}</span><div class="note" style="margin:0">${esc(CARD[c].text || (CARD[c].pays==='water'?'Pays river, lake and sea paths: worth 2.':'Pays '+CARD[c].pays+' paths: worth 1.'))}</div></td></tr>`;
+  const sec=(title,list)=>`<h3 style="margin:14px 0 4px">${title}</h3><table class="ref">${list.map(row).join('')}</table>`;
+  return `<h2>Card reference</h2><div class="note">The adventure deck has ${Object.values(Engine.DECK_COUNT).reduce((a,b)=>a+b,0)} cards.</div>
+    ${sec('Travel cards', Engine.TRAVEL)}${sec('Special cards (kept in hand)', Engine.SPECIAL)}${sec('Events (resolved at once when drawn from the deck)', Engine.EVENTS)}
+    <h3 style="margin:14px 0 4px">Treasures, curses, destinies</h3><div class="note" style="margin:0">Each site has 1 starting treasure (5–8), 3 treasures (2–8, symbols ${Engine.SYMBOLS.map(s=>Engine.SYMBOL[s].icon+' '+Engine.SYMBOL[s].name).join(', ')}) and 1 curse (−3 to −8). Remote sites pay more; sites near camp have harsher curses.</div>
+    <details style="margin-top:8px"><summary>All ${Engine.DESTINIES.length} destinies</summary><table class="ref">${Engine.DESTINIES.map(d=>`<tr><td>🔮</td><td><b>${esc(d.name)}</b><div class="note" style="margin:0">${esc(Engine.destinyText(d.id))}</div></td></tr>`).join('')}</table></details>
+    <button style="width:100%;margin-top:12px" onclick="closeModal()">Close</button>`;
+}
+$('btnCards').onclick=()=>openModal('rules', cardsHTML());
+// ---------------- sounds (from new log lines) ----------------
+let soundOn = store.get('echo-sound')!=='off';
+function soundBtn(){ $('btnSound').textContent = soundOn ? '🔊' : '🔇'; }
+$('btnSound').onclick=()=>{ soundOn=!soundOn; store.set('echo-sound', soundOn?'on':'off'); soundBtn(); audio(); };
+soundBtn();
+const SFX = {
+  bid:()=>tone(660,0,0.08,0.06,'triangle'),
+  move:()=>{ tone(523,0,0.18,0.08); tone(784,0.12,0.25,0.08); },
+  treasure:()=>{ tone(784,0,0.12,0.09); tone(988,0.09,0.12,0.09); tone(1319,0.18,0.3,0.1); },
+  curse:()=>{ tone(220,0,0.35,0.12,'sawtooth'); tone(165,0.15,0.4,0.1,'sawtooth'); },
+  event:()=>{ tone(110,0,0.5,0.14,'square'); tone(147,0.1,0.4,0.08,'square'); },
+  press:()=>{ for(let k=0;k<4;k++) tone(440+k*110,k*0.05,0.1,0.06,'triangle'); },
+  over:()=>{ [523,659,784,1047].forEach((f,k)=>tone(f,k*0.14,0.35,0.1)); },
+};
+let lastLogLine=null;
+function playLogSounds(){
+  if(!V || !V.log.length) return;
+  const L=V.log, k=lastLogLine===null ? L.length : L.lastIndexOf(lastLogLine)+1;
+  lastLogLine=L[L.length-1];
+  if(!soundOn || k<=0 || k>=L.length) return;
+  const fresh=L.slice(k).join('\n'), hit=re=>re.test(fresh);
+  if(hit(/expedition is over/)) SFX.over();
+  else if(hit(/draws an event/)) SFX.event();
+  else if(hit(/is hit by the/)) SFX.curse();
+  else if(hit(/uncovers the|plays the .* Bonus/)) SFX.treasure();
+  else if(hit(/plays Press On/)) SFX.press();
+  else if(hit(/travels by/)) SFX.move();
+  else if(hit(/opens a pot|backs the|raises the|switches to|bids \d/)) SFX.bid();
+}
 $('btnAgain').onclick=hostRematch;
 
 // ---------------- landing ----------------
@@ -672,16 +717,18 @@ netInitLanding();
 // practice mode: you + 3 bots on this device (?sandbox)
 if(/sandbox/.test(location.search)){
   NET.role='host'; NET.code='TEST'; G=Engine.newGame();
-  Engine.addPlayer(G,'host',store.get(NET_CFG.storage+'-name')||'Player','host'); ['Bot Ada','Bot Ivo','Bot Uma'].forEach((n,i)=>Engine.addPlayer(G,'b'+i,n,'x'+i)); Engine.start(G);
+  Engine.addPlayer(G,'host',store.get(NET_CFG.storage+'-name')||'Player','host'); for(let k=0;k<3;k++) Engine.act(G,'host',{type:'addBot'}); Engine.start(G);
   window.__G=G; hostBroadcast();
-  setInterval(()=>{
-    if(G.phase==='over') return;
-    const pid = Bot.actors(G).find(id=>id!=='host');
-    if(!pid) return;
-    const a=Bot.next(G,pid); if(!a) return;
-    try{ Engine.act(G,pid,a); }catch(e){ console.warn(e.message); }
-    hostBroadcast(); }, 700);
 }
+// Bots (lobby "Add a bot", the sandbox) are played here, in the host's browser, one action at a time.
+setInterval(()=>{
+  if(NET.role!=='host' || !G || G.phase==='lobby' || G.phase==='over') return;
+  const pid = Bot.actors(G).find(id=>{ const p=G.players.find(q=>q.id===id); return p && p.bot; });
+  if(!pid) return;
+  const a=Bot.next(G,pid); if(!a) return;
+  try{ Engine.act(G,pid,a); }catch(e){ console.warn('bot', e.message); }
+  hostBroadcast();
+}, 800);
 </script>
 </body>
 </html>
