@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board games with friends</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#191f24;color:#ecebe6;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:48px 20px}
+  h1{font:700 34px Georgia,serif;margin:0 0 6px}
+  p.sub{color:#9fa9b0;margin:0 0 32px}
+  .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+  a.game{display:block;text-decoration:none;color:inherit;border-radius:16px;padding:22px;border:1px solid #ffffff1a;transition:transform .12s,box-shadow .12s}
+  a.game:hover{transform:translateY(-3px);box-shadow:0 14px 40px #0008}
+  a.game h2{font:700 26px Georgia,serif;margin:0 0 6px}
+  a.game p{margin:0;color:#c9cdd0}
+  a.game .meta{margin-top:14px;font-size:13px;color:#9fa9b0}
+  .amber{background:radial-gradient(ellipse at 20% 0%,#4a3b22 0,#262e35 70%)} .amber h2{color:#e2a83a}
+  .drift{background:radial-gradient(ellipse at 20% 0%,#2a5260 0,#1c2f38 70%)} .drift h2{color:#f2a541}
+</style>
+</head>
+<body>
+<main>
+  <h1>Board games with friends</h1>
+  <p class="sub">Play in the browser, peer-to-peer. One person hosts and shares a 4-letter code.</p>
+  <div class="games">
+    <a class="game amber" href="../"><h2>Amber Line</h2><p>Claim railway routes across the Baltic and connect your destination tickets.</p><div class="meta">2–5 players</div></a>
+    <a class="game drift" href="../driftholm/"><h2>Driftholm</h2><p>Settle a windswept island: gather resources, trade, and grow hamlets into towns.</p><div class="meta">3–4 players</div></a>
+  </div>
+</main>
+</body>
+</html>

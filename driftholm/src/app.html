@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Driftholm — island trading game</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg:#14232b; --panel:#1c2f38; --panel2:#24404b; --line:#33525e; --text:#eef1ec; --muted:#9db3b9; --accent:#f2a541;
+  --timber:#3f7a3a; --clay:#b9603a; --fleece:#9cc85a; --barley:#e3c14a; --stone:#8a9099;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:9px 14px;background:var(--panel2);color:var(--text)}
+button.primary{background:var(--accent);color:#2a1a05;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+button.on{outline:2px solid var(--accent)}
+input{font:inherit;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#0f1b21;color:var(--text);outline:none}
+input:focus{border-color:var(--accent)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
+.hidden{display:none!important}
+
+/* landing */
+#landing,#lobby{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(ellipse at 30% 20%,#2a5260 0,#14232b 60%)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px;width:min(440px,100%);box-shadow:0 20px 60px #0008}
+.logo{font-size:38px;letter-spacing:.5px;color:var(--accent)}
+.logo small{display:block;font:14px system-ui;color:var(--muted);margin-top:4px;letter-spacing:0}
+.row{display:flex;gap:8px;margin-top:10px}.row input{flex:1;min-width:0}
+.sep{display:flex;align-items:center;gap:10px;color:var(--muted);margin:18px 0 8px}.sep:before,.sep:after{content:"";flex:1;border-top:1px solid var(--line)}
+.code{font:700 44px/1 ui-monospace,Menlo,monospace;letter-spacing:8px;color:var(--accent);text-align:center;margin:12px 0}
+.plist{list-style:none;padding:0;margin:14px 0}.plist li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel2);border-radius:8px;margin-bottom:6px}
+.note{color:var(--muted);font-size:12.5px;margin-top:12px}
+
+/* game */
+#game{height:100%;display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr auto;grid-template-areas:"top top" "board side" "hand side"}
+#top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 14px;background:#0f1b21;border-bottom:1px solid var(--line)}
+#top .t{font-family:Georgia,serif;color:var(--accent);font-size:20px;font-weight:700}
+#banner{flex:1;text-align:center;font-weight:600}
+#banner.mine{color:#ffd77a}
+#top .room{color:var(--muted);font-family:ui-monospace,monospace}
+#boardWrap{grid-area:board;position:relative;overflow:hidden;background:#2b6b86;touch-action:none}
+#board{width:100%;height:100%;display:block}
+#side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:auto}
+#side section{padding:12px;border-bottom:1px solid var(--line)}
+#side h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:system-ui;margin-bottom:8px}
+.pl{display:grid;grid-template-columns:6px 1fr auto;gap:0 10px;padding:8px;border-radius:10px;background:var(--panel2);margin-bottom:6px;border:2px solid transparent}
+.pl.turn{border-color:var(--accent);box-shadow:0 0 0 3px #f2a54133}
+.pl .bar{grid-column:1;grid-row:1/3;border-radius:4px}
+.pl .nm{grid-column:2;grid-row:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .sc{grid-column:3;grid-row:1/3;font:700 22px Georgia,serif;align-self:center}
+.pl .st{grid-column:2;grid-row:2;color:var(--muted);font-size:12px;display:flex;gap:10px;flex-wrap:wrap}
+.badge{font-size:10.5px;padding:1px 6px;border-radius:10px;background:#0004;color:var(--muted);margin-left:6px;font-weight:600}
+.badge.off{background:#7a2b2b;color:#fff}
+#actions{display:flex;flex-direction:column;gap:8px}
+#actions .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#actions .btns button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 10px}
+#actions .btns button small{color:var(--muted);font-size:11.5px}
+#dice{display:flex;gap:8px;align-items:center}
+.die{width:38px;height:38px;border-radius:8px;background:#f4ecd8;color:#222;font:700 22px Georgia,serif;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 4px #0006}
+#log{flex:1;overflow:auto;font-size:12.5px;color:var(--muted);min-height:100px}
+#log div{padding:3px 0;border-bottom:1px dashed #ffffff10}
+#log div:last-child{color:var(--text)}
+#hand{grid-area:hand;background:#0f1b21;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:16px;align-items:flex-start;overflow-x:auto}
+#cards{display:flex;gap:8px}
+.rcard{position:relative;width:62px;height:84px;border-radius:8px;border:2px solid #0006;box-shadow:0 2px 6px #0007;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  font-size:10.5px;font-weight:700;text-transform:uppercase;color:#fff;text-shadow:0 1px 2px #000a;flex:none}
+.rcard .ic{font-size:26px;text-shadow:none}
+.rcard .n{position:absolute;top:-8px;right:-8px;background:#111;color:#fff;border:2px solid var(--accent);border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:13px;text-shadow:none}
+.rcard.zero{opacity:.35}
+.r-timber{background:linear-gradient(160deg,#5c9a55,var(--timber))}.r-clay{background:linear-gradient(160deg,#d8825c,var(--clay))}
+.r-fleece{background:linear-gradient(160deg,#bfe07f,#7fae3e)}.r-barley{background:linear-gradient(160deg,#f3da78,#c9a42c)}
+.r-stone{background:linear-gradient(160deg,#aeb3bb,#6d737c)}
+.r-fleece,.r-barley{color:#2a2a1a;text-shadow:none}
+.costs{font-size:12px;color:var(--muted);line-height:1.7}
+
+/* modal */
+#modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+#modal .box{width:min(560px,100%);max-height:90vh;overflow:auto}
+.pickrow{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.pickrow .rcard{cursor:pointer;width:56px;height:74px}
+.pickrow .rcard.sel{outline:3px solid var(--accent);outline-offset:2px}
+.pickrow .rcard.off{opacity:.3;cursor:default}
+.rate{position:absolute;bottom:-9px;background:#111;border-radius:8px;padding:0 5px;font-size:11px;color:var(--accent);text-shadow:none}
+table.res{width:100%;border-collapse:collapse;margin-top:12px}
+table.res td,table.res th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+table.res td:first-child,table.res th:first-child{text-align:left}
+.mini{width:12px;height:12px;border-radius:3px;display:inline-block;vertical-align:middle;margin-right:6px;border:1px solid #0007}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#a23a2a;color:#fff;padding:10px 16px;border-radius:10px;z-index:60;box-shadow:0 8px 30px #0008;transition:opacity .3s}
+#toast.info{background:#2d5a7a}
+
+/* svg */
+.hex polygon{stroke:#e9dcb0;stroke-width:5;stroke-linejoin:round}
+.tok circle{fill:#f4ecd8;stroke:#5a4a2a;stroke-width:2}
+.tok text{font:700 26px Georgia,serif;fill:#2a2216;text-anchor:middle}
+.tok.hot text{fill:#c0281e}
+.tok .pip{fill:#2a2216}.tok.hot .pip{fill:#c0281e}
+.tok.hl circle{fill:#ffe27a;stroke:#c0281e;stroke-width:4}
+.glyph{font-size:34px;text-anchor:middle;pointer-events:none}
+.trail{stroke-linecap:round;pointer-events:none}
+.spot{fill:#ffffffcc;stroke:#1b2a30;stroke-width:4;cursor:pointer;animation:breath 1.4s ease-in-out infinite}
+.espot{stroke:#ffffffd9;stroke-width:16;stroke-linecap:round;cursor:pointer;animation:breath 1.4s ease-in-out infinite}
+.spot:hover{fill:#fff8}.espot:hover{stroke:#fff}
+@keyframes breath{50%{opacity:.45}}
+.bld{stroke:#111;stroke-width:3;stroke-linejoin:round;pointer-events:none}
+
+@media (max-width:860px){
+  #game{grid-template-columns:1fr;grid-template-rows:auto 56vh auto auto;grid-template-areas:"top" "board" "hand" "side";height:auto;min-height:100%}
+  #side{border-left:0;overflow:visible}
+  #log{max-height:180px}
+  #top .t,#top .room{display:none} #banner{font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<div id="landing">
+  <div class="box">
+    <div class="logo">Driftholm<small>Settle, trade and build on a windswept island — 3 to 4 players, online</small></div>
+    <div class="sep">your name</div>
+    <input id="name" placeholder="Your nickname" maxlength="16" style="width:100%">
+    <div class="sep">new game</div>
+    <button class="primary" id="btnCreate" style="width:100%">Create game</button>
+    <div id="resumeWrap" class="hidden" style="margin-top:8px"><button id="btnResume" style="width:100%"></button></div>
+    <div class="sep">join a friend</div>
+    <div class="row"><input id="joinCode" placeholder="CODE" maxlength="4" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"><button class="primary" id="btnJoin">Join</button></div>
+    <div id="joinStatus" class="note hidden" style="color:var(--text)"></div>
+    <div class="note">The person who creates the game hosts it: keep that browser tab open until the game is over. <a href="../home/" style="color:var(--muted)">All games</a></div>
+  </div>
+</div>
+
+<div id="lobby" class="hidden">
+  <div class="box">
+    <h2>Waiting room</h2>
+    <div class="note" style="margin-top:4px">Send your friends this code:</div>
+    <div class="code" id="lobbyCode">····</div>
+    <div style="text-align:center"><button id="btnCopy" class="hidden">Copy invite link</button></div>
+    <ul class="plist" id="lobbyPlayers"></ul>
+    <button class="primary hidden" id="btnStart" style="width:100%">Start game</button>
+    <div class="note" id="lobbyNote"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="top"><span class="t">Driftholm</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnRules">Rules</button></div>
+  <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-560 -500 1120 1000"></svg></div>
+  <div id="side">
+    <section><h3>Players</h3><div id="players"></div></section>
+    <section><h3>Actions</h3><div id="actions"></div></section>
+    <section style="flex:1;display:flex;flex-direction:column;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
+  </div>
+  <div id="hand"><div><h3 style="font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Your resources</h3><div id="cards"></div></div>
+    <div class="costs" id="costs"></div></div>
+</div>
+
+<div id="modal" class="hidden"><div class="box" id="modalBox"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>__ENGINE__</script>
+<script>__BOT__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GEO = Engine.GEO, RES = Engine.RES;
+const ICON = { timber:'🪵', clay:'🧱', fleece:'🐑', barley:'🌾', stone:'🪨' };
+const TER = { forest:{fill:'#3f7a3a',g:'🌲',n:'Pinewood'}, claypit:{fill:'#b9603a',g:'🧱',n:'Claybank'}, meadow:{fill:'#93c255',g:'🐑',n:'Meadow'},
+  field:{fill:'#e0bd45',g:'🌾',n:'Barley field'}, crag:{fill:'#858c95',g:'⛰️',n:'Crag'}, dunes:{fill:'#e3cf98',g:'🏜️',n:'Dunes'} };
+const PIPS = {2:1,3:2,4:3,5:4,6:5,8:5,9:4,10:3,11:2,12:1};
+const PREFIX = 'driftholm-v1-';
+const PEER_OPTS = (()=>{ const m=location.search.match(/peerhost=([\w.-]+):(\d+)/); return m ? {host:m[1],port:+m[2],path:'/',secure:false} : {}; })();
+// Relay (TURN) for networks that block direct connections (Metered, workspace "choppy") — shared with Amber Line.
+async function getIce(){ return ICE; }
+const TURN_USER = '833765800c9dcffa21b3f3b6', TURN_PASS = 'Chw2GuF37gcCIcAs';
+const ICE = { iceServers: [
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'turn:global.relay.metered.ca:80', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turn:global.relay.metered.ca:443', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+], ...(/[?&]relay\b/.test(location.search) ? { iceTransportPolicy: 'relay' } : {}) };
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
+
+let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
+let G = null;      // host only: full state
+let V = null;      // the view we render
+let lastSeq = -1;
+let mode = null;   // build mode: null | 'trail' | 'hamlet' | 'town'
+
+function toast(msg, info){ const t=$('toast'); t.textContent=msg; t.className=info?'info':''; clearTimeout(t._h); t._h=setTimeout(()=>t.className='hidden',3200); }
+function randCode(){ const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
+function rid(){ return Math.random().toString(36).slice(2,10); }
+function myName(){ const n=$('name').value.trim(); if(!n){ toast('Enter your name first'); return null; } store.set('drift-name',n); return n; }
+function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('hidden',x!==id)); }
+
+// ---------------- HOST (copied from Amber Line) ----------------
+function hostStart(name, resume){
+  NET.role='host';
+  const code = resume ? resume.code : randCode();
+  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host'); }
+  else { G = Engine.newGame(); Engine.addPlayer(G,'host',name,'host'); }
+  $('btnCreate').disabled = true; $('btnCreate').textContent = 'Creating…';
+  getIce().then(ice=>{ NET.ice = ice; openHostPeer(code, 0); });
+}
+function openHostPeer(code, attempt){
+  if(typeof Peer==='undefined'){ toast('Could not load the networking library — check your internet connection.'); return; }
+  const peer = new Peer(PREFIX+code, { config: NET.ice || ICE, ...PEER_OPTS });
+  NET.peer = peer;
+  peer.on('open', ()=>{ NET.code=code; hostBroadcast(); toast('Game hosted — code '+code, true); });
+  peer.on('error', e=>{
+    if(e.type==='unavailable-id'){
+      peer.destroy();
+      if(G.phase==='lobby' && G.players.length===1 && attempt<3) return openHostPeer(randCode(), attempt+1);
+      if(attempt<6) return setTimeout(()=>openHostPeer(code, attempt+1), 4000); // old session still registered
+      toast('That game code is busy. Try again in a minute.');
+    } else if(e.type==='network' || e.type==='server-error' || e.type==='socket-error'){ toast('Connection to matchmaking server lost — retrying…'); }
+    else console.warn(e);
+  });
+  peer.on('disconnected', ()=>{ setTimeout(()=>{ try{ if(!peer.destroyed) peer.reconnect(); }catch(e){} }, 2000); });
+  peer.on('connection', conn=>{
+    NET.conns.set(conn, null);
+    conn.on('data', d=>hostHandle(conn,d));
+    conn.on('error', e=>console.warn('conn error', e));
+    conn.on('close', ()=>{ const pid=NET.conns.get(conn); NET.conns.delete(conn);
+      const p = G.players.find(p=>p.id===pid);
+      if(p && ![...NET.conns.values()].includes(pid)){
+        if(G.phase==='lobby'){ G.players=G.players.filter(q=>q!==p); }
+        else { p.online=false; G.log.push(p.name+' disconnected.'); }
+        hostBroadcast();
+      }
+    });
+  });
+}
+function hostHandle(conn, d){
+  if(!d || typeof d!=='object') return;
+  if(d.t==='hello'){
+    const token = String(d.token||'').slice(0,40);
+    let p = G.players.find(p=>p.token===token && p.id!=='host');
+    if(!p){
+      if(G.phase!=='lobby'){ conn.send({t:'fatal', msg:'This game has already started.'}); return; }
+      try { Engine.addPlayer(G, 'p'+rid(), d.name, token); } catch(e){ conn.send({t:'fatal', msg:e.message}); return; }
+      p = G.players[G.players.length-1];
+    } else { p.online=true; if(G.phase!=='lobby') G.log.push(p.name+' reconnected.'); }
+    NET.conns.set(conn, p.id);
+    conn.send({t:'welcome', pid:p.id, code:NET.code});
+    hostBroadcast();
+  } else if(d.t==='action'){
+    const pid = NET.conns.get(conn); if(!pid) return;
+    try { Engine.act(G, pid, d.a||{}); hostBroadcast(); } catch(e){ conn.send({t:'error', msg:e.message}); }
+  }
+}
+function hostBroadcast(){
+  for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
+  V = Engine.view(G,'host');
+  if(NET.code!=='TEST'){ if(G.phase==='over') store.del('drift-host'); else store.set('drift-host', JSON.stringify({code:NET.code, G})); }
+  render();
+}
+
+// ---------------- CLIENT (copied from Amber Line) ----------------
+function joinStatus(msg, bad){ const j=$('joinStatus'); j.classList.toggle('hidden', !msg); j.textContent=msg||''; j.style.color = bad ? '#ef7a6c' : 'var(--text)'; }
+function joinFail(msg){
+  clearTimeout(NET.joinTimer); joinStatus(msg, true);
+  try{ NET.peer && NET.peer.destroy(); }catch(e){}
+  NET.role=null; NET.stage=0; $('btnJoin').disabled=false; $('btnJoin').textContent='Join';
+}
+async function clientJoin(code, name){
+  if(typeof Peer==='undefined'){ joinFail('Could not load the networking library — check your internet connection.'); return; }
+  if(NET.role) return;
+  NET.role='client'; NET.code=code; NET.stage=0;
+  $('btnJoin').disabled=true; $('btnJoin').textContent='Joining…';
+  joinStatus('Step 1/3: contacting the matchmaking server…');
+  let token = store.get('drift-token-'+code); if(!token){ token=rid()+rid(); store.set('drift-token-'+code, token); }
+  NET.ice = await getIce();
+  NET.peer = new Peer(undefined, { config: NET.ice, ...PEER_OPTS });
+  clearTimeout(NET.joinTimer);
+  NET.joinTimer = setTimeout(()=>{
+    if(V) return;
+    if(NET.stage===0) joinFail('Could not reach the matchmaking server. Check your internet, turn off adblock/VPN for this page, and try again.');
+    else if(NET.stage===1) joinFail('Found game '+code+' but could not connect to the host. Your networks are blocking a direct connection (common on mobile data and work Wi-Fi). Try again, or try a different network.');
+    else joinFail('Connected, but the host did not answer. Ask the host to reload and resume the game.');
+  }, 20000);
+  NET.peer.on('open', ()=>{ NET.stage=1; joinStatus('Step 2/3: found the server, connecting to host '+code+'…'); connectToHost(name, token); });
+  NET.peer.on('error', e=>{
+    if(e.type==='peer-unavailable'){ if(!V){ joinFail('No game found with code '+code+'. Check the code, and make sure the host\'s tab is still open.'); } else scheduleReconnect(name, token); }
+    else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){ toast('Connection problem — retrying…'); }
+    else console.warn(e);
+  });
+  NET.peer.on('disconnected', ()=>{ setTimeout(()=>{ try{ if(!NET.peer.destroyed) NET.peer.reconnect(); }catch(e){} }, 2000); });
+}
+function connectToHost(name, token){
+  const conn = NET.peer.connect(PREFIX+NET.code, { reliable:true });
+  NET.conn = conn;
+  conn.on('open', ()=>{ NET.stage=2; if(!V) joinStatus('Step 3/3: connected, joining the game…'); conn.send({t:'hello', name, token}); });
+  conn.on('error', e=>console.warn('conn error', e));
+  conn.on('data', d=>{
+    if(d.t==='welcome'){ clearTimeout(NET.joinTimer); joinStatus(''); toast('Connected', true); }
+    else if(d.t==='state'){ V=d.view; render(); }
+    else if(d.t==='error'){ toast(d.msg); }
+    else if(d.t==='fatal'){ show('landing'); joinFail(d.msg); }
+  });
+  conn.on('close', ()=>{ if(NET.role==='client' && V && V.phase!=='over'){ toast('Lost connection to host — reconnecting…'); scheduleReconnect(name, token); } });
+}
+function scheduleReconnect(name, token){ clearTimeout(NET.retry); NET.retry=setTimeout(()=>{ if(NET.peer && !NET.peer.destroyed) connectToHost(name, token); }, 3000); }
+
+function send(a){
+  if(NET.role==='host'){ try { Engine.act(G,'host',a); hostBroadcast(); } catch(e){ toast(e.message); } }
+  else if(NET.conn && NET.conn.open) NET.conn.send({t:'action', a});
+  else toast('Not connected');
+}
+
+// ---------------- BOARD ----------------
+const svg = $('board');
+const NS='http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+let layers = null, boardKey = '';
+function buildBoard(){
+  svg.innerHTML='';
+  const defs = el('defs',{},svg);
+  defs.innerHTML = `<pattern id="waves" width="70" height="34" patternUnits="userSpaceOnUse"><path d="M0 17 Q17 9 35 17 T70 17" fill="none" stroke="#ffffff1c" stroke-width="2"/></pattern>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".4"/></filter>`;
+  el('rect',{x:-2000,y:-2000,width:4000,height:4000,fill:'url(#waves)'},svg);
+  // sandy shore under the island
+  const shore = el('g',{filter:'url(#sh)'},svg);
+  GEO.hexes.forEach(h=>el('circle',{cx:h.x,cy:h.y,r:118,fill:'#e9dcb0'},shore));
+  layers = { hex:el('g',{},svg), ports:el('g',{},svg), trails:el('g',{},svg), bld:el('g',{},svg), spots:el('g',{},svg) };
+  GEO.hexes.forEach((h,hi)=>{
+    const H=V.board.hexes[hi], T=TER[H.terrain];
+    const g=el('g',{class:'hex'},layers.hex);
+    el('polygon',{points:h.verts.map(v=>GEO.verts[v].x+','+GEO.verts[v].y).join(' '),fill:T.fill},g);
+    const gl=el('text',{x:h.x,y:h.y-30,class:'glyph'},g); gl.textContent=T.g;
+    const tt=el('title',{},g); tt.textContent=T.n+(H.num?' · '+H.num:'');
+    if(H.num){
+      const tk=el('g',{class:'tok'+(H.num===6||H.num===8?' hot':''),'data-hex':hi},g);
+      el('circle',{cx:h.x,cy:h.y+20,r:30},tk);
+      const t=el('text',{x:h.x,y:h.y+27},tk); t.textContent=H.num;
+      const n=PIPS[H.num]; for(let i=0;i<n;i++) el('circle',{class:'pip',cx:h.x+(i-(n-1)/2)*7,cy:h.y+39,r:2.5},tk);
+    }
+  });
+  boardKey = JSON.stringify(V.board.hexes);
+}
+function housePath(x,y,s){ return `M${x-s},${y+s*.8} L${x-s},${y-s*.2} L${x},${y-s} L${x+s},${y-s*.2} L${x+s},${y+s*.8} Z`; }
+function townPath(x,y,s){ return `M${x-s*1.3},${y+s*.9} L${x-s*1.3},${y-s*.1} L${x-s*.4},${y-s*.9} L${x+s*.4},${y-s*.1} L${x+s*.4},${y-s*.4} L${x+s*1.3},${y-s*.4} L${x+s*1.3},${y+s*.9} Z`; }
+function pcolor(pid){ const p=V.players.find(p=>p.id===pid); return p?p.color:'#777'; }
+function paintBoard(){
+  if(!layers || boardKey!==JSON.stringify(V.board.hexes)) buildBoard();
+  layers.trails.innerHTML=''; layers.bld.innerHTML=''; layers.spots.innerHTML='';
+  for(const e in V.trails){ const E=GEO.edges[e], A=GEO.verts[E.a], B=GEO.verts[E.b];
+    const sx=A.x+(B.x-A.x)*.12, sy=A.y+(B.y-A.y)*.12, ex=B.x-(B.x-A.x)*.12, ey=B.y-(B.y-A.y)*.12;
+    el('line',{x1:sx,y1:sy,x2:ex,y2:ey,stroke:'#111','stroke-width':17,class:'trail'},layers.trails);
+    el('line',{x1:sx,y1:sy,x2:ex,y2:ey,stroke:pcolor(V.trails[e]),'stroke-width':11,class:'trail'},layers.trails); }
+  for(const v in V.buildings){ const b=V.buildings[v], P=GEO.verts[v];
+    el('path',{d:b.type==='town'?townPath(P.x,P.y,22):housePath(P.x,P.y,19),fill:pcolor(b.owner),class:'bld'},layers.bld); }
+  // legal spots for the current build mode
+  const m = currentMode();
+  if(m){
+    const opts = Engine.legal(V, V.me, m);
+    if(m==='trail') opts.forEach(e=>{ const E=GEO.edges[e], A=GEO.verts[E.a], B=GEO.verts[E.b];
+      const l=el('line',{x1:A.x+(B.x-A.x)*.2,y1:A.y+(B.y-A.y)*.2,x2:B.x-(B.x-A.x)*.2,y2:B.y-(B.y-A.y)*.2,class:'espot'},layers.spots);
+      l.addEventListener('click',()=>place('trail',e)); });
+    else opts.forEach(v=>{ const P=GEO.verts[v];
+      const c=el('circle',{cx:P.x,cy:P.y,r:m==='town'?28:17,class:'spot'},layers.spots);
+      c.addEventListener('click',()=>place(m,v)); });
+  }
+  // highlight tokens that just produced
+  const sum = V.dice ? V.dice[0]+V.dice[1] : 0;
+  svg.querySelectorAll('.tok').forEach(t=>t.classList.toggle('hl', V.rolled && V.board.hexes[t.dataset.hex].num===sum));
+}
+function currentMode(){
+  if(!V || !isMyTurn()) return null;
+  if(V.phase==='setup') return Engine.needsSetup(V);
+  if(V.phase==='play' && V.rolled) return mode;
+  return null;
+}
+function place(kind, id){
+  mode=null; // clear before sending: the host renders synchronously
+  if(kind==='trail') send({type:'placeTrail', e:id});
+  else if(kind==='hamlet') send({type:'placeHamlet', v:id});
+  else if(kind==='town') send({type:'upgrade', v:id});
+}
+
+// ---------------- UI ----------------
+function meP(){ return V && V.players.find(p=>p.id===V.me); }
+function isMyTurn(){ return V && (V.phase==='play'||V.phase==='setup') && V.players[V.turn] && V.players[V.turn].id===V.me; }
+function costHTML(c){ return RES.filter(r=>c[r]).map(r=>(c[r]>1?c[r]+'×':'')+ICON[r]).join(' '); }
+function rcard(r, n, extra){ return `<div class="rcard r-${r} ${extra||''}" data-r="${r}"><span class="ic">${ICON[r]}</span>${r}${n!=null?`<span class="n">${n}</span>`:''}</div>`; }
+
+function render(){
+  if(!V) return;
+  if(V.phase==='lobby'){ if(modalKind) closeModal(); lastSeq=-1; mode=null; layers=null; renderLobby(); return; }
+  if($('game').classList.contains('hidden')) show('game');
+  $('roomCode').textContent = NET.code && NET.code!=='TEST' ? 'Room '+NET.code : '';
+  const me = meP(), cur = V.players[V.turn];
+  if(V.phase!=='play' || !V.rolled || !isMyTurn()) mode=null;
+  paintBoard();
+  // banner
+  const b=$('banner'); b.classList.remove('mine');
+  if(V.phase==='setup'){
+    if(isMyTurn()){ b.classList.add('mine'); b.textContent = Engine.needsSetup(V)==='hamlet' ? 'Place a hamlet on a glowing corner' : 'Place a trail next to your new hamlet'; }
+    else b.textContent = `${cur.name} is placing…`;
+  }
+  else if(V.phase==='over') b.textContent = 'Game over — '+(V.winner===V.me?'you win!':V.players.find(p=>p.id===V.winner).name+' wins!');
+  else if(isMyTurn()){ b.classList.add('mine'); b.textContent = !V.rolled ? 'Your turn: roll the dice' : mode ? `Click a glowing spot to build a ${mode} (or pick the button again to cancel)` : 'Build, trade, or end your turn'; }
+  else b.textContent = `Waiting for ${cur.name}…`;
+  // players
+  $('players').innerHTML = V.players.map((p,i)=>`<div class="pl ${i===V.turn&&V.phase!=='over'?'turn':''}"><div class="bar" style="background:${p.color}"></div>
+    <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${!p.online?'<span class="badge off">offline</span>':''}</div>
+    <div class="sc" title="Victory points">${p.vp}</div><div class="st"><span title="Resource cards">🂠 ${p.resCount}</span><span title="Hamlets / towns / trails left">🏠${p.left.hamlet} 🏘️${p.left.town} ➖${p.left.trail}</span></div></div>`).join('');
+  renderActions(me);
+  // log
+  const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
+  // hand
+  $('cards').innerHTML = RES.map(r=>rcard(r, me.res[r], me.res[r]?'':'zero')).join('');
+  $('costs').innerHTML = `<b style="color:var(--text)">Costs</b><br>Trail ${costHTML(Engine.COST.trail)} · Hamlet ${costHTML(Engine.COST.hamlet)} (1 pt)<br>Town ${costHTML(Engine.COST.town)} (2 pts) · First to ${Engine.WIN_VP} points wins`;
+  $('btnAgain').classList.toggle('hidden', !(V.phase==='over' && NET.role==='host'));
+  if(V.phase==='over') showResults();
+  playCues();
+  lastSeq = V.seq;
+}
+
+function renderActions(me){
+  const A=$('actions');
+  const dice = V.dice ? `<div id="dice"><div class="die">${V.dice[0]}</div><div class="die">${V.dice[1]}</div><span style="color:var(--muted)">= ${V.dice[0]+V.dice[1]}</span></div>` : '';
+  if(V.phase!=='play' || !isMyTurn()){ A.innerHTML = dice || '<span style="color:var(--muted)">Not your turn.</span>'; return; }
+  if(!V.rolled){ A.innerHTML = '<button class="primary" id="aRoll" style="width:100%">🎲 Roll dice</button>'; $('aRoll').onclick=()=>send({type:'roll'}); return; }
+  const can = k => me.left[k] && Engine.canPay(me, Engine.COST[k]) && Engine.legal(V, V.me, k).length;
+  A.innerHTML = dice + `<div class="btns">
+    <button id="bTrail" ${can('trail')?'':'disabled'}>Trail<small>${costHTML(Engine.COST.trail)}</small></button>
+    <button id="bHamlet" ${can('hamlet')?'':'disabled'}>Hamlet<small>${costHTML(Engine.COST.hamlet)}</small></button>
+    <button id="bTown" ${can('town')?'':'disabled'}>Town<small>${costHTML(Engine.COST.town)}</small></button>
+    <button id="bBank">Bank trade<small>4 : 1</small></button></div>
+    <button class="primary" id="bEnd">End turn</button>`;
+  [['bTrail','trail'],['bHamlet','hamlet'],['bTown','town']].forEach(([id,k])=>{ const b=$(id); b.classList.toggle('on', mode===k);
+    b.onclick=()=>{ mode = mode===k ? null : k; render(); }; });
+  $('bBank').onclick=openBank;
+  $('bEnd').onclick=()=>{ mode=null; send({type:'endTurn'}); };
+}
+
+function openBank(){
+  const me=meP(); let give=null, get=null;
+  const draw=()=>{
+    $('modalBox').innerHTML = `<h2>Trade with the bank</h2>
+      <div class="note">Give</div><div class="pickrow" id="bGive">${RES.map(r=>{ const rate=Engine.tradeRate(V,me,r); const ok=me.res[r]>=rate;
+        return rcard(r, me.res[r], (ok?'':'off')+(give===r?' sel':'')).replace('</div>',`<span class="rate">${rate}:1</span></div>`); }).join('')}</div>
+      <div class="note">Get 1</div><div class="pickrow" id="bGet">${RES.map(r=>rcard(r, V.bank[r], (V.bank[r]&&r!==give?'':'off')+(get===r?' sel':''))).join('')}</div>
+      <div class="note" style="margin-top:0">Numbers on the "get" row show what the bank has left.</div>
+      <div class="row" style="margin-top:14px"><button id="bCancel" style="flex:1">Close</button><button class="primary" id="bDo" style="flex:1" ${give&&get?'':'disabled'}>Trade</button></div>`;
+    $('bGive').querySelectorAll('.rcard:not(.off)').forEach(d=>d.onclick=()=>{ give=d.dataset.r; if(get===give) get=null; draw(); });
+    $('bGet').querySelectorAll('.rcard:not(.off)').forEach(d=>d.onclick=()=>{ get=d.dataset.r; draw(); });
+    $('bCancel').onclick=closeModal;
+    $('bDo').onclick=()=>{ send({type:'bankTrade', give, get}); closeModal(); };
+  };
+  openModal('bank',''); draw();
+}
+
+// ---------------- SOUNDS (same as Amber Line) ----------------
+let AC=null;
+function audio(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; } } if(AC.state==='suspended') AC.resume(); return AC; }
+['pointerdown','keydown'].forEach(ev=>window.addEventListener(ev, ()=>audio(), {once:true, capture:true}));
+function tone(freq, at, dur, vol, type){
+  const ac=AC; if(!ac || ac.state!=='running') return;
+  const t=ac.currentTime+at, o=ac.createOscillator(), g=ac.createGain();
+  o.type=type||'sine'; o.frequency.value=freq;
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur+0.05);
+}
+let prevTurn=false;
+function playCues(){
+  const mine = !!isMyTurn();
+  if(lastSeq>=0 && mine && !prevTurn){ tone(1318.5,0,0.9,0.18); tone(2637,0,0.5,0.04); }
+  prevTurn=mine;
+}
+
+let modalKind=null;
+function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
+function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); }
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && ['rules','results','bank'].includes(modalKind)) closeModal(); });
+
+function showResults(){
+  if(modalKind==='results' || modalKind==='resultsClosed') return;
+  const R=V.results;
+  openModal('results', `<h2>🏆 ${V.winner===V.me?'You win!':esc(R[0].name)+' wins!'}</h2>
+   <table class="res"><tr><th>Player</th><th>Hamlets</th><th>Towns</th><th>Points</th></tr>
+   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.hamlets}</td><td>${r.towns}</td><td><b>${r.vp}</b></td></tr>`).join('')}</table>
+   ${NET.role==='host' ? '' : '<div class="note">The host can start a rematch with the same players.</div>'}
+   <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
+     ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
+     : '<button id="rMenu" style="flex:1">Back to menu</button>'}</div>`);
+  $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
+  if($('rMenu')) $('rMenu').onclick=()=>location.reload();
+  if($('rAgain')) $('rAgain').onclick=hostRematch;
+}
+function hostRematch(){ try{ Engine.rematch(G); closeModal(); hostBroadcast(); }catch(e){ toast(e.message); } }
+
+function renderLobby(){
+  show('lobby');
+  $('lobbyCode').textContent = NET.code || '····';
+  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}</li>`).join('');
+  const host = NET.role==='host', n=V.players.length, min=Engine.MIN_PLAYERS;
+  $('btnStart').classList.toggle('hidden', !host);
+  $('btnStart').disabled = n<min;
+  $('lobbyNote').textContent = host ? (n<min ? `Waiting for players… (${n}/${min} needed)` : `${n} players ready. Start when everyone is in (max ${Engine.MAX_PLAYERS}).`) : 'Waiting for the host to start the game…';
+  $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
+}
+
+function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
+ <p><b>Goal:</b> be the first to reach <b>${Engine.WIN_VP} points</b> on your own turn. Hamlets are worth 1, towns 2.</p>
+ <p><b>Setup:</b> each player places a hamlet and a trail next to it, then everyone does it again in reverse order. Your second hamlet gives you one card from each tile it touches.</p>
+ <p><b>Your turn:</b> roll the dice. Every tile showing that number pays its resource to each hamlet (1) and town (2) on its corners — for everyone. Then build and trade as much as you like, and end your turn.</p>
+ <ul><li><b>Trail</b> ${costHTML(Engine.COST.trail)} — along an edge, connected to your trails or buildings. Another player's building cuts your line.</li>
+ <li><b>Hamlet</b> ${costHTML(Engine.COST.hamlet)} — on a corner touching your trail, with no building on any neighbouring corner.</li>
+ <li><b>Town</b> ${costHTML(Engine.COST.town)} — upgrade one of your hamlets. It produces double.</li>
+ <li><b>Bank trade</b> — give 4 of one resource for 1 of another.</li></ul>
+ <p><b>Seven:</b> nothing is produced.</p></div>
+ <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
+$('btnRules').onclick=()=>openModal('rules', rulesHTML());
+$('btnAgain').onclick=hostRematch;
+
+// ---------------- landing ----------------
+$('name').value = store.get('drift-name') || '';
+const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
+$('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
+$('btnJoin').onclick=()=>{ const n=myName(); const c=$('joinCode').value.trim().toUpperCase(); if(!n) return; if(!/^[A-Z0-9]{4}$/.test(c)){ toast('Enter the 4-letter code'); return; } clientJoin(c,n); };
+$('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnJoin').click(); });
+$('btnStart').onclick=()=>{ try{ Engine.start(G); hostBroadcast(); }catch(e){ toast(e.message); } };
+$('btnCopy').onclick=()=>{ const link=location.href.split('#')[0]+'#'+NET.code; (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied', true), ()=>toast(link, true)); };
+try{
+  const saved = JSON.parse(store.get('drift-host')||'null');
+  if(saved && saved.G && saved.G.phase!=='lobby' && saved.G.phase!=='over'){
+    $('resumeWrap').classList.remove('hidden'); $('btnResume').textContent = `Resume your hosted game (${saved.code})`;
+    $('btnResume').onclick=()=>{ hostStart(null, saved); };
+  }
+}catch(e){}
+window.addEventListener('beforeunload', e=>{ if(NET.role==='host' && NET.code!=='TEST' && G && G.phase!=='lobby' && G.phase!=='over'){ e.preventDefault(); e.returnValue=''; } });
+
+// practice mode: you + 2 bots on this device (?sandbox)
+if(/sandbox/.test(location.search)){
+  NET.role='host'; NET.code='TEST'; G=Engine.newGame();
+  Engine.addPlayer(G,'host','You','host'); Engine.addPlayer(G,'b1','Bot Ada','x'); Engine.addPlayer(G,'b2','Bot Ivo','y'); Engine.start(G);
+  window.__G=G; hostBroadcast();
+  setInterval(()=>{
+    if(G.phase==='over') return;
+    const p=G.players[G.turn]; if(p.id==='host') return;
+    const a=Bot.next(G,p.id); if(!a) return;
+    try{ Engine.act(G,p.id,a); }catch(e){ console.warn(e.message); try{ Engine.act(G,p.id,G.rolled?{type:'endTurn'}:{type:'roll'}); }catch(e2){} }
+    hostBroadcast(); }, 500);
+}
+</script>
+</body>
+</html>

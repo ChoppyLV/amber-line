@@ -6,7 +6,9 @@
     "map": "node src/mapgen.js",
     "test": "node tests/test.js",
     "peer-server": "node tests/ps.js",
-    "start": "node server/server.js"
+    "start": "node server/server.js",
+    "build:drift": "node driftholm/src/build.js",
+    "test:drift": "node driftholm/tests/test.js"
   },
   "dependencies": {
     "peerjs": "1.5.4",

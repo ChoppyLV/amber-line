@@ -1,0 +1,306 @@
+// Driftholm rules engine — pure, host-authoritative. Works in browser and node.
+const Engine = (function () {
+  const RES = ['timber', 'clay', 'fleece', 'barley', 'stone'];
+  const TERRAIN = { forest: 'timber', claypit: 'clay', meadow: 'fleece', field: 'barley', crag: 'stone', dunes: null };
+  const COST = {
+    trail: { timber: 1, clay: 1 },
+    hamlet: { timber: 1, clay: 1, fleece: 1, barley: 1 },
+    town: { barley: 2, stone: 3 },
+  };
+  const PIECES = { trail: 15, hamlet: 5, town: 4 };
+  const BANK_EACH = 19, WIN_VP = 10, MIN_PLAYERS = 3, MAX_PLAYERS = 4;
+  const PLAYER_COLORS = ['#d8413a', '#2d6ad3', '#f1ece0', '#e08a1a'];
+
+  // ---------- board geometry (fixed 19-hex island, pointy-top, axial coords) ----------
+  const GEO = (function () {
+    const S = 100, R3 = Math.sqrt(3);
+    const hexes = [];
+    for (let r = -2; r <= 2; r++) for (let q = -2; q <= 2; q++) if (Math.abs(q + r) <= 2) hexes.push({ q, r });
+    const verts = [], vkey = {}, edges = [], ekey = {};
+    hexes.forEach((h, hi) => {
+      h.x = S * R3 * (h.q + h.r / 2); h.y = S * 1.5 * h.r;
+      h.verts = []; h.edges = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = (60 * i - 30) * Math.PI / 180;
+        const x = h.x + S * Math.cos(ang), y = h.y + S * Math.sin(ang);
+        const k = Math.round(x) + ',' + Math.round(y);
+        if (vkey[k] === undefined) { vkey[k] = verts.length; verts.push({ x, y, hexes: [], edges: [], adj: [] }); }
+        const v = vkey[k]; h.verts.push(v); verts[v].hexes.push(hi);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = h.verts[i], b = h.verts[(i + 1) % 6];
+        const k = Math.min(a, b) + '-' + Math.max(a, b);
+        if (ekey[k] === undefined) {
+          ekey[k] = edges.length; edges.push({ a: Math.min(a, b), b: Math.max(a, b), hexes: [] });
+          verts[a].edges.push(ekey[k]); verts[b].edges.push(ekey[k]); verts[a].adj.push(b); verts[b].adj.push(a);
+        }
+        h.edges.push(ekey[k]); edges[ekey[k]].hexes.push(hi);
+      }
+    });
+    // hex neighbours
+    const hk = {}; hexes.forEach((h, i) => hk[h.q + ',' + h.r] = i);
+    const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+    hexes.forEach(h => { h.nb = DIRS.map(([dq, dr]) => hk[(h.q + dq) + ',' + (h.r + dr)]).filter(x => x !== undefined); });
+    // coastal edges, ordered around the island
+    const coast = edges.map((e, i) => i).filter(i => edges[i].hexes.length === 1);
+    const mid = i => { const e = edges[i]; return [(verts[e.a].x + verts[e.b].x) / 2, (verts[e.a].y + verts[e.b].y) / 2]; };
+    coast.sort((i, j) => Math.atan2(mid(i)[1], mid(i)[0]) - Math.atan2(mid(j)[1], mid(j)[0]));
+    return { S, hexes, verts, edges, coast };
+  })();
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  const emptyRes = () => { const o = {}; RES.forEach(r => o[r] = 0); return o; };
+  const total = res => RES.reduce((s, r) => s + (res[r] || 0), 0);
+
+  function makeBoard() {
+    const terr = shuffle([].concat(Array(4).fill('forest'), Array(3).fill('claypit'), Array(4).fill('meadow'),
+      Array(4).fill('field'), Array(3).fill('crag'), ['dunes']));
+    const NUMS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+    let nums;
+    for (let guard = 0; guard < 2000; guard++) {
+      const pool = shuffle(NUMS.slice()); nums = terr.map(t => t === 'dunes' ? null : pool.pop());
+      const hot = i => nums[i] === 6 || nums[i] === 8;
+      if (!GEO.hexes.some((h, i) => hot(i) && h.nb.some(j => hot(j)))) break; // no adjacent 6/8
+    }
+    const hexes = terr.map((t, i) => ({ terrain: t, num: nums[i] }));
+    return { hexes, robber: terr.indexOf('dunes') };
+  }
+
+  function newGame() {
+    return { phase: 'lobby', players: [], board: null, buildings: {}, trails: {}, bank: null,
+      turn: 0, rolled: false, dice: null, setup: null, log: [], seq: 0, winner: null, results: null };
+  }
+  function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
+
+  function addPlayer(g, id, name, token) {
+    if (g.phase !== 'lobby') throw new Error('Game already started');
+    if (g.players.length >= MAX_PLAYERS) throw new Error(`Game is full (${MAX_PLAYERS} players)`);
+    g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, res: emptyRes(),
+      left: { ...PIECES }, online: true });
+  }
+
+  function rematch(g) {
+    if (g.phase !== 'over') throw new Error('Game is not over yet');
+    const keep = g.players.filter(p => p.online);
+    const fresh = newGame();
+    for (const k in g) delete g[k];
+    Object.assign(g, fresh);
+    keep.forEach(p => addPlayer(g, p.id, p.name, p.token));
+    log(g, 'Rematch! Back in the waiting room.');
+  }
+
+  function start(g) {
+    if (g.phase !== 'lobby') throw new Error('Already started');
+    if (g.players.length < MIN_PLAYERS) throw new Error(`Need at least ${MIN_PLAYERS} players`);
+    shuffle(g.players);
+    g.players.forEach((p, i) => p.color = PLAYER_COLORS[i]);
+    g.board = makeBoard();
+    g.bank = {}; RES.forEach(r => g.bank[r] = BANK_EACH);
+    const n = g.players.length, order = [];
+    for (let i = 0; i < n; i++) order.push(i);
+    for (let i = n - 1; i >= 0; i--) order.push(i);
+    g.setup = { order, step: 0, last: null };
+    g.phase = 'setup'; g.turn = 0;
+    log(g, 'The island is charted. Each player places a hamlet and a trail, then again in reverse order.');
+  }
+
+  function player(g, pid) { const p = g.players.find(p => p.id === pid); if (!p) throw new Error('Unknown player'); return p; }
+  function current(g) { return g.players[g.turn]; }
+
+  // ---------- placement rules (work on full state or on a view: both have the same public fields) ----------
+  function distanceOk(g, v) { return !g.buildings[v] && GEO.verts[v].adj.every(u => !g.buildings[u]); }
+  function touchesOwnTrail(g, pid, v) { return GEO.verts[v].edges.some(e => g.trails[e] === pid); }
+  function trailOk(g, pid, e) {
+    if (g.trails[e] !== undefined) return false;
+    const E = GEO.edges[e];
+    return [E.a, E.b].some(v => {
+      const b = g.buildings[v];
+      if (b && b.owner === pid) return true;
+      if (b && b.owner !== pid) return false; // an opponent's building cuts the line
+      return GEO.verts[v].edges.some(x => x !== e && g.trails[x] === pid);
+    });
+  }
+  function needsSetup(g) { return g.phase === 'setup' ? (g.setup.last === null ? 'hamlet' : 'trail') : null; }
+
+  function legal(g, pid, kind) {
+    const out = [];
+    if (kind === 'hamlet') {
+      for (let v = 0; v < GEO.verts.length; v++) if (distanceOk(g, v) && (g.phase === 'setup' || touchesOwnTrail(g, pid, v))) out.push(v);
+    } else if (kind === 'town') {
+      for (const v in g.buildings) if (g.buildings[v].owner === pid && g.buildings[v].type === 'hamlet') out.push(+v);
+    } else if (kind === 'trail') {
+      if (g.phase === 'setup') { const v = g.setup.last; if (v !== null) GEO.verts[v].edges.forEach(e => { if (g.trails[e] === undefined) out.push(e); }); }
+      else for (let e = 0; e < GEO.edges.length; e++) if (trailOk(g, pid, e)) out.push(e);
+    }
+    return out;
+  }
+
+  function canPay(p, cost) { return RES.every(r => (p.res[r] || 0) >= (cost[r] || 0)); }
+  function pay(g, p, cost) {
+    if (!canPay(p, cost)) throw new Error('Not enough resources');
+    RES.forEach(r => { const n = cost[r] || 0; p.res[r] -= n; g.bank[r] += n; });
+  }
+  function gain(g, p, r, n) { n = Math.min(n, g.bank[r]); p.res[r] += n; g.bank[r] -= n; return n; }
+
+  function vp(g, p) {
+    let n = 0;
+    for (const v in g.buildings) { const b = g.buildings[v]; if (b.owner === p.id) n += b.type === 'town' ? 2 : 1; }
+    return n;
+  }
+
+  function produce(g, sum) {
+    // who gets what from this roll
+    const want = {}; RES.forEach(r => want[r] = {});
+    GEO.hexes.forEach((h, hi) => {
+      const H = g.board.hexes[hi];
+      if (H.num !== sum || hi === g.board.robber) return;
+      const r = TERRAIN[H.terrain];
+      h.verts.forEach(v => { const b = g.buildings[v]; if (b) want[r][b.owner] = (want[r][b.owner] || 0) + (b.type === 'town' ? 2 : 1); });
+    });
+    const got = [];
+    RES.forEach(r => {
+      const ids = Object.keys(want[r]); if (!ids.length) return;
+      const need = ids.reduce((s, id) => s + want[r][id], 0);
+      // bank shortage: nobody gets it, unless only one player is owed (they take what's left)
+      if (need > g.bank[r] && ids.length > 1) { log(g, `The bank is short of ${r} — nobody receives it.`); return; }
+      ids.forEach(id => { const n = gain(g, player(g, id), r, want[r][id]); if (n) got.push(`${player(g, id).name} +${n} ${r}`); });
+    });
+    if (got.length) log(g, got.join(', ') + '.');
+    else log(g, 'Nothing is produced.');
+  }
+
+  function checkWin(g) {
+    const p = current(g);
+    if (g.phase === 'play' && vp(g, p) >= WIN_VP) finish(g, p);
+  }
+  function finish(g, winner) {
+    g.phase = 'over'; g.winner = winner.id;
+    g.results = g.players.map(p => ({ id: p.id, name: p.name, color: p.color, vp: vp(g, p),
+      hamlets: PIECES.hamlet - p.left.hamlet, towns: PIECES.town - p.left.town })).sort((a, b) => b.vp - a.vp);
+    log(g, `${winner.name} reaches ${vp(g, winner)} points and wins!`);
+  }
+
+  function requireMain(g, p) {
+    if (g.phase !== 'play') throw new Error('Not in play');
+    if (current(g) !== p) throw new Error('Not your turn');
+    if (!g.rolled) throw new Error('Roll the dice first');
+  }
+
+  function act(g, pid, a) {
+    const p = player(g, pid);
+    if (g.phase === 'over') throw new Error('The game is over');
+    switch (a.type) {
+      case 'placeHamlet': {
+        const v = a.v | 0;
+        if (g.phase === 'setup') {
+          if (current(g) !== p) throw new Error('Not your turn');
+          if (needsSetup(g) !== 'hamlet') throw new Error('Place your trail first');
+          if (v < 0 || v >= GEO.verts.length || !distanceOk(g, v)) throw new Error('Too close to another building');
+          g.buildings[v] = { owner: p.id, type: 'hamlet' }; p.left.hamlet--; g.setup.last = v;
+          if (g.setup.step >= g.players.length) { // second hamlet: collect from its tiles
+            const got = [];
+            GEO.verts[v].hexes.forEach(hi => { const r = TERRAIN[g.board.hexes[hi].terrain]; if (r && gain(g, p, r, 1)) got.push(r); });
+            log(g, `${p.name} placed a hamlet${got.length ? ' and collected ' + got.join(', ') : ''}.`);
+          } else log(g, `${p.name} placed a hamlet.`);
+          break;
+        }
+        requireMain(g, p);
+        if (!p.left.hamlet) throw new Error('No hamlets left');
+        if (!legal(g, pid, 'hamlet').includes(v)) throw new Error('You cannot build a hamlet there');
+        pay(g, p, COST.hamlet);
+        g.buildings[v] = { owner: p.id, type: 'hamlet' }; p.left.hamlet--;
+        log(g, `${p.name} built a hamlet.`);
+        break;
+      }
+      case 'placeTrail': {
+        const e = a.e | 0;
+        if (g.phase === 'setup') {
+          if (current(g) !== p) throw new Error('Not your turn');
+          if (needsSetup(g) !== 'trail') throw new Error('Place your hamlet first');
+          if (!legal(g, pid, 'trail').includes(e)) throw new Error('The trail must touch the hamlet you just placed');
+          g.trails[e] = p.id; p.left.trail--;
+          log(g, `${p.name} placed a trail.`);
+          g.setup.last = null; g.setup.step++;
+          if (g.setup.step >= g.setup.order.length) {
+            g.phase = 'play'; g.setup = null; g.turn = 0; g.rolled = false;
+            log(g, `Setup done. ${current(g).name} rolls first.`);
+          } else g.turn = g.setup.order[g.setup.step];
+          break;
+        }
+        requireMain(g, p);
+        if (!p.left.trail) throw new Error('No trails left');
+        if (e < 0 || e >= GEO.edges.length || !trailOk(g, pid, e)) throw new Error('A trail must connect to your trails or buildings');
+        pay(g, p, COST.trail);
+        g.trails[e] = p.id; p.left.trail--;
+        log(g, `${p.name} built a trail.`);
+        break;
+      }
+      case 'upgrade': {
+        requireMain(g, p);
+        const v = a.v | 0, b = g.buildings[v];
+        if (!b || b.owner !== p.id || b.type !== 'hamlet') throw new Error('Pick one of your hamlets');
+        if (!p.left.town) throw new Error('No towns left');
+        pay(g, p, COST.town);
+        b.type = 'town'; p.left.town--; p.left.hamlet++;
+        log(g, `${p.name} grew a hamlet into a town.`);
+        break;
+      }
+      case 'roll': {
+        if (g.phase !== 'play' || current(g) !== p) throw new Error('Not your turn');
+        if (g.rolled) throw new Error('Already rolled');
+        const d = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+        g.dice = d; g.rolled = true;
+        const sum = d[0] + d[1];
+        log(g, `${p.name} rolled ${sum}.`);
+        if (sum !== 7) produce(g, sum);
+        else log(g, 'Seven! Calm seas this time — nothing happens.');
+        break;
+      }
+      case 'bankTrade': {
+        requireMain(g, p);
+        const give = a.give, get = a.get;
+        if (!RES.includes(give) || !RES.includes(get) || give === get) throw new Error('Pick two different resources');
+        const rate = tradeRate(g, p, give);
+        if (p.res[give] < rate) throw new Error(`You need ${rate} ${give}`);
+        if (!g.bank[get]) throw new Error(`The bank has no ${get} left`);
+        p.res[give] -= rate; g.bank[give] += rate; p.res[get]++; g.bank[get]--;
+        log(g, `${p.name} traded ${rate} ${give} for 1 ${get} with the bank.`);
+        break;
+      }
+      case 'endTurn': {
+        requireMain(g, p);
+        g.rolled = false; g.dice = null;
+        g.turn = (g.turn + 1) % g.players.length;
+        log(g, `${current(g).name}'s turn.`);
+        break;
+      }
+      default: throw new Error('Unknown action');
+    }
+    checkWin(g);
+    g.seq++;
+  }
+
+  function tradeRate(g, p, res) { return 4; }
+
+  // what a given player is allowed to see
+  function view(g, pid) {
+    const over = g.phase === 'over';
+    return {
+      phase: g.phase, seq: g.seq, turn: g.turn, rolled: g.rolled, dice: g.dice, setup: g.setup,
+      board: g.board, buildings: g.buildings, trails: g.trails, bank: g.bank,
+      log: g.log.slice(-40), winner: g.winner, results: g.results, me: pid,
+      players: g.players.map(p => {
+        const mine = p.id === pid;
+        return { id: p.id, name: p.name, color: p.color, online: p.online, left: p.left,
+          resCount: total(p.res), vp: vp(g, p), res: mine || over ? p.res : null };
+      }),
+    };
+  }
+
+  return { RES, TERRAIN, COST, PIECES, WIN_VP, MIN_PLAYERS, MAX_PLAYERS, PLAYER_COLORS, GEO,
+    newGame, addPlayer, start, rematch, act, view, legal, canPay, tradeRate, vp, total, needsSetup };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;

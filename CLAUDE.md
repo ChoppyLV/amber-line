@@ -33,8 +33,17 @@ Common to both:
 ## Workflow
 Edit `src/`, run `npm run build`, run `npm test`, commit `index.html` together with the source. Don't push mid-playtest. Keep scope small. See TODO.md.
 
+<<<<<<< HEAD
 ## Changelog
 - 2026-11-29: Added the self-hosted `ws` transport + `server/server.js` (works without VPN or third-party services, e.g. from Russia). PeerJS mode on GitHub Pages is unchanged. Both modes pass the 3-player browser test; ws mode also passes host reload/resume and server restart.
+=======
+## Driftholm (second game, `driftholm/`)
+Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
+- `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
+- Networking is a **copy** of Amber Line's (peer prefix `driftholm-v1-`, storage keys `drift-*`, same Metered TURN credentials). Not shared code yet, on purpose.
+- `home/index.html` links both games. Amber Line stays at the repo root.
+- Theme names: timber/clay/fleece/barley/stone; trail, hamlet, town.
+>>>>>>> 9d112ce (Driftholm M1: hex island, setup, dice, production, building, 4:1 bank trade, win at 10)
 
 ## Working rules
 - You may push to amber-line without asking.
