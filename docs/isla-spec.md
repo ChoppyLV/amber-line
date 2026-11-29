@@ -48,13 +48,37 @@ Original structure to reproduce, with our own geography and names:
 
 ## 5. A round (6 phases) ✅
 
-### 5.1 Bidding
-- The leader opens: chooses a **path leaving the current site** (or **air travel** to any site), names the destination, and bids a number **≥ 0** (a 0 bid is legal, except for air travel).
-- Clockwise, each player **passes or raises**. A raise may be for the same path or a different one (the figure moves to the new path in the UI).
-- A player who passed **may come back in** later in the same round.
-- You can only bid what you can **actually pay** with your own cards (+gold for flyers). Cards can't be traded or lent.
-- Bidding ends when everyone else has passed after the latest bid. The highest bidder **becomes leader**, **pays the bid**, and the expedition goes where they said.
-- Tie-breaking is not defined in the original, because every bid must be strictly higher, so ties can't happen.
+### 5.1 Bidding: **shared (cooperative) bidding is THE rule** ✋✅
+The original rulebook prints this as an "alternative for experienced players". Pāvels's group always played it, and it is the heart of the game: open alliances and opposition, negotiated out loud during bidding. **Implement this as the default.** (The classic one-bidder auction stays available as a lobby option, see the end of 5.1.)
+
+**Pots.** Bidding builds **pots**. A pot is one **route** (path + destination; e.g. "jungle path to Eagle Spire", "river to Serpent Falls", "air to X") with a list of **contributions** `{player, amount}`. Its **total** = the sum of the contributions. The expedition figure always stands on the route of the **leading pot** (highest total; tie → the pot that reached that total first).
+
+**Turns.** The leader acts first, then clockwise. On your turn, do exactly one of:
+1. **Open a new pot** on another route with any amount **≥ 1**. It does **not** have to beat the leading pot. ("I put 1 elephant on the jungle path" is always allowed, even when another pot has 3.) Exception: the leader's very first action of the round may open with **0**, as in the classic rule; air travel can never be 0.
+2. **Add ≥ 1 to an existing pot** (your own or someone else's). Several players can back the same pot: that's cooperation.
+3. **Pass.** Passing doesn't lock you out; you may act again on a later turn.
+
+**Commitment.** Once you've put cards into a pot, you are **committed** to it: you can add more to *that* pot, but you can't put anything into another pot. **Switching:** only if you are the **only** contributor of your pot. Then you move your whole commitment to another route (opening or joining), and your old pot disappears.
+
+**Capacity.** Your total commitment can never exceed what you can actually pay **for that route's type** (matching mounts, boats at 2 each, flyers/airships as jokers with their gold, translators). The UI only offers amounts you can pay.
+
+**End.** Bidding ends when **every player passes in a row** with no change, i.e. a full lap of passes after the last contribution.
+
+**Resolution.** The leading pot wins. **Every contributor pays their own share** with their own cards (overpay allowed when exact change is impossible). The **largest contributor** becomes the new leader (tie → whoever contributed to that pot first) and resolves movement choices (e.g. "press on"). Contributors to losing pots pay **nothing**.
+
+**Special cards in shared bidding:**
+- **Final word (Ovetos):** the player who just contributed may play it if their pot's **total is ≥ 4**. Bidding ends immediately and that pot wins.
+- **Hex (Juju):** play on any player. They can't act for the rest of this bidding, but **their existing contribution stays** in its pot (and they pay it if that pot wins).
+
+**Table talk is part of the game.** Players negotiate on voice chat; the game must make it effortless to *see* and *act*:
+- On the map: every pot's route is highlighted, with its **total** and **coloured chips/avatars per contributor**, and the leading pot is clearly marked.
+- A bidding panel (side panel, not over the map) lists the pots: route, path type icon, total, contributors and their amounts; buttons "Back this +1/+2…", "Open pot on…", "Pass".
+- Show whose turn it is, and how many passes in a row are left before bidding closes.
+- Log lines like "Uma backs the sea pot to Gull Point (+2, total 4)".
+
+**Bots:** back pots heading to sites where they hold treasure/destiny value, oppose (back a rival pot or open one) when the leading pot goes to their curse, and otherwise pass. Simple is fine; the point is that sandbox games show cooperation happening.
+
+**Classic bidding (lobby option, off by default):** one bid at a time, each must be strictly higher, only the winner pays (the printed base rule).
 
 **Payment:**
 | Card (original → ours) | Pays for | Value | Extra cost |
@@ -71,9 +95,7 @@ Original structure to reproduce, with our own geography and names:
 - **Shaman → "translator"**: played while paying, converts **any number of identical land mounts** (mountain/sand/jungle) into another land type. Doesn't affect boats or flyers.
 - Overpaying is allowed if exact change is impossible (e.g. bid 3 on water with two boats = 4). 🟡 Implied by the examples. Confirm in playtest.
 
-**Special cards during bidding:**
-- **Ovetos → "final word"**: only the player making a bid of **4+** may play it with that bid. Bidding **ends immediately** and they win.
-- **Juju → "hex"**: play on another player. That player **can't bid any more this round**.
+**Special cards during bidding:** see 5.1 (Final word, Hex), which covers shared bidding.
 
 ### 5.2 Moving
 - Move the expedition to the destination. The expedition normally stops at the **first site** along the path (except rivers, see §3, and air travel).
@@ -101,6 +123,7 @@ Original structure to reproduce, with our own geography and names:
 - Then, in the same order, each may **buy 1 more for 1 gold**.
 - **Event (bolt) cards are never kept**: when drawn, discard and resolve immediately. **The event counts as that draw; no replacement card** ✋ (confirmed from Pāvels's memory). A bought second draw that turns out to be an event is likewise just the event.
 - Deck empty → shuffle the discard pile.
+- **House rule 🔧✋: stale face-up row.** If all 4 face-up cards are the **same type**, discard the row and deal 4 new ones (repeat if needed, max 3 times). The original rule is unknown; Pāvels saw 4 identical cards sit there for 9 rounds in a test, which kills the choice.
 - After drawing: hand limit **10 adventure cards** (goal cards don't count), discard down.
 
 ### 5.7 Event cards (bolt) ✅
@@ -122,8 +145,8 @@ Original structure to reproduce, with our own geography and names:
 - Unplayed treasures in hand score nothing. 🟡 Unrevealed curses also cost nothing.
 - Highest total wins. 🔧 Tie-break: more gold left.
 
-### Original variant (optional, later): cooperative bidding
-Players can add to someone else's bid on the same path; the expedition goes where the **sum** is highest; contributors pay their own share; the biggest contributor becomes leader. **Not for v1.**
+### Cooperative bidding
+Now the core rule, see 5.1.
 
 ## 6. Adventure deck: 112 cards, 21 types 🔧 (counts are our estimate)
 The original per-type counts aren't public. Start with this, then tune by bot simulation (target: an average winning bid of ~3–5, all four land/water types useful, flyers scarce):
@@ -169,6 +192,7 @@ Our 22: write them for our map using these kinds. Aim for max values **16–24**
 - Use `shared/net.js` + `games.json` from day one; follow the "New game checklist" in CLAUDE.md.
 
 ## 10. Milestones (each leaves a playable game)
+**Update after the M1 playtest:** do **shared bidding (5.1) + the UI rules in CLAUDE.md** before anything else in M2. It changes the bidding engine, the bots and the UI, and everything after builds on it.
 1. Map + base camp, bidding with the 4 mount types + boats, payment, movement incl. rivers, markers/timer, starting treasures + curses + standard treasures + News, gold, scoring. (No special cards, no destinies.)
 2. Destinies (all 22), flyers/airships + air travel, Translator.
 3. Special cards: Final word, Hex, Press on, Bonus, Detour, plus the 9 event cards and the two blockers.
