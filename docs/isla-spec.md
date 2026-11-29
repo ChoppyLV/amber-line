@@ -133,12 +133,12 @@ The original per-type counts aren't public. Start with this, then tune by bot si
 | Mountain mount | 18 | | Final word (Ovetos) | 3 |
 | Sand mount | 18 | | Hex (Juju) | 4 |
 | Jungle mount | 18 | | Press on (Sangaia) | 3 |
-| Boat | 14 | | Bonus (+3, by symbol) | 6 |
+| Boat | 16 | | Bonus (+3, by symbol) | 6 |
 | Small flyer | 6 | | Detour (Bongo) | 3 |
 | Airship | 4 ✋ | | 9 event cards | 1 each = 9 |
 | Translator (Shaman) | 4 | | **Total** | **112** |
 
-✋ = from Pāvels's memory: 3–4 airships in the deck, and a couple of them actually got used per game. So they're rare but not mythical. (Bonus reduced 8→6 to keep the total at 112.)
+✋ = from Pāvels's memory: 3–4 airships in the deck, and a couple of them actually got used per game. So they're rare but not mythical. (Bonus reduced 8→6; boats 14→16 to fix an arithmetic error. Check: 3×18 + 16 + 6 + 4 + 4 + 3 + 4 + 3 + 6 + 3 + 9 = 112.)
 
 *Pāvels: if you remember the deck feeling different (e.g. more boats, fewer bonuses), say so and we'll change it.*
 
