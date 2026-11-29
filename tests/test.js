@@ -1,0 +1,36 @@
+const E = require('../src/engine.js'); const MAP = require('../src/map.json'); E.setMap(MAP);
+let games=0, errors=0, turnsTot=0, scores=[], early=0;
+for (let n=0;n<600;n++){
+  const N=2+(n%4); const g=E.newGame();
+  for(let i=0;i<N;i++) E.addPlayer(g,'p'+i,'Bot'+i,'t'+i);
+  E.start(g);
+  g.players.forEach(p=>E.act(g,p.id,{type:'keepTickets',ids:p.pending.slice(0,2+(Math.random()<.5?1:0))}));
+  let turns=0;
+  while(g.phase==='play' && turns<3000){
+    const p=g.players[g.turn]; turns++;
+    try{
+      if(p.pending){E.act(g,p.id,{type:'keepTickets',ids:[p.pending[0]]});continue;}
+      // claim something useful-ish: any claimable route with payment, prefer ticket-related
+      const opts=[];
+      if(g.drawn===0) for(const r of MAP.routes){ if(E.routeBlocked(g,r,p)) continue; const po=E.payOptions(p,r); if(po.length) opts.push([r,po[0]]); }
+      if(opts.length && Math.random()<0.6){ opts.sort((a,b)=>b[0].len-a[0].len); const [r,po]=opts[0]; E.act(g,p.id,{type:'claim',routeId:r.id,color:po.key}); continue; }
+      if(g.drawn===0 && Math.random()<0.03 && g.ticketCount!==0 && g.ticketDeck.length){E.act(g,p.id,{type:'drawTickets'});continue;}
+      const slots=g.faceUp.map((c,i)=>[c,i]).filter(([c])=>c && !(c==='loco'&&g.drawn>0));
+      if(slots.length && Math.random()<0.5){E.act(g,p.id,{type:'drawFaceUp',slot:slots[Math.floor(Math.random()*slots.length)][1]});continue;}
+      if(g.deck.length+g.discard.length){E.act(g,p.id,{type:'drawDeck'});continue;}
+      if(slots.length){E.act(g,p.id,{type:'drawFaceUp',slot:slots[0][1]});continue;}
+      if(opts.length){const [r,po]=opts[0]; E.act(g,p.id,{type:'claim',routeId:r.id,color:po.key}); continue;}
+      E.act(g,p.id,{type:'pass'});
+    }catch(e){errors++; if(errors<8) console.log('ERR',e.message, g.drawn); if(g.drawn>0){ /*stuck mid-draw*/ try{E.act(g,p.id,{type:'pass'})}catch(e2){} } }
+  }
+  if(g.phase!=='over'){ early++; continue;}
+  games++; turnsTot+=turns; scores.push(g.results[0].total);
+  // invariants
+  const cards = g.deck.length+g.discard.length+g.faceUp.filter(Boolean).length+g.players.reduce((s,p)=>s+Object.values(p.hand).reduce((a,b)=>a+b,0),0);
+  if(cards!==110) console.log('CARD COUNT',cards);
+  const v=E.view(g,'p0'); JSON.stringify(v);
+}
+console.log({games, early, errors, avgTurns:(turnsTot/games).toFixed(0), avgWin:(scores.reduce((a,b)=>a+b,0)/games).toFixed(0)});
+// hidden info check
+const g=E.newGame(); E.addPlayer(g,'a','A');E.addPlayer(g,'b','B');E.start(g);
+const v=E.view(g,'a'); console.log('other hand hidden:', v.players.find(p=>p.id==='b').hand===null, 'own pending visible:', !!v.players.find(p=>p.id==='a').pending);

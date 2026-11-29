@@ -1,0 +1,12 @@
+{
+  "name": "amber-line",
+  "private": true,
+  "scripts": {
+    "build": "node src/build.js",
+    "map": "node src/mapgen.js",
+    "test": "node tests/test.js",
+    "peer-server": "node tests/ps.js"
+  },
+  "dependencies": { "peerjs": "1.5.4" },
+  "devDependencies": { "peer": "^1.0.2" }
+}

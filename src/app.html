@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Amber Line — Baltic railway game</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg:#1d2328; --panel:#262e35; --panel2:#2e3840; --line:#3b4750; --text:#ecebe6; --muted:#9fa9b0; --accent:#e2a83a;
+  --c-red:#d63a32; --c-orange:#ee8a1e; --c-yellow:#f1cd2b; --c-green:#3a9d4a; --c-blue:#2f6fd6; --c-purple:#8c4bc4; --c-black:#2a2a2a; --c-white:#f4f1ea; --c-gray:#aaa395;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:9px 14px;background:var(--panel2);color:var(--text)}
+button.primary{background:var(--accent);color:#231a08;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+input{font:inherit;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#161b1f;color:var(--text);outline:none}
+input:focus{border-color:var(--accent)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
+.hidden{display:none!important}
+
+/* landing */
+#landing,#lobby{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(ellipse at 30% 20%,#3a3020 0,#1d2328 60%)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px;width:min(440px,100%);box-shadow:0 20px 60px #0008}
+.logo{font-size:38px;letter-spacing:.5px;color:var(--accent)}
+.logo small{display:block;font:14px system-ui;color:var(--muted);margin-top:4px;letter-spacing:0}
+.row{display:flex;gap:8px;margin-top:10px}.row input{flex:1;min-width:0}
+.sep{display:flex;align-items:center;gap:10px;color:var(--muted);margin:18px 0 8px}.sep:before,.sep:after{content:"";flex:1;border-top:1px solid var(--line)}
+.code{font:700 44px/1 ui-monospace,Menlo,monospace;letter-spacing:8px;color:var(--accent);text-align:center;margin:12px 0}
+.plist{list-style:none;padding:0;margin:14px 0}.plist li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel2);border-radius:8px;margin-bottom:6px}
+.note{color:var(--muted);font-size:12.5px;margin-top:12px}
+
+/* game */
+#game{height:100%;display:grid;grid-template-columns:1fr 330px;grid-template-rows:auto 1fr auto;grid-template-areas:"top top" "board side" "hand side"}
+#top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 14px;background:#151a1e;border-bottom:1px solid var(--line)}
+#top .t{font-family:Georgia,serif;color:var(--accent);font-size:20px;font-weight:700}
+#banner{flex:1;text-align:center;font-weight:600}
+#banner.mine{color:#ffd77a}
+#top .room{color:var(--muted);font-family:ui-monospace,monospace}
+#boardWrap{grid-area:board;position:relative;overflow:hidden;background:#8fb3c6;touch-action:none}
+#board{width:100%;height:100%;display:block;cursor:grab}
+#board.dragging{cursor:grabbing}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:36px;height:36px;padding:0;font-size:18px;background:#1d2328cc;backdrop-filter:blur(4px)}
+#side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#side section{padding:12px;border-bottom:1px solid var(--line)}
+#side h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-family:system-ui;margin-bottom:8px}
+.pl{display:grid;grid-template-columns:6px 1fr auto;gap:0 10px;padding:8px;border-radius:10px;background:var(--panel2);margin-bottom:6px;border:2px solid transparent}
+.pl.turn{border-color:var(--accent);box-shadow:0 0 0 3px #e2a83a33}
+.pl .bar{grid-column:1;grid-row:1/3;border-radius:4px}
+.pl .nm{grid-column:2;grid-row:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .sc{grid-column:3;grid-row:1/3;font:700 22px Georgia,serif;align-self:center}
+.pl .st{grid-column:2;grid-row:2;color:var(--muted);font-size:12px;display:flex;gap:10px}
+.badge{font-size:10.5px;padding:1px 6px;border-radius:10px;background:#0004;color:var(--muted);margin-left:6px;font-weight:600}
+.badge.off{background:#7a2b2b;color:#fff}
+#market{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#log{flex:1;overflow:auto;font-size:12.5px;color:var(--muted)}
+#log div{padding:3px 0;border-bottom:1px dashed #ffffff10}
+#log div:last-child{color:var(--text)}
+#hand{grid-area:hand;background:#151a1e;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:16px;align-items:flex-start;overflow-x:auto}
+#cards{display:flex;gap:8px;flex-wrap:nowrap}
+#tix{display:flex;gap:8px;flex-wrap:wrap;flex:1;min-width:240px}
+
+/* cards */
+.card{position:relative;width:62px;height:88px;border-radius:8px;border:2px solid #0006;box-shadow:0 2px 6px #0007;display:flex;align-items:flex-end;justify-content:center;
+  font-size:10px;font-weight:700;text-transform:uppercase;padding-bottom:6px;color:#fff;text-shadow:0 1px 2px #000a;flex:none;transition:transform .12s}
+.card svg{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:42px;opacity:.9}
+.card .n{position:absolute;top:-8px;right:-8px;background:#111;color:#fff;border:2px solid var(--accent);border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:13px;text-shadow:none}
+.card.click{cursor:pointer}.card.click:hover{transform:translateY(-4px)}
+.card.dim{opacity:.75;filter:saturate(.7)}
+.card.c-white,.card.c-yellow{color:#2a2a2a;text-shadow:none}
+.c-red{background:linear-gradient(160deg,#ef5b52,var(--c-red))}.c-orange{background:linear-gradient(160deg,#ffab4a,var(--c-orange))}
+.c-yellow{background:linear-gradient(160deg,#fde36a,var(--c-yellow))}.c-green{background:linear-gradient(160deg,#5fc36e,var(--c-green))}
+.c-blue{background:linear-gradient(160deg,#5c92ec,var(--c-blue))}.c-purple{background:linear-gradient(160deg,#b17ae0,var(--c-purple))}
+.c-black{background:linear-gradient(160deg,#555,#1b1b1b)}.c-white{background:linear-gradient(160deg,#fff,#d9d3c6)}
+.c-loco{background:conic-gradient(from 200deg,#d63a32,#ee8a1e,#f1cd2b,#3a9d4a,#2f6fd6,#8c4bc4,#d63a32)}
+.back{background:repeating-linear-gradient(45deg,#3b2f1c 0 6px,#4a3b22 6px 12px);border-color:#e2a83a88;color:var(--accent);text-shadow:none;align-items:center;padding:0;font-size:11px;text-align:center}
+.back.tk{background:repeating-linear-gradient(-45deg,#1e3346 0 6px,#25405a 6px 12px);border-color:#8fb3c6aa;color:#cfe3ee}
+.ticket{background:#f3ead4;color:#3a2e1a;border-radius:8px;padding:7px 38px 7px 10px;min-width:150px;box-shadow:0 2px 6px #0006;border-left:6px solid #b28a4a;cursor:default;position:relative}
+.ticket.long{border-left-color:#c8442f;background:#f6e3c8}
+.ticket .cities{font-weight:700;font-size:13px}
+.ticket .pts{position:absolute;right:8px;top:6px;font:700 18px Georgia,serif;color:#7a5520}
+.ticket .stt{font-size:11px;color:#7d6c50}
+.ticket.ok{border-left-color:#2e9e57}.ticket.ok .stt{color:#2e7d47;font-weight:700}
+.ticket.sel{outline:3px solid var(--accent)}
+.ticket.pick{cursor:pointer}
+
+/* modal */
+#modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+#modal .box{width:min(560px,100%);max-height:90vh;overflow:auto}
+.opts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.opt{display:flex;align-items:center;gap:10px;padding:10px;background:var(--panel2);border-radius:10px;cursor:pointer;border:2px solid transparent}
+.opt:hover{border-color:var(--accent)}
+.mini{width:22px;height:30px;border-radius:4px;border:1px solid #0007;display:inline-block}
+.tixpick{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+table.res{width:100%;border-collapse:collapse;margin-top:12px}
+table.res td,table.res th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+table.res td:first-child,table.res th:first-child{text-align:left}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#a23a2a;color:#fff;padding:10px 16px;border-radius:10px;z-index:60;box-shadow:0 8px 30px #0008;transition:opacity .3s}
+#toast.info{background:#2d5a7a}
+
+/* svg */
+.city circle.o{fill:#fffaf0;stroke:#3b2a14;stroke-width:3}
+.city circle.i{fill:#3b2a14}
+.city text{font:700 21px Georgia,serif;fill:#2a1e0e;paint-order:stroke;stroke:#f6efdd;stroke-width:5px;stroke-linejoin:round;pointer-events:none}
+.city.hl circle.o{fill:#ffd24a;stroke:#b3261e;stroke-width:4}
+.city.hl text{fill:#b3261e}
+.route{cursor:pointer}
+.route .seg{stroke:#2b2114;stroke-width:1.6}
+.route:hover .seg{stroke:#fff;stroke-width:3}
+.route.taken .seg{stroke:#fff;stroke-width:2.2}
+.route.taken{cursor:default}
+.route.blocked{opacity:.35}
+.route.fresh .seg{animation:pulse 1.2s ease-out 2}
+@keyframes pulse{0%{stroke:#ffd24a;stroke-width:6}100%{stroke:#fff;stroke-width:2.2}}
+
+@media (max-width:860px){
+  #game{grid-template-columns:1fr;grid-template-rows:auto 56vh auto auto;grid-template-areas:"top" "board" "hand" "side";height:auto;min-height:100%}
+  #side{border-left:0}
+  #log{max-height:180px}
+  #hand{flex-direction:column}
+  #top .t,#top .room{display:none} #banner{font-size:13px}
+  #market{grid-template-columns:repeat(7,1fr);gap:5px} #market .card{width:100%;height:68px;font-size:8.5px} #market .card svg{width:30px;top:12px}
+  #side section:has(#market){order:-1}
+}
+</style>
+</head>
+<body>
+
+<div id="landing">
+  <div class="box">
+    <div class="logo">Amber Line<small>A railway game across the Baltic — 2 to 5 players, online</small></div>
+    <div class="sep">your name</div>
+    <input id="name" placeholder="Your nickname" maxlength="16" style="width:100%">
+    <div class="sep">new game</div>
+    <button class="primary" id="btnCreate" style="width:100%">Create game</button>
+    <div id="resumeWrap" class="hidden" style="margin-top:8px"><button id="btnResume" style="width:100%"></button></div>
+    <div class="sep">join a friend</div>
+    <div class="row"><input id="joinCode" placeholder="CODE" maxlength="4" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"><button class="primary" id="btnJoin">Join</button></div>
+    <div id="joinStatus" class="note hidden" style="color:var(--text)"></div>
+    <div class="note">The person who creates the game hosts it: keep that browser tab open until the game is over.</div>
+  </div>
+</div>
+
+<div id="lobby" class="hidden">
+  <div class="box">
+    <h2>Waiting room</h2>
+    <div class="note" style="margin-top:4px">Send your friends this code:</div>
+    <div class="code" id="lobbyCode">····</div>
+    <div style="text-align:center"><button id="btnCopy" class="hidden">Copy invite link</button></div>
+    <ul class="plist" id="lobbyPlayers"></ul>
+    <button class="primary hidden" id="btnStart" style="width:100%">Start game</button>
+    <div class="note" id="lobbyNote"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="top"><span class="t">Amber Line</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnRules">Rules</button></div>
+  <div id="boardWrap">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zfit" title="Fit">⤢</button></div>
+  </div>
+  <div id="side">
+    <section><h3>Players</h3><div id="players"></div></section>
+    <section><h3>Draw</h3><div id="market"></div></section>
+    <section style="flex:1;display:flex;flex-direction:column;min-height:120px;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
+  </div>
+  <div id="hand"><div><h3 style="font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Your cards</h3><div id="cards"></div></div>
+    <div style="flex:1"><h3 style="font:600 12px system-ui;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Your tickets</h3><div id="tix"></div></div></div>
+</div>
+
+<div id="modal" class="hidden"><div class="box" id="modalBox"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>const MAP = __MAP__;</script>
+<script>__ENGINE__</script>
+<script>
+"use strict";
+Engine.setMap(MAP);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CARD_HEX = {red:'#d63a32',orange:'#ee8a1e',yellow:'#f1cd2b',green:'#3a9d4a',blue:'#2f6fd6',purple:'#8c4bc4',black:'#2a2a2a',white:'#f4f1ea',gray:'#b3ab9c'};
+const ORDER = ['red','orange','yellow','green','blue','purple','black','white','loco'];
+const PREFIX = 'amberline-v1-';
+const PEER_OPTS = (()=>{ const m=location.search.match(/peerhost=([\w.-]+):(\d+)/); return m ? {host:m[1],port:+m[2],path:'/',secure:false} : {}; })();
+// Relay (TURN) for networks that block direct connections (Metered, workspace "choppy").
+async function getIce(){ return ICE; }
+const TURN_USER = '833765800c9dcffa21b3f3b6', TURN_PASS = 'Chw2GuF37gcCIcAs';
+const ICE = { iceServers: [
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'turn:global.relay.metered.ca:80', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turn:global.relay.metered.ca:443', username: TURN_USER, credential: TURN_PASS },
+  { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+], ...(/[?&]relay\b/.test(location.search) ? { iceTransportPolicy: 'relay' } : {}) };
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
+
+let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
+let G = null;      // host only: full state
+let V = null;      // the view we render
+let lastSeq = -1, lastClaimed = {};
+
+function toast(msg, info){ const t=$('toast'); t.textContent=msg; t.className=info?'info':''; clearTimeout(t._h); t._h=setTimeout(()=>t.className='hidden',3200); }
+function randCode(){ const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
+function rid(){ return Math.random().toString(36).slice(2,10); }
+function myName(){ const n=$('name').value.trim(); if(!n){ toast('Enter your name first'); return null; } store.set('amber-name',n); return n; }
+function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('hidden',x!==id)); }
+
+// ---------------- HOST ----------------
+function hostStart(name, resume){
+  NET.role='host';
+  const code = resume ? resume.code : randCode();
+  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host'); }
+  else { G = Engine.newGame(); Engine.addPlayer(G,'host',name,'host'); }
+  $('btnCreate').disabled = true; $('btnCreate').textContent = 'Creating…';
+  getIce().then(ice=>{ NET.ice = ice; openHostPeer(code, 0); });
+}
+function openHostPeer(code, attempt){
+  if(typeof Peer==='undefined'){ toast('Could not load the networking library — check your internet connection.'); return; }
+  const peer = new Peer(PREFIX+code, { config: NET.ice || ICE, ...PEER_OPTS });
+  NET.peer = peer;
+  peer.on('open', ()=>{ NET.code=code; hostBroadcast(); toast('Game hosted — code '+code, true); });
+  peer.on('error', e=>{
+    if(e.type==='unavailable-id'){
+      peer.destroy();
+      if(G.phase==='lobby' && G.players.length===1 && attempt<3) return openHostPeer(randCode(), attempt+1);
+      if(attempt<6) return setTimeout(()=>openHostPeer(code, attempt+1), 4000); // old session still registered
+      toast('That game code is busy. Try again in a minute.');
+    } else if(e.type==='network' || e.type==='server-error' || e.type==='socket-error'){ toast('Connection to matchmaking server lost — retrying…'); }
+    else console.warn(e);
+  });
+  peer.on('disconnected', ()=>{ setTimeout(()=>{ try{ if(!peer.destroyed) peer.reconnect(); }catch(e){} }, 2000); });
+  peer.on('connection', conn=>{
+    NET.conns.set(conn, null);
+    conn.on('data', d=>hostHandle(conn,d));
+    conn.on('error', e=>console.warn('conn error', e));
+    conn.on('close', ()=>{ const pid=NET.conns.get(conn); NET.conns.delete(conn);
+      const p = G.players.find(p=>p.id===pid);
+      if(p && ![...NET.conns.values()].includes(pid)){
+        if(G.phase==='lobby'){ G.players=G.players.filter(q=>q!==p); }
+        else { p.online=false; G.log.push(p.name+' disconnected.'); }
+        hostBroadcast();
+      }
+    });
+  });
+}
+function hostHandle(conn, d){
+  if(!d || typeof d!=='object') return;
+  if(d.t==='hello'){
+    const token = String(d.token||'').slice(0,40);
+    let p = G.players.find(p=>p.token===token && p.id!=='host');
+    if(!p){
+      if(G.phase!=='lobby'){ conn.send({t:'fatal', msg:'This game has already started.'}); return; }
+      try { Engine.addPlayer(G, 'p'+rid(), d.name, token); } catch(e){ conn.send({t:'fatal', msg:e.message}); return; }
+      p = G.players[G.players.length-1];
+    } else { p.online=true; if(G.phase!=='lobby') G.log.push(p.name+' reconnected.'); }
+    NET.conns.set(conn, p.id);
+    conn.send({t:'welcome', pid:p.id, code:NET.code});
+    hostBroadcast();
+  } else if(d.t==='action'){
+    const pid = NET.conns.get(conn); if(!pid) return;
+    try { Engine.act(G, pid, d.a||{}); hostBroadcast(); } catch(e){ conn.send({t:'error', msg:e.message}); }
+  }
+}
+function hostBroadcast(){
+  for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
+  V = Engine.view(G,'host');
+  if(G.phase==='over') store.del('amber-host'); else store.set('amber-host', JSON.stringify({code:NET.code, G}));
+  render();
+}
+
+// ---------------- CLIENT ----------------
+function joinStatus(msg, bad){ const j=$('joinStatus'); j.classList.toggle('hidden', !msg); j.textContent=msg||''; j.style.color = bad ? '#ef7a6c' : 'var(--text)'; }
+function joinFail(msg){
+  clearTimeout(NET.joinTimer); joinStatus(msg, true);
+  try{ NET.peer && NET.peer.destroy(); }catch(e){}
+  NET.role=null; NET.stage=0; $('btnJoin').disabled=false; $('btnJoin').textContent='Join';
+}
+async function clientJoin(code, name){
+  if(typeof Peer==='undefined'){ joinFail('Could not load the networking library — check your internet connection.'); return; }
+  if(NET.role) return;
+  NET.role='client'; NET.code=code; NET.stage=0;
+  $('btnJoin').disabled=true; $('btnJoin').textContent='Joining…';
+  joinStatus('Step 1/3: contacting the matchmaking server…');
+  let token = store.get('amber-token-'+code); if(!token){ token=rid()+rid(); store.set('amber-token-'+code, token); }
+  NET.ice = await getIce();
+  NET.peer = new Peer(undefined, { config: NET.ice, ...PEER_OPTS });
+  clearTimeout(NET.joinTimer);
+  NET.joinTimer = setTimeout(()=>{
+    if(V) return;
+    if(NET.stage===0) joinFail('Could not reach the matchmaking server. Check your internet, turn off adblock/VPN for this page, and try again.');
+    else if(NET.stage===1) joinFail('Found game '+code+' but could not connect to the host. Your networks are blocking a direct connection (common on mobile data and work Wi-Fi). Try again, or try a different network.');
+    else joinFail('Connected, but the host did not answer. Ask the host to reload and resume the game.');
+  }, 20000);
+  NET.peer.on('open', ()=>{ NET.stage=1; joinStatus('Step 2/3: found the server, connecting to host '+code+'…'); connectToHost(name, token); });
+  NET.peer.on('error', e=>{
+    if(e.type==='peer-unavailable'){ if(!V){ joinFail('No game found with code '+code+'. Check the code, and make sure the host\'s tab is still open.'); } else scheduleReconnect(name, token); }
+    else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){ toast('Connection problem — retrying…'); }
+    else console.warn(e);
+  });
+  NET.peer.on('disconnected', ()=>{ setTimeout(()=>{ try{ if(!NET.peer.destroyed) NET.peer.reconnect(); }catch(e){} }, 2000); });
+}
+function connectToHost(name, token){
+  const conn = NET.peer.connect(PREFIX+NET.code, { reliable:true });
+  NET.conn = conn;
+  conn.on('open', ()=>{ NET.stage=2; if(!V) joinStatus('Step 3/3: connected, joining the game…'); conn.send({t:'hello', name, token}); });
+  conn.on('error', e=>console.warn('conn error', e));
+  conn.on('data', d=>{
+    if(d.t==='welcome'){ clearTimeout(NET.joinTimer); joinStatus(''); toast('Connected', true); }
+    else if(d.t==='state'){ V=d.view; render(); }
+    else if(d.t==='error'){ toast(d.msg); }
+    else if(d.t==='fatal'){ show('landing'); joinFail(d.msg); }
+  });
+  conn.on('close', ()=>{ if(NET.role==='client' && V && V.phase!=='over'){ toast('Lost connection to host — reconnecting…'); scheduleReconnect(name, token); } });
+}
+function scheduleReconnect(name, token){ clearTimeout(NET.retry); NET.retry=setTimeout(()=>{ if(NET.peer && !NET.peer.destroyed) connectToHost(name, token); }, 3000); }
+
+function send(a){
+  if(NET.role==='host'){ try { Engine.act(G,'host',a); hostBroadcast(); } catch(e){ toast(e.message); } }
+  else if(NET.conn && NET.conn.open) NET.conn.send({t:'action', a});
+  else toast('Not connected');
+}
+
+// ---------------- BOARD ----------------
+const svg = $('board');
+const NS='http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+const LABEL = { // [dx,dy,anchor]
+  JUR:[-14,-12,'end'], RIX:[14,6,'start'], JEL:[-14,20,'end'], VNT:[-14,-8,'end'], LPX:[-14,6,'end'], KLJ:[-14,6,'end'],
+  KGD:[-12,22,'end'], GDA:[-12,-12,'end'], SZC:[0,-16,'middle'], BER:[0,26,'middle'], HAM:[0,-16,'middle'], POZ:[0,26,'middle'],
+  WAW:[14,-8,'start'], LUB:[0,26,'middle'], BRE:[14,16,'start'], BIA:[14,-8,'start'], MIN:[14,6,'start'], SMO:[0,26,'middle'],
+  VIT:[14,-8,'start'], DGP:[14,14,'start'], REZ:[14,-6,'start'], PSK:[14,6,'start'], NOV:[0,26,'middle'], LED:[0,-16,'middle'],
+  NAR:[0,-16,'middle'], TAY:[14,14,'start'], PRN:[-14,6,'end'], TLL:[0,-16,'middle'], HEL:[0,-16,'middle'], TKU:[-14,-8,'end'],
+  TMP:[0,-16,'middle'], MHQ:[0,-16,'middle'], STO:[-14,-8,'end'], VBY:[-14,6,'end'], OSL:[0,-16,'middle'], GOT:[-14,6,'end'],
+  CPH:[-14,-8,'end'], VAL:[14,-6,'start'], SQQ:[0,26,'middle'], KUN:[-14,18,'end'], VNO:[14,8,'start'],
+};
+let routeEls = {}, cityEls = {};
+function polyPath(poly){ return 'M'+poly.map(p=>p.join(',')).join('L')+'Z'; }
+function buildBoard(){
+  svg.innerHTML='';
+  const defs = el('defs',{},svg);
+  defs.innerHTML = `<pattern id="waves" width="60" height="30" patternUnits="userSpaceOnUse"><path d="M0 15 Q15 8 30 15 T60 15" fill="none" stroke="#ffffff22" stroke-width="2"/></pattern>
+   <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".35"/></filter>
+   <radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#3a2a10" stop-opacity=".35"/></radialGradient>`;
+  el('rect',{x:-2000,y:-2000,width:MAP.W+4000,height:MAP.H+4000,fill:'#d9cfb2'},svg);
+  el('rect',{x:0,y:0,width:MAP.W,height:MAP.H,fill:'#eadfc2'},svg);
+  MAP.sea.forEach(p=>{ el('path',{d:polyPath(p),fill:'#9cc0d2',stroke:'#6f97ab','stroke-width':3,'stroke-linejoin':'round'},svg); el('path',{d:polyPath(p),fill:'url(#waves)'},svg); });
+  MAP.islands.forEach(p=>el('path',{d:polyPath(p),fill:'#eadfc2',stroke:'#6f97ab','stroke-width':2.5,'stroke-linejoin':'round'},svg));
+  MAP.lakes.forEach(p=>el('path',{d:polyPath(p),fill:'#9cc0d2',stroke:'#6f97ab','stroke-width':2,'stroke-linejoin':'round'},svg));
+  el('rect',{x:0,y:0,width:MAP.W,height:MAP.H,fill:'url(#vig)','pointer-events':'none'},svg);
+  const t = el('text',{x:MAP.W-40,y:MAP.H-40,'text-anchor':'end',style:'font:italic 700 46px Georgia,serif;fill:#8a7552;opacity:.55'},svg); t.textContent='Amber Line';
+  const t2 = el('text',{x:400,y:880,'text-anchor':'middle',transform:'rotate(-62 400 880)',style:'font:italic 30px Georgia,serif;fill:#ffffffaa;letter-spacing:12px'},svg); t2.textContent='MARE BALTICUM';
+  const rg = el('g',{},svg);
+  MAP.routes.forEach(r=>{
+    const A=MAP.cities[r.a], B=MAP.cities[r.b];
+    const dx=B.x-A.x, dy=B.y-A.y, D=Math.hypot(dx,dy), ux=dx/D, uy=dy/D, nx=-uy, ny=ux;
+    const off = r.lane*10, start=17, end=D-17, usable=end-start, seg=usable/r.len, gap=Math.min(4, seg*0.12);
+    const ang = Math.atan2(dy,dx)*180/Math.PI;
+    const g = el('g',{class:'route','data-id':r.id, filter:'url(#shadow)'},rg);
+    // hit area
+    el('line',{x1:A.x+ux*start+nx*off,y1:A.y+uy*start+ny*off,x2:A.x+ux*end+nx*off,y2:A.y+uy*end+ny*off,stroke:'transparent','stroke-width':22},g);
+    for(let i=0;i<r.len;i++){
+      const cx = A.x + ux*(start+seg*(i+.5)) + nx*off, cy = A.y + uy*(start+seg*(i+.5)) + ny*off;
+      el('rect',{class:'seg',x:cx-(seg-gap)/2,y:cy-8,width:seg-gap,height:16,rx:2.5,fill:CARD_HEX[r.color],
+        transform:`rotate(${ang} ${cx} ${cy})`, 'stroke-dasharray': r.sea ? '5 3' : 'none'},g);
+    }
+    g.addEventListener('click', e=>{ if(dragMoved) return; onRouteClick(r.id); });
+    routeEls[r.id]=g;
+  });
+  const cg = el('g',{},svg);
+  for(const id in MAP.cities){
+    const c=MAP.cities[id];
+    const g=el('g',{class:'city'},cg);
+    el('circle',{class:'o',cx:c.x,cy:c.y,r:13},g); el('circle',{class:'i',cx:c.x,cy:c.y,r:5},g);
+    const [dx,dy,an] = LABEL[id] || [0,-16,'middle'];
+    const tx = el('text',{x:c.x+dx,y:c.y+dy,'text-anchor':an},g); tx.textContent=c.name;
+    cityEls[id]=g;
+  }
+  fit();
+}
+function paintRoutes(){
+  if(!V) return;
+  const me = V.players.find(p=>p.id===V.me);
+  for(const r of MAP.routes){
+    const g = routeEls[r.id]; const owner = V.claimed[r.id];
+    const segs = g.querySelectorAll('.seg');
+    g.classList.toggle('taken', owner!==undefined);
+    if(owner!==undefined){
+      const p=V.players.find(p=>p.id===owner);
+      segs.forEach(s=>{ s.setAttribute('fill', p?p.color:'#777'); s.setAttribute('stroke-dasharray','none'); });
+      if(lastClaimed[r.id]===undefined && lastSeq>=0){ g.classList.remove('fresh'); void g.getBBox(); g.classList.add('fresh'); }
+    } else {
+      segs.forEach(s=>s.setAttribute('fill', CARD_HEX[r.color]));
+      const blocked = r.twin!==null && V.claimed[r.twin]!==undefined && (V.players.length<4 || V.claimed[r.twin]===V.me);
+      g.classList.toggle('blocked', blocked);
+    }
+  }
+  lastClaimed = Object.assign({}, V.claimed);
+}
+function highlight(cities){ for(const id in cityEls) cityEls[id].classList.toggle('hl', cities.includes(id)); }
+
+// pan / zoom via viewBox
+let vb = {x:0,y:0,w:MAP.W,h:MAP.H};
+function applyVB(){ svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+function fit(){ vb={x:-10,y:-10,w:MAP.W+20,h:MAP.H+20}; applyVB(); }
+function zoomAt(f, cx, cy){
+  const r = svg.getBoundingClientRect();
+  const sc = Math.max(vb.w/r.width, vb.h/r.height);
+  const ox = (r.width - vb.w/sc)/2, oy=(r.height - vb.h/sc)/2;
+  const px = vb.x + ((cx ?? r.left+r.width/2) - r.left - ox)*sc, py = vb.y + ((cy ?? r.top+r.height/2) - r.top - oy)*sc;
+  const nw = Math.min(MAP.W*1.3, Math.max(260, vb.w*f)); const k = nw/vb.w;
+  vb = { x: px-(px-vb.x)*k, y: py-(py-vb.y)*k, w: vb.w*k, h: vb.h*k }; applyVB();
+}
+let pointers = new Map(), dragMoved=false, dragStart=null, pinchD=0;
+svg.addEventListener('wheel', e=>{ e.preventDefault(); zoomAt(e.deltaY>0?1.15:1/1.15, e.clientX, e.clientY); }, {passive:false});
+svg.addEventListener('pointerdown', e=>{ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); dragMoved=false; dragStart={x:e.clientX,y:e.clientY,vb:{...vb}};
+  if(pointers.size===2){ const [a,b]=[...pointers.values()]; pinchD=Math.hypot(a.x-b.x,a.y-b.y); } });
+svg.addEventListener('pointermove', e=>{
+  if(!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===2){ const [a,b]=[...pointers.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); if(pinchD){ zoomAt(pinchD/d,(a.x+b.x)/2,(a.y+b.y)/2); } pinchD=d; dragMoved=true; return; }
+  const dx=e.clientX-dragStart.x, dy=e.clientY-dragStart.y;
+  if(Math.hypot(dx,dy)>6){ dragMoved=true; svg.classList.add('dragging'); if(!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId); }
+  if(dragMoved){ const r=svg.getBoundingClientRect(); const sc=Math.max(dragStart.vb.w/r.width, dragStart.vb.h/r.height);
+    vb.x=dragStart.vb.x-dx*sc; vb.y=dragStart.vb.y-dy*sc; applyVB(); }
+});
+const up = e=>{ pointers.delete(e.pointerId); svg.classList.remove('dragging'); if(pointers.size<2) pinchD=0; if(pointers.size===1){ const p=[...pointers.values()][0]; dragStart={x:p.x,y:p.y,vb:{...vb}}; } setTimeout(()=>{ if(!pointers.size) dragMoved=false; },0); };
+svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+$('zin').onclick=()=>zoomAt(1/1.3); $('zout').onclick=()=>zoomAt(1.3); $('zfit').onclick=fit;
+
+// ---------------- UI ----------------
+const trainSVG = '<svg viewBox="0 0 48 30"><rect x="2" y="6" width="34" height="16" rx="3" fill="#0004"/><rect x="36" y="10" width="10" height="12" rx="2" fill="#0004"/><rect x="6" y="9" width="7" height="6" rx="1" fill="#fff6"/><rect x="16" y="9" width="7" height="6" rx="1" fill="#fff6"/><rect x="26" y="9" width="7" height="6" rx="1" fill="#fff6"/><circle cx="10" cy="25" r="3.5" fill="#0006"/><circle cx="28" cy="25" r="3.5" fill="#0006"/><circle cx="41" cy="25" r="3.5" fill="#0006"/></svg>';
+function cardHTML(c, extra, n){ return `<div class="card c-${c} ${extra||''}">${trainSVG}${c==='loco'?'Loco':c}${n!=null?`<span class="n">${n}</span>`:''}</div>`; }
+function meP(){ return V && V.players.find(p=>p.id===V.me); }
+function myTurn(){ return V && V.phase==='play' && V.players[V.turn] && V.players[V.turn].id===V.me; }
+function tName(id){ const t=MAP.tickets[id]; return `${MAP.cities[t.a].name} – ${MAP.cities[t.b].name}`; }
+function ticketDone(id){ const t=MAP.tickets[id]; return Engine.connected({claimed:V.claimed}, V.me, t.a, t.b); }
+
+function render(){
+  if(!V) return;
+  if(V.phase==='lobby'){ renderLobby(); return; }
+  if($('game').classList.contains('hidden')){ show('game'); if(!svg.childNodes.length) buildBoard(); }
+  $('roomCode').textContent = 'Room '+(NET.code||'');
+  paintRoutes();
+  const me = meP(), cur = V.players[V.turn];
+  // banner
+  const b=$('banner'); b.classList.remove('mine');
+  if(V.phase==='setup') b.textContent = me.pending ? 'Choose your starting tickets (keep at least 2)' : 'Waiting for others to choose tickets…';
+  else if(V.phase==='over') b.textContent = 'Game over — '+(V.results[0].id===V.me?'you win!':V.results[0].name+' wins!');
+  else if(myTurn()){ b.classList.add('mine'); b.textContent = me.pending ? 'Choose tickets to keep (at least 1)' : V.drawn ? 'Draw one more card (not a face-up locomotive)' : 'Your turn: draw 2 cards, claim a route, or draw tickets'; }
+  else b.textContent = `Waiting for ${cur.name}…`;
+  if(V.finalTurnsLeft!==null && V.phase==='play') b.textContent += `  ·  FINAL ROUND (${V.finalTurnsLeft} turn${V.finalTurnsLeft>1?'s':''} left)`;
+  // players
+  $('players').innerHTML = V.players.map((p,i)=>`<div class="pl ${V.phase==='play'&&i===V.turn?'turn':''}"><div class="bar" style="background:${p.color}"></div>
+    <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${!p.online?'<span class="badge off">offline</span>':''}${p.choosing&&V.phase==='setup'?'<span class="badge">choosing…</span>':''}</div>
+    <div class="sc">${p.score}</div><div class="st"><span title="Trains left">🚂 ${p.trains}</span><span title="Cards in hand">🂠 ${p.cardCount}</span><span title="Tickets">🎫 ${p.ticketCount}</span></div></div>`).join('');
+  // market
+  const canDraw = myTurn() && !me.pending;
+  $('market').innerHTML = V.faceUp.map((c,i)=> c ? `<div data-slot="${i}">${cardHTML(c, canDraw && !(c==='loco'&&V.drawn>0) ? 'click':'dim')}</div>` : '<div></div>').join('')
+    + `<div id="deckBtn"><div class="card back ${canDraw&&V.deckCount+V.discardCount>0?'click':'dim'}">Deck<br>${V.deckCount}</div></div>`;
+  $('market').querySelectorAll('[data-slot]').forEach(d=>d.onclick=()=>{ if(canDraw) send({type:'drawFaceUp',slot:+d.dataset.slot}); });
+  $('deckBtn').onclick=()=>{ if(canDraw) send({type:'drawDeck'}); };
+  const tb = document.createElement('div');
+  tb.innerHTML = `<div class="card back tk ${canDraw&&!V.drawn&&V.ticketCount?'click':'dim'}">Tickets<br>${V.ticketCount}</div>`;
+  tb.onclick=()=>{ if(canDraw && !V.drawn) send({type:'drawTickets'}); };
+  $('market').appendChild(tb);
+  if(myTurn() && V.deckCount+V.discardCount===0 && !V.faceUp.some(Boolean)){
+    const pb=document.createElement('button'); pb.textContent='Pass turn'; pb.onclick=()=>send({type:'pass'}); $('market').appendChild(pb);
+  }
+  // log
+  const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
+  // hand
+  $('cards').innerHTML = ORDER.filter(c=>me.hand[c]>0).map(c=>cardHTML(c,'',me.hand[c])).join('') || '<span style="color:var(--muted)">No cards</span>';
+  $('tix').innerHTML = me.tickets.map(id=>{ const t=MAP.tickets[id]; const ok=ticketDone(id);
+    return `<div class="ticket ${t.long?'long':''} ${ok?'ok':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${ok?'✓ connected':t.long?'long route':'not yet connected'}</div><div class="pts">${t.pts}</div></div>`; }).join('') || '<span style="color:var(--muted)">No tickets yet</span>';
+  $('tix').querySelectorAll('.ticket').forEach(d=>{ const t=MAP.tickets[d.dataset.t];
+    d.onmouseenter=()=>highlight([t.a,t.b]); d.onmouseleave=()=>highlight([]); d.onclick=()=>highlight([t.a,t.b]); });
+  // modals
+  if(me.pending) showTicketPick(me.pending, V.phase==='setup'?2:1);
+  else if(V.phase==='over') showResults();
+  else if(modalKind==='tickets') closeModal();
+  lastSeq = V.seq;
+}
+
+let modalKind=null;
+function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.remove('hidden'); }
+function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); highlight([]); }
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && (modalKind==='claim'||modalKind==='rules'||modalKind==='results')) closeModal(); });
+
+let pickSel = null, pickKey='';
+function showTicketPick(ids, min){
+  const key = ids.join(',');
+  if(modalKind==='tickets' && pickKey===key) return;
+  pickKey=key; pickSel=new Set(ids);
+  openModal('tickets', `<h2>Destination tickets</h2><div class="note" style="margin-top:4px">Keep at least ${min}. Completed tickets score their points, unfinished ones subtract them. Tap to select / unselect.</div>
+    <div class="tixpick">${ids.map(id=>{const t=MAP.tickets[id]; return `<div class="ticket pick sel ${t.long?'long':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${t.long?'long route':''}</div><div class="pts">${t.pts}</div></div>`;}).join('')}</div>
+    <button class="primary" id="keepBtn" style="width:100%;margin-top:14px">Keep selected</button>`);
+  $('modalBox').querySelectorAll('.ticket').forEach(d=>{ const id=+d.dataset.t, t=MAP.tickets[id];
+    d.onmouseenter=()=>highlight([t.a,t.b]); d.onmouseleave=()=>highlight([]);
+    d.onclick=()=>{ pickSel.has(id)?pickSel.delete(id):pickSel.add(id); d.classList.toggle('sel'); highlight([t.a,t.b]); $('keepBtn').disabled = pickSel.size<Math.min(min,ids.length); }; });
+  $('keepBtn').onclick=()=>{ send({type:'keepTickets', ids:[...pickSel]}); closeModal(); };
+}
+
+function onRouteClick(id){
+  if(!V || V.phase!=='play') return;
+  const r=MAP.routes[id]; const me=meP();
+  highlight([r.a,r.b]);
+  if(V.claimed[id]!==undefined){ const o=V.players.find(p=>p.id===V.claimed[id]); toast(`${MAP.cities[r.a].name} – ${MAP.cities[r.b].name}: claimed by ${o?o.name:'?'}`, true); return; }
+  if(!myTurn()){ toast(`${MAP.cities[r.a].name} – ${MAP.cities[r.b].name}: ${r.len} × ${r.color} — wait for your turn`, true); return; }
+  if(V.drawn>0 || me.pending){ toast('You already started drawing cards this turn'); return; }
+  const fakeG = { claimed:V.claimed, players:V.players };
+  const why = Engine.routeBlocked(fakeG, r, me); if(why){ toast(why); return; }
+  const opts = Engine.payOptions(me, r);
+  if(!opts.length){ toast(`You need ${r.len} ${r.color==='gray'?'cards of one colour':r.color+' cards'} (locomotives are wild)`); return; }
+  openModal('claim', `<h2>${esc(MAP.cities[r.a].name)} – ${esc(MAP.cities[r.b].name)}</h2>
+    <div class="note" style="margin-top:4px">${r.len} train${r.len>1?'s':''} · ${r.color==='gray'?'any single colour':r.color} · worth ${Engine.ROUTE_PTS[r.len]} point${Engine.ROUTE_PTS[r.len]>1?'s':''}</div>
+    <div class="opts">${opts.map(o=>`<div class="opt" data-k="${o.key}">${Array(o.n).fill(`<span class="mini c-${o.color}"></span>`).join('')}${Array(o.loco).fill('<span class="mini c-loco"></span>').join('')}
+      <span style="margin-left:auto;color:var(--muted)">${o.n?o.n+' '+o.color:''}${o.n&&o.loco?' + ':''}${o.loco?o.loco+' loco':''}</span></div>`).join('')}</div>
+    <button id="cancelClaim" style="width:100%;margin-top:12px">Cancel</button>`);
+  $('modalBox').querySelectorAll('.opt').forEach(d=>d.onclick=()=>{ send({type:'claim',routeId:id,color:d.dataset.k}); closeModal(); });
+  $('cancelClaim').onclick=closeModal;
+}
+
+function showResults(){
+  if(modalKind==='results' || modalKind==='resultsClosed') return;
+  const R=V.results;
+  openModal('results', `<h2>🏆 ${R[0].id===V.me?'You win!':esc(R[0].name)+' wins!'}</h2>
+   <table class="res"><tr><th>Player</th><th>Routes</th><th>Tickets</th><th>Longest</th><th>Total</th></tr>
+   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color};width:12px;height:12px;vertical-align:middle;margin-right:6px"></span>${esc(r.name)}</td><td>${r.routePts}</td><td>${r.ticketPts>0?'+':''}${r.ticketPts} <span style="color:var(--muted)">(${r.done}/${r.tickets.length})</span></td><td>${r.longest}${r.bonus?' <b style="color:var(--accent)">+'+r.bonus+'</b>':''}</td><td><b>${r.total}</b></td></tr>`).join('')}</table>
+   ${R.map(r=>`<div style="margin-top:12px"><b>${esc(r.name)}</b>: ${r.tickets.map(t=>`<span style="color:${t.ok?'#6fd08c':'#ef7a6c'}">${esc(tName(t.id))} (${t.pts>0?'+':''}${t.pts})</span>`).join(', ')||'—'}</div>`).join('')}
+   <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button><button class="primary" id="rMenu" style="flex:1">Back to menu</button></div>`);
+  $('rClose').onclick=()=>{ closeModal(); modalKind='resultsClosed'; };
+  $('rMenu').onclick=()=>location.reload();
+}
+
+function renderLobby(){
+  show('lobby');
+  $('lobbyCode').textContent = NET.code || '····';
+  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:#e2a83a;width:10px;height:10px;border-radius:50%"></span>${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}</li>`).join('');
+  const host = NET.role==='host';
+  $('btnStart').classList.toggle('hidden', !host);
+  $('btnStart').disabled = V.players.length<2;
+  $('lobbyNote').textContent = host ? (V.players.length<2 ? 'Waiting for at least one more player…' : `${V.players.length} players ready. Start when everyone is in (max 5).`) : 'Waiting for the host to start the game…';
+  $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
+}
+
+function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
+ <p><b>Goal:</b> score the most points by claiming railway routes and connecting the cities on your destination tickets.</p>
+ <p><b>On your turn, do one of these:</b></p>
+ <ul><li><b>Draw 2 train cards</b>, from the face-up row or the deck. A face-up locomotive counts as both cards, and you can't take one as your second card.</li>
+ <li><b>Claim a route:</b> click it on the map and pay cards equal to its length, in its colour. Gray routes take any single colour. Locomotives are wild.</li>
+ <li><b>Draw 3 destination tickets</b> and keep at least 1.</li></ul>
+ <p><b>Route points:</b> length 1→1, 2→2, 3→4, 4→7, 5→10, 6→15. Dashed routes cross the sea.</p>
+ <p><b>Double routes:</b> one player can't take both lanes. With 2–3 players only one lane can be used.</p>
+ <p><b>End:</b> when someone has 2 or fewer trains left, everyone (including them) gets one final turn. Completed tickets add their points and failed ones subtract them. The longest continuous railway gets +10.</p></div>
+ <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
+$('btnRules').onclick=()=>openModal('rules', rulesHTML());
+
+// ---------------- landing ----------------
+$('name').value = store.get('amber-name') || '';
+const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
+$('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
+$('btnJoin').onclick=()=>{ const n=myName(); const c=$('joinCode').value.trim().toUpperCase(); if(!n) return; if(!/^[A-Z0-9]{4}$/.test(c)){ toast('Enter the 4-letter code'); return; } clientJoin(c,n); };
+$('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnJoin').click(); });
+$('btnStart').onclick=()=>{ try{ Engine.start(G); hostBroadcast(); }catch(e){ toast(e.message); } };
+$('btnCopy').onclick=()=>{ const link=location.href.split('#')[0]+'#'+NET.code; (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied', true), ()=>toast(link, true)); };
+try{
+  const saved = JSON.parse(store.get('amber-host')||'null');
+  if(saved && saved.G && saved.G.phase!=='lobby' && saved.G.phase!=='over'){
+    $('resumeWrap').classList.remove('hidden'); $('btnResume').textContent = `Resume your hosted game (${saved.code})`;
+    $('btnResume').onclick=()=>{ hostStart(null, saved); };
+  }
+}catch(e){}
+window.addEventListener('beforeunload', e=>{ if(NET.role==='host' && G && G.phase!=='lobby' && G.phase!=='over'){ e.preventDefault(); e.returnValue=''; } });
+
+// debug/test hook: local hot-seat sandbox (?sandbox)
+if(/sandbox/.test(location.search)){
+  NET.role='host'; NET.code='TEST'; G=Engine.newGame(); Engine.addPlayer(G,'host','You','host'); Engine.addPlayer(G,'p2','Bot','x'); Engine.start(G);
+  G.players.forEach(p=>{ if(p.id!=='host') Engine.act(G,p.id,{type:'keepTickets',ids:p.pending.slice(0,2)}); });
+  window.__G=G; hostBroadcast();
+  setInterval(()=>{ const p=G.players[G.turn]; if(G.phase!=='play'||p.id==='host') return;
+    try{ if(p.pending){ Engine.act(G,p.id,{type:'keepTickets',ids:[p.pending[0]]}); } else {
+      const r=MAP.routes.find(r=>!Engine.routeBlocked(G,r,p)&&Engine.payOptions(p,r).length&&G.drawn===0);
+      if(r && Math.random()<.5) Engine.act(G,p.id,{type:'claim',routeId:r.id,color:Engine.payOptions(p,r)[0].key}); else Engine.act(G,p.id,{type:'drawDeck'}); } }catch(e){ console.warn(e.message); }
+    hostBroadcast(); }, 700);
+}
+</script>
+</body>
+</html>
