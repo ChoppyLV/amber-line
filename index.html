@@ -147,6 +147,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
     <div id="resumeWrap" class="hidden" style="margin-top:8px"><button id="btnResume" style="width:100%"></button></div>
     <div class="sep">join a friend</div>
     <div class="row"><input id="joinCode" placeholder="CODE" maxlength="4" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"><button class="primary" id="btnJoin">Join</button></div>
+    <div id="joinStatus" class="note hidden" style="color:var(--text)"></div>
     <div class="note">The person who creates the game hosts it: keep that browser tab open until the game is over.</div>
   </div>
 </div>
@@ -458,6 +459,18 @@ const CARD_HEX = {red:'#d63a32',orange:'#ee8a1e',yellow:'#f1cd2b',green:'#3a9d4a
 const ORDER = ['red','orange','yellow','green','blue','purple','black','white','loco'];
 const PREFIX = 'amberline-v1-';
 const PEER_OPTS = (()=>{ const m=location.search.match(/peerhost=([\w.-]+):(\d+)/); return m ? {host:m[1],port:+m[2],path:'/',secure:false} : {}; })();
+// Relay (TURN) for networks that block direct connections. Fill in from a free metered.ca Open Relay account.
+const TURN = { app: '__TURN_APP__', key: '__TURN_KEY__' };
+async function getIce(){
+  if(!TURN.key || TURN.key.startsWith('__')) return ICE;
+  try {
+    const ctl = new AbortController(); setTimeout(()=>ctl.abort(), 5000);
+    const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(TURN.key)}`, {signal:ctl.signal});
+    const list = await r.json();
+    if(Array.isArray(list) && list.length) return { iceServers: [...ICE.iceServers, ...list] };
+  } catch(e){ console.warn('TURN fetch failed', e); }
+  return ICE;
+}
 const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 
@@ -478,11 +491,12 @@ function hostStart(name, resume){
   const code = resume ? resume.code : randCode();
   if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host'); }
   else { G = Engine.newGame(); Engine.addPlayer(G,'host',name,'host'); }
-  openHostPeer(code, 0);
+  $('btnCreate').disabled = true; $('btnCreate').textContent = 'Creating…';
+  getIce().then(ice=>{ NET.ice = ice; openHostPeer(code, 0); });
 }
 function openHostPeer(code, attempt){
   if(typeof Peer==='undefined'){ toast('Could not load the networking library — check your internet connection.'); return; }
-  const peer = new Peer(PREFIX+code, { config: ICE, ...PEER_OPTS });
+  const peer = new Peer(PREFIX+code, { config: NET.ice || ICE, ...PEER_OPTS });
   NET.peer = peer;
   peer.on('open', ()=>{ NET.code=code; hostBroadcast(); toast('Game hosted — code '+code, true); });
   peer.on('error', e=>{
@@ -498,6 +512,7 @@ function openHostPeer(code, attempt){
   peer.on('connection', conn=>{
     NET.conns.set(conn, null);
     conn.on('data', d=>hostHandle(conn,d));
+    conn.on('error', e=>console.warn('conn error', e));
     conn.on('close', ()=>{ const pid=NET.conns.get(conn); NET.conns.delete(conn);
       const p = G.players.find(p=>p.id===pid);
       if(p && ![...NET.conns.values()].includes(pid)){
@@ -534,14 +549,31 @@ function hostBroadcast(){
 }
 
 // ---------------- CLIENT ----------------
-function clientJoin(code, name){
-  if(typeof Peer==='undefined'){ toast('Could not load the networking library — check your internet connection.'); return; }
-  NET.role='client'; NET.code=code;
+function joinStatus(msg, bad){ const j=$('joinStatus'); j.classList.toggle('hidden', !msg); j.textContent=msg||''; j.style.color = bad ? '#ef7a6c' : 'var(--text)'; }
+function joinFail(msg){
+  clearTimeout(NET.joinTimer); joinStatus(msg, true);
+  try{ NET.peer && NET.peer.destroy(); }catch(e){}
+  NET.role=null; NET.stage=0; $('btnJoin').disabled=false; $('btnJoin').textContent='Join';
+}
+async function clientJoin(code, name){
+  if(typeof Peer==='undefined'){ joinFail('Could not load the networking library — check your internet connection.'); return; }
+  if(NET.role) return;
+  NET.role='client'; NET.code=code; NET.stage=0;
+  $('btnJoin').disabled=true; $('btnJoin').textContent='Joining…';
+  joinStatus('Step 1/3: contacting the matchmaking server…');
   let token = store.get('amber-token-'+code); if(!token){ token=rid()+rid(); store.set('amber-token-'+code, token); }
-  NET.peer = new Peer(undefined, { config: ICE, ...PEER_OPTS });
-  NET.peer.on('open', ()=>connectToHost(name, token));
+  NET.ice = await getIce();
+  NET.peer = new Peer(undefined, { config: NET.ice, ...PEER_OPTS });
+  clearTimeout(NET.joinTimer);
+  NET.joinTimer = setTimeout(()=>{
+    if(V) return;
+    if(NET.stage===0) joinFail('Could not reach the matchmaking server. Check your internet, turn off adblock/VPN for this page, and try again.');
+    else if(NET.stage===1) joinFail('Found game '+code+' but could not connect to the host. Your networks are blocking a direct connection (common on mobile data and work Wi-Fi). Try a different network, or ask the host to enable the relay.');
+    else joinFail('Connected, but the host did not answer. Ask the host to reload and resume the game.');
+  }, 20000);
+  NET.peer.on('open', ()=>{ NET.stage=1; joinStatus('Step 2/3: found the server, connecting to host '+code+'…'); connectToHost(name, token); });
   NET.peer.on('error', e=>{
-    if(e.type==='peer-unavailable'){ if(!V){ toast('No game found with code '+code); NET.peer.destroy(); NET.role=null; } else scheduleReconnect(name, token); }
+    if(e.type==='peer-unavailable'){ if(!V){ joinFail('No game found with code '+code+'. Check the code, and make sure the host\'s tab is still open.'); } else scheduleReconnect(name, token); }
     else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){ toast('Connection problem — retrying…'); }
     else console.warn(e);
   });
@@ -550,12 +582,13 @@ function clientJoin(code, name){
 function connectToHost(name, token){
   const conn = NET.peer.connect(PREFIX+NET.code, { reliable:true });
   NET.conn = conn;
-  conn.on('open', ()=>{ conn.send({t:'hello', name, token}); });
+  conn.on('open', ()=>{ NET.stage=2; if(!V) joinStatus('Step 3/3: connected, joining the game…'); conn.send({t:'hello', name, token}); });
+  conn.on('error', e=>console.warn('conn error', e));
   conn.on('data', d=>{
-    if(d.t==='welcome'){ toast('Connected', true); }
+    if(d.t==='welcome'){ clearTimeout(NET.joinTimer); joinStatus(''); toast('Connected', true); }
     else if(d.t==='state'){ V=d.view; render(); }
     else if(d.t==='error'){ toast(d.msg); }
-    else if(d.t==='fatal'){ toast(d.msg); NET.peer.destroy(); NET.role=null; show('landing'); }
+    else if(d.t==='fatal'){ show('landing'); joinFail(d.msg); }
   });
   conn.on('close', ()=>{ if(NET.role==='client' && V && V.phase!=='over'){ toast('Lost connection to host — reconnecting…'); scheduleReconnect(name, token); } });
 }
