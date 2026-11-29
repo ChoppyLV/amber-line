@@ -1,4 +1,4 @@
-// Amber Line self-hosted server: serves index.html and relays game messages over WebSocket.
+// Self-hosted server for the board games (Amber Line, Driftholm): serves the pages and relays game messages over WebSocket.
 // No third-party services: players only talk to this server.
 //
 //   npm install --omit=dev
@@ -15,17 +15,26 @@ const { WebSocketServer } = require('ws');
 
 const PORT = +process.env.PORT || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
-const INDEX = path.join(__dirname, '..', 'index.html');
-const ROOM_RE = /^amberline-v1-[A-Z0-9]{4}$/;
+const ROOT = path.join(__dirname, '..');
+// Same URL layout as GitHub Pages, so the pages' relative links work unchanged.
+// Only these pages are served; everything else is 404.
+const PAGES = {
+  '/': 'index.html',                    // Amber Line
+  '/index.html': 'index.html',
+  '/home/': 'home/index.html',          // game picker
+  '/driftholm/': 'driftholm/index.html',
+};
+const REDIRECTS = { '/home': '/home/', '/driftholm': '/driftholm/' };
+const ROOM_RE = /^(amberline|driftholm)-v1-[A-Z0-9]{4}$/;
 const MAX_MSG = 512 * 1024;          // a game state view is a few KB; this is generous
 const MAX_PEERS = 8;                 // per room (game allows 5 incl. host; leaves room for reconnects)
 const MAX_ROOMS = 200;
 
 // Inject the transport switch so the page uses this server instead of PeerJS.
-// index.html is read on every request, so a `git pull` is live without a restart.
-function servePage(res) {
-  fs.readFile(INDEX, 'utf8', (err, html) => {
-    if (err) { res.writeHead(500); return res.end('index.html not found — run `npm run build` or `git pull`'); }
+// Pages are read on every request, so a `git pull` is live without a restart.
+function servePage(res, file) {
+  fs.readFile(path.join(ROOT, file), 'utf8', (err, html) => {
+    if (err) { res.writeHead(500); return res.end(file + ' not found — run the build or `git pull`'); }
     html = html.replace('<head>', '<head><script>window.AMBER_TRANSPORT="ws";</script>');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(html);
@@ -34,7 +43,8 @@ function servePage(res) {
 
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
-  if (req.method === 'GET' && (url === '/' || url === '/index.html')) return servePage(res);
+  if (req.method === 'GET' && PAGES[url]) return servePage(res, PAGES[url]);
+  if (req.method === 'GET' && REDIRECTS[url]) { res.writeHead(301, { Location: REDIRECTS[url] }); return res.end(); }
   if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`ok rooms=${rooms.size}\n`); }
   res.writeHead(404); res.end('not found');
 });

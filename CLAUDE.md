@@ -23,7 +23,7 @@ Common to both:
 
 ### Self-hosted server (`server/server.js`)
 - Run: `npm install --omit=dev` then `PORT=8080 node server/server.js` (or `npm start`). Env: `PORT` (default 8080), `HOST` (default 0.0.0.0).
-- Serves only `/` (`index.html`, read on every request, so `git pull` goes live without a restart) and `/health`. Everything else is 404.
+- Serves the same URL layout as GitHub Pages: `/` (Amber Line), `/home/` (game picker), `/driftholm/` (Driftholm), plus `/health`. Pages are read on every request, so `git pull` goes live without a restart. Everything else is 404 (source, package files etc. are never exposed). New game → add it to `PAGES` and `ROOM_RE` in `server/server.js`, and copy the TRANSPORT block into its `app.html`.
 - WS protocol (JSON): host → `{op:'host', room}` ← `{op:'hosted'}` / `{op:'error', code:'taken'}`; player → `{op:'join', room}` ← `{op:'joined'}` / `{op:'error', code:'no-room'}`; server → host `{op:'peer-open'|'peer-close', id}`; messages `{op:'msg', data}` (player→host, server adds `from`) and `{op:'msg', to, data}` (host→player).
 - If the host disconnects, the room is closed. Players keep retrying, so when the host reloads and clicks "Resume", everyone reconnects automatically. A server restart recovers the same way (tested).
 - Limits: 512 KB per message, 8 connections per room, 200 rooms. Heartbeat ping every 30 s drops dead sockets.
@@ -36,12 +36,13 @@ Edit `src/`, run `npm run build`, run `npm test`, commit `index.html` together w
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
-- Networking is a **copy** of Amber Line's (peer prefix `driftholm-v1-`, storage keys `drift-*`, same Metered TURN credentials). PeerJS transport only: the self-hosted `ws` transport and `server/server.js` cover Amber Line only. Not shared code yet, on purpose.
+- Networking is a **copy** of Amber Line's (peer prefix `driftholm-v1-`, storage keys `drift-*`, same Metered TURN credentials). Has both transports (`peer` on GitHub Pages, `ws` on the self-hosted server), same TRANSPORT block as Amber Line. Still copied, not shared code, on purpose.
 - `home/index.html` links both games. Amber Line stays at the repo root.
 - Theme names: timber/clay/fleece/barley/stone; trail, hamlet, town; raiders (robber); harbours (ports); charters (dev cards: guard, monument, causeway, bounty, embargo); Strongest Watch (largest army); Longest Trail (longest road).
 - `?sandbox` = you + 2 bots on one device. Bots wait for you to answer their trade offers.
 
 ## Changelog
+- 2026-11-29: Driftholm got the same `ws` transport; the server now also serves `/home/` and `/driftholm/` and accepts `driftholm-v1-*` rooms. Tested: 3-player Driftholm game over the server, Amber Line regression.
 - 2026-11-29: Added the self-hosted `ws` transport + `server/server.js` (works without VPN or third-party services, e.g. from Russia). PeerJS mode on GitHub Pages is unchanged. Both modes pass the 3-player browser test; ws mode also passes host reload/resume and server restart.
 
 ## Working rules
