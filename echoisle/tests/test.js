@@ -36,6 +36,7 @@ function playGame(n, mode) {
   return { g, err, steps };
 }
 function sims(N, mode) {
+let air = 0, jokers = 0, destPts = [], seaV = [];
 let stuck = 0, errors = 0, bids = [], rounds = 0, winScores = [], spread = [], backers = [], pots = [], finals = 0, hexes = 0, stale = 0;
 const curseHits = [];
 for (let k = 0; k < N; k++) {
@@ -46,26 +47,30 @@ for (let k = 0; k < N; k++) {
   invariants(g, 'end');
   check('16 markers', g.nextMarker === E.MARKERS + 1);
   bids.push(...g.stats.bids); rounds += g.stats.bids.length; backers.push(...g.stats.backers); pots.push(...g.stats.pots);
+  air += g.stats.air; jokers += g.stats.jokers; seaV.push(g.seaVoyages); g.results.forEach(r => destPts.push(r.destiny));
   finals += g.stats.finals; hexes += g.stats.hexes; stale += g.stats.staleRows;
   winScores.push(g.results[0].total); spread.push(g.results[0].total - g.results[g.results.length - 1].total);
   curseHits.push(g.players.reduce((s, p) => s + p.shownC.length, 0));
   // results add up
-  g.results.forEach(r => { if (r.total !== r.gold + r.treasures + r.curses) check('result sum', false); });
+  g.results.forEach(r => { if (r.total !== r.gold + r.treasures + r.curses + r.destiny) check('result sum', false); });
   const s = g.results; for (let i = 1; i < s.length; i++) if (s[i].total > s[i - 1].total) check('results sorted', false);
 }
 const nonzero = bids.filter(b => b > 0);
 console.log(mode, { games: N, stuck, errors, roundsPerGame: (rounds / (N - stuck - errors)).toFixed(1), avgWinningBid: avg(bids).toFixed(2), avgNonZeroBid: avg(nonzero).toFixed(2),
   zeroBids: (100 * (bids.length - nonzero.length) / bids.length).toFixed(0) + '%', maxBid: Math.max(...bids), avgWinner: avg(winScores).toFixed(1), avgSpread: avg(spread).toFixed(1), cursesRevealed: avg(curseHits).toFixed(1),
-  multiBacker: (100 * backers.filter(x => x > 1).length / backers.length).toFixed(0) + '%', potsPerRound: avg(pots).toFixed(2), finalsPerGame: (finals / N).toFixed(2), hexesPerGame: (hexes / N).toFixed(2), staleRowsPerGame: (stale / N).toFixed(2) });
+  multiBacker: (100 * backers.filter(x => x > 1).length / backers.length).toFixed(0) + '%', potsPerRound: avg(pots).toFixed(2), finalsPerGame: (finals / N).toFixed(2), hexesPerGame: (hexes / N).toFixed(2), staleRowsPerGame: (stale / N).toFixed(2),
+  airMovesPerGame: (air / N).toFixed(2), jokerPaymentsPerGame: (jokers / N).toFixed(2), avgDestiny: avg(destPts).toFixed(1), avgSeaVoyages: avg(seaV).toFixed(1) });
 check(mode + ': no engine errors', errors === 0, errors);
 check(mode + ': games finish', stuck === 0, stuck);
-return { backers, pots, finals, hexes };
+return { backers, pots, finals, hexes, bids, air };
 }
 const avg = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const S = sims(600, 'shared');
 check('shared: bots cooperate (2+ backers in 20%+ of rounds)', S.backers.filter(x => x > 1).length / S.backers.length > 0.2);
 check('shared: bots open rival pots', S.pots.filter(x => x > 1).length / S.pots.length > 0.3);
 check('shared: Final Word and Hex get played', S.finals > 100 && S.hexes > 100, S.finals + ' ' + S.hexes);
+check('shared: average winning pot in the 3-5 target', avg(S.bids) >= 3 && avg(S.bids) <= 5, avg(S.bids));
+check('air travel happens but stays rare (1-5 per game)', S.air / 600 >= 1 && S.air / 600 <= 5, S.air / 600);
 sims(200, 'classic');
 
 // ---------------- targeted rule checks ----------------
@@ -76,16 +81,16 @@ sims(200, 'classic');
   check('setup: must keep exactly 2', throws(() => E.act(g, 'p0', { type: 'pick', keep: [g.picks.p0.options[0]] })));
   check('setup: can\'t keep cards you weren\'t dealt', throws(() => E.act(g, 'p0', { type: 'pick', keep: [g.picks.p0.options[0], g.picks.p1.options[0]] })));
   const opts = g.picks.p0.options.slice();
-  E.act(g, 'p0', { type: 'pick', keep: opts.slice(0, 2) });
+  E.act(g, 'p0', { type: 'pick', keep: opts.slice(0, 2), destiny: g.picks.p0.destinies[0] });
   check('setup: kept 2, third leaves the game', g.players[0].treasures.length === 2 && !g.treasureDeck.includes(opts[2]));
   check('setup: can\'t pick twice', throws(() => E.act(g, 'p0', { type: 'pick', keep: opts.slice(0, 2) })));
-  ['p1', 'p2', 'p3'].forEach(id => E.act(g, id, { type: 'pick', keep: g.picks[id].options.slice(0, 2) }));
+  ['p1', 'p2', 'p3'].forEach(id => E.act(g, id, { type: 'pick', keep: g.picks[id].options.slice(0, 2), destiny: g.picks[id].destinies[1] }));
   check('setup: bidding starts with the leader', g.phase === 'bid' && g.turn === g.leader);
   invariants(g, 'setup');
 }
 function atBid(n, mode) { // a game in the bidding phase, leader = p0, known hands (classic unless said otherwise)
   const g = newStarted(n, mode || 'classic');
-  g.players.forEach(p => E.act(g, p.id, { type: 'pick', keep: g.picks[p.id].options.slice(0, 2) }));
+  g.players.forEach(p => E.act(g, p.id, { type: 'pick', keep: g.picks[p.id].options.slice(0, 2), destiny: g.picks[p.id].destinies[0] }));
   g.leader = 0; g.turn = 0;
   g.players.forEach(p => { E.CARDS.forEach(c => { for (; p.hand[c] > 0; p.hand[c]--) g.deck.push(c); }); });
   return g;
@@ -156,7 +161,7 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
   E.act(g, a.id, { type: 'bid', path: mv('camp', 'howler').path, dest: 'howler', amount: 0 });
   E.act(g, b.id, { type: 'pass' }); E.act(g, c.id, { type: 'pass' });
   check('arrive: treasure revealed', b.shownT.includes(t.id) && !b.treasures.includes(t.id));
-  check('arrive: curse revealed', c.shownC.includes(cu.id) && E.score(g, c) === 10 + cu.value);
+  check('arrive: curse revealed', c.shownC.includes(cu.id) && E.score(g, c) === 10 + cu.value + c.shownT.reduce((s, id) => s + E.GOAL[id].value, 0));
   // finish the draw phase quickly
   while (g.phase === 'draw') { const p = g.players[g.turn]; E.act(g, p.id, g.draw.stage === 'free' ? { type: 'take', from: 'deck' } : { type: 'skip' }); }
   check('draw: everyone drew 1', g.players.every(p => E.handSize(p.hand) === 1) && g.phase === 'bid');
@@ -327,18 +332,83 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
   E.refillRow(g);
   check('stale row: redealt', !g.row.every(c => c === g.row[0]) && g.stats.staleRows >= 1);
   const h = atBid(3); h.discardPile = []; h.deck = Array(40).fill('sand'); h.row = [null, 'sand', 'sand', 'sand'];
-  E.refillRow(h);
-  check('stale row: gives up after 3 redeals', h.stats.staleRows === 3 && h.row.every(c => c === 'sand'));
+  const s0 = h.stats.staleRows; E.refillRow(h);
+  check('stale row: gives up after 3 redeals', h.stats.staleRows - s0 === 3 && h.row.every(c => c === 'sand'));
 }
 { // lobby option
   const g = E.newGame(); ['h', 'x', 'y'].forEach(id => E.addPlayer(g, id, id, id));
   check('option: default is shared', g.options.bidding === 'shared');
   check('option: only the host may change it', throws(() => E.act(g, 'x', { type: 'setOption', key: 'bidding', value: 'classic' })));
   E.act(g, 'h', { type: 'setOption', key: 'bidding', value: 'classic' });
-  E.start(g); g.players.forEach(p => E.act(g, p.id, { type: 'pick', keep: g.picks[p.id].options.slice(0, 2) }));
+  E.start(g); g.players.forEach(p => E.act(g, p.id, { type: 'pick', keep: g.picks[p.id].options.slice(0, 2), destiny: g.picks[p.id].destinies[0] }));
   check('option: classic game', g.bid.mode === 'classic');
   g.phase = 'over'; E.rematch(g);
   check('option: kept for the rematch', g.options.bidding === 'classic');
+}
+// ---------------- milestone 2: paying with jokers and translators, air travel, destinies ----------------
+{ // payment: cheapest in gold, then exact change, then fewest cards; translators only when needed
+  const P = (h, gold) => ({ hand: Object.assign(Object.fromEntries(E.CARDS.map(c => [c, 0])), h), gold });
+  const pay = (p, t, a) => JSON.stringify(E.bestPayment(p, t, a));
+  check('pay: canoes overpay rather than spend gold', pay(P({ boat: 2, flyer: 1 }, 5), 'lake', 3) === JSON.stringify({ cards: { boat: 2 }, gold: 0 }));
+  check('pay: glider as a joker on a land path costs 1 gold', pay(P({ mountain: 2, flyer: 1 }, 5), 'mountain', 3) === JSON.stringify({ cards: { flyer: 1, mountain: 1 }, gold: 1 }));
+  check('pay: translator turns lizards into goats', pay(P({ sand: 3, mountain: 1, translator: 1 }, 0), 'mountain', 4) === JSON.stringify({ cards: { mountain: 1, sand: 3, translator: 1 }, gold: 0 }));
+  check('pay: translator not used when not needed', pay(P({ mountain: 3, sand: 3, translator: 1 }, 0), 'mountain', 3) === JSON.stringify({ cards: { mountain: 3 }, gold: 0 }));
+  check('pay: two translators, two kinds', pay(P({ sand: 2, jungle: 2, translator: 2 }, 0), 'mountain', 4) === JSON.stringify({ cards: { sand: 2, jungle: 2, translator: 2 }, gold: 0 }));
+  check('pay: translators don\'t make canoes', E.capacity(P({ mountain: 3, translator: 1 }, 0), 'sea') === 0);
+  check('pay: air only with gliders/airships', E.capacity(P({ mountain: 5, boat: 3 }, 9), 'air') === 0 && E.capacity(P({ flyer: 2, airship: 1 }, 9), 'air') === 9);
+  check('pay: jokers need gold', E.capacity(P({ airship: 1, flyer: 1 }, 2), 'air') === 2 && E.capacity(P({ airship: 1 }, 2), 'mountain') === 0);
+  check('pay: airship for air 4 when gliders would cost more gold', pay(P({ flyer: 2, airship: 1 }, 9), 'air', 4) === JSON.stringify({ cards: { flyer: 2 }, gold: 2 }));
+  check('pay: nothing affordable → null', E.bestPayment(P({ mountain: 1 }, 0), 'mountain', 2) === null);
+}
+{ // air travel in bidding (shared + classic) and the gold it costs
+  check('air: from any site to every other site', E.moves('camp').filter(m => m.type === 'air').length === 18 && !E.moves('camp').some(m => m.type === 'air' && m.dest === 'camp'));
+  const g = atBid(3, 'shared'), [a, b, c] = g.players;
+  give(g, a, 'flyer', 2); give(g, b, 'airship', 1);
+  check('air: never 0, even for the opening leader', throws(() => E.act(g, a.id, { type: 'commit', path: 'air', dest: 'turtle', amount: 0 })));
+  check('air: can\'t pay with land cards', (() => { give(g, a, 'mountain', 3); return throws(() => E.act(g, a.id, { type: 'commit', path: 'air', dest: 'turtle', amount: 5 })); })());
+  E.act(g, a.id, { type: 'commit', path: 'air', dest: 'turtle', amount: 3 });
+  E.act(g, b.id, { type: 'commit', path: 'air', dest: 'gull', amount: 4 });
+  E.act(g, c.id, { type: 'pass' }); E.act(g, a.id, { type: 'pass' }); E.act(g, b.id, { type: 'pass' });
+  check('air: flies straight to the site', g.site === 'gull' && g.markers.gull && g.lastMove.type === 'air');
+  check('air: airship paid with 3 gold to the bank', b.hand.airship === 0 && b.gold === 7 && a.gold === 10 && a.hand.flyer === 2);
+  invariants(g, 'air');
+  const h = atBid(3); give(h, h.players[0], 'flyer', 1);
+  check('air (classic): no 0 bid', throws(() => E.act(h, 'p0', { type: 'bid', path: 'air', dest: 'peak', amount: 0 })));
+  E.act(h, 'p0', { type: 'bid', path: 'air', dest: 'peak', amount: 2 }); E.act(h, 'p1', { type: 'pass' }); E.act(h, 'p2', { type: 'pass' });
+  check('air (classic): glider costs 1 gold', h.site === 'peak' && h.players[0].gold === 9 && h.players[0].hand.flyer === 0);
+}
+{ // a joker and a translator in one shared pot, paid at resolution
+  const g = atBid(3, 'shared'), [a, b, c] = g.players;
+  give(g, a, 'sand', 2); give(g, a, 'translator', 1); give(g, b, 'mountain', 1); give(g, b, 'flyer', 1);
+  const P = mv('camp', 'pass');
+  E.act(g, a.id, { type: 'commit', path: P.path, dest: 'pass', amount: 2 });   // lizards on a mountain path, through the translator
+  E.act(g, b.id, { type: 'commit', path: P.path, dest: 'pass', amount: 3 });   // goat + glider
+  E.act(g, c.id, { type: 'pass' }); E.act(g, a.id, { type: 'pass' }); E.act(g, b.id, { type: 'pass' });
+  check('mixed pot: translator used, lizards gone', a.hand.sand === 0 && a.hand.translator === 0);
+  check('mixed pot: glider + goat, 1 gold', b.hand.flyer === 0 && b.hand.mountain === 0 && b.gold === 9 && g.leader === 1);
+  invariants(g, 'mixed pot');
+}
+{ // destinies: deal 2, keep 1 (the other to the bottom), hidden, scored at the end
+  const g = newStarted(4);
+  check('destiny: 2 offered each, all different', g.players.every(p => g.picks[p.id].destinies.length === 2) && new Set([].concat(...g.players.map(p => g.picks[p.id].destinies))).size === 8);
+  check('destiny: must choose one of yours', throws(() => E.act(g, 'p0', { type: 'pick', keep: g.picks.p0.options.slice(0, 2), destiny: g.picks.p1.destinies[0] })));
+  const [d0, d1] = g.picks.p0.destinies;
+  E.act(g, 'p0', { type: 'pick', keep: g.picks.p0.options.slice(0, 2), destiny: d1 });
+  check('destiny: kept, other to the bottom', g.players[0].destiny === d1 && g.destinyDeck[0] === d0);
+  check('destiny: hidden from others', E.view(g, 'p1').players[0].destiny === null && E.view(g, 'p0').players[0].destiny === d1);
+  check('destiny: 22 of them, values 16-24', E.DESTINIES.length === 22 && E.DESTINIES.every(d => d.full >= 16 && d.full <= 24));
+  // scoring each kind on a crafted state
+  const S = (id, st, hand) => E.destinyScore({ markers: st.markers || {}, site: st.site || 'camp', seaVoyages: st.sea || 0 }, id, hand);
+  const mk = ids => Object.fromEntries(ids.map((s, i) => [s, [i + 1]]));
+  check('destiny all: full', S('d1', { markers: mk(['peak', 'crag', 'spire', 'pass']) }) === 18);
+  check('destiny all: partial', S('d1', { markers: mk(['peak', 'crag']) }) === 8);
+  check('destiny avoid: full / partial', S('d9', { markers: mk(['pass']) }) === 20 && S('d9', { markers: mk(['peak']) }) === 12);
+  check('destiny breadth', S('d12', { markers: mk(['peak', 'crag', 'spire', 'pass', 'gull', 'whale', 'cove', 'turtle', 'vine', 'howler']) }) === 6);
+  check('destiny end: at the site / 2 steps away', S('d13', { site: 'peak' }) === 20 && S('d13', { site: 'camp' }) === 12);
+  check('destiny collect (capped)', S('d17', {}, { mountain: 3 }) === 12 && S('d17', {}, { mountain: 9 }) === 24);
+  check('destiny sea: landlubber', S('d21', { sea: 2 }) === 20 && S('d21', { sea: 3 }) === 10 && S('d21', { sea: 6 }) === 0);
+  check('destiny sea: old salt', S('d22', { sea: 6 }) === 20 && S('d22', { sea: 4 }) === 6 && S('d22', { sea: 1 }) === 0);
+  check('destiny: every destiny has a text', E.DESTINIES.every(d => E.destinyText(d.id).length > 20));
 }
 { // hidden information
   const g = atBid(3);

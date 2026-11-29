@@ -49,7 +49,8 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 #top .room{color:var(--muted);font-family:ui-monospace,monospace}
 #boardWrap{grid-area:board;position:relative;overflow:hidden;background:#1d5f7d;touch-action:none}
 #board{cursor:grab}
-#mapLegend{position:absolute;left:10px;bottom:10px;padding:7px 10px;border-radius:10px;background:#0e1916e0;font-size:12px;line-height:1.6;color:var(--muted);pointer-events:none;max-width:260px}
+#mapLegend{position:absolute;left:10px;bottom:10px;padding:6px 9px;border-radius:10px;background:#0e1916e0;font-size:11px;line-height:1.55;color:var(--muted);pointer-events:none;max-width:330px}
+#mapLegend i{width:12px!important}
 #mapLegend b{color:var(--text)}
 #mapLegend i{display:inline-block;width:22px;height:6px;border-radius:3px;vertical-align:middle;margin-right:5px}
 .pot{background:#0003;border-radius:10px;padding:8px;margin-bottom:6px;border:2px solid transparent}
@@ -67,6 +68,11 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 .pottag text.tot{font:700 17px Georgia,serif;fill:#fff;text-anchor:middle}.pottag.lead text.tot{fill:#ffc845}
 .pottag text.amt{font:700 11px system-ui;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#000;stroke-width:3px}
 .pth .hit{cursor:help}
+.k-flyer{background:linear-gradient(160deg,#f5f0e6,#a9c7d9);color:#1d2d3a;text-shadow:none}.k-airship{background:linear-gradient(160deg,#f6c0b0,#b34a4a)}.k-translator{background:linear-gradient(160deg,#cfe7a7,#6e8f3a)}
+.dcard{width:220px;min-height:82px;border-radius:8px;border:2px solid #0006;background:linear-gradient(160deg,#2f3f6a,#1b2440);color:#e8ecff;padding:6px 8px;font-size:11.5px;display:flex;flex-direction:column;gap:3px;box-shadow:0 2px 6px #0007}
+.dcard b{font:700 13px Georgia,serif;color:#ffd77a}.dcard .now{margin-top:auto;color:#9fe0a8;font-weight:700}
+.dcard.pickable{cursor:pointer}.dcard.sel{outline:3px solid var(--accent);outline-offset:2px}
+.pot.air{background:#2a3d5a40}
 .k-final{background:linear-gradient(160deg,#f0a35e,#9c4f1e)}.k-hex{background:linear-gradient(160deg,#9a7ad0,#4a2f7a)}
 .opt2{display:flex;gap:8px;margin-top:8px}.opt2 button{flex:1;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}.opt2 button small{color:var(--muted);font-size:11.5px}
 .opt2 button.on{outline:2px solid var(--accent)}
@@ -195,18 +201,19 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 <div id="game" class="hidden">
   <div id="top"><span class="t">Echo Isle</span><span id="banner"></span><span class="room" id="roomCode"></span><button id="btnAgain" class="primary hidden">Play again</button><button id="btnRules">Rules</button></div>
   <div id="boardWrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-30 -40 1060 800"></svg>
-    <div id="mapLegend"><b>Path → what pays</b><br><i style="background:#a08c74"></i>🐐 mountain: Goat, 1 each<br><i style="background:#e2c56b"></i>🦎 sand: Lizard, 1 each<br><i style="background:#3d9a4a"></i>🐘 jungle: Elephant, 1 each<br><i style="background:#59c2f2"></i>🛶 river ➜ (one way), lake, sea: Canoe, 2 each<br>Click a path for details.</div></div>
+    <div id="mapLegend"><b>Path → what pays</b><br><i style="background:#a08c74"></i>🐐 mountain: Goat 1 · <i style="background:#e2c56b"></i>🦎 sand: Lizard 1<br><i style="background:#3d9a4a"></i>🐘 jungle: Elephant 1 · <i style="background:#59c2f2"></i>🛶 water: Canoe 2<br>✈️ air (any site): 🪂 Glider 2 (+1 gold), 🎈 Airship 5 (+3 gold)<br>🪂🎈 are jokers on any path · 🗣️ Translator swaps land kinds<br>Rivers flow one way ➜ · click a path for details</div></div>
   <div id="side">
     <section><h3>Players</h3><div id="players"></div></section>
     <section><h3>Actions</h3><div id="actions"></div></section>
     <section><h3>Supply <span style="text-transform:none;letter-spacing:0" id="deckInfo"></span></h3><div class="cardrow" id="supply"></div></section>
-    <section><h3>Expedition markers</h3><div id="track"></div></section>
+    <section><h3>Expedition markers</h3><div id="track"></div><div class="note" id="seaInfo" style="margin-top:6px"></div></section>
     <section style="flex:1;display:flex;flex-direction:column;border-bottom:0"><h3>Log</h3><div id="log"></div></section>
   </div>
   <div id="hand">
     <div><h4>Travel cards</h4><div class="cardrow" id="cards"></div></div>
     <div><h4>Your treasures</h4><div class="cardrow" id="treasures"></div></div>
     <div><h4>Your curse</h4><div class="cardrow" id="curses"></div></div>
+    <div><h4>Your destiny</h4><div id="destiny"></div></div>
   </div>
 </div>
 
@@ -218,6 +225,7 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 // expedition along a path of their choice; secret treasures score (and curses cost) when it stops there.
 // Spec: docs/isla-spec.md. Milestone 1: map, bidding with land mounts + canoes, rivers, markers,
 // starting/standard treasures, curses, News, gold, drawing, scoring. Shared bidding (pots) is the default, classic is an option.
+// Milestone 2: destinies, gliders/airships (jokers + air travel), translators.
 const Engine = (function () {
   const MIN_PLAYERS = 3, MAX_PLAYERS = 6;
   const START_GOLD = 10, TOTAL_GOLD = 63, MARKERS = 16, HAND_LIMIT = 10, ROW = 4, START_HAND = 6;
@@ -276,7 +284,8 @@ const Engine = (function () {
 
   // ---- adventure cards ----
   // Travel cards pay for paths. Special cards (Final word, Hex) are played during bidding.
-  const TRAVEL = ['mountain', 'sand', 'jungle', 'boat'];
+  const TRAVEL = ['mountain', 'sand', 'jungle', 'boat', 'flyer', 'airship', 'translator'];
+  const MOUNTS = ['mountain', 'sand', 'jungle'];
   const SPECIAL = ['final', 'hex'];
   const CARDS = TRAVEL.concat(SPECIAL);
   const CARD = {
@@ -284,10 +293,13 @@ const Engine = (function () {
     sand: { name: 'Lizard', icon: '🦎', pays: 'sand', value: 1 },
     jungle: { name: 'Elephant', icon: '🐘', pays: 'jungle', value: 1 },
     boat: { name: 'Canoe', icon: '🛶', pays: 'water', value: 2 },
+    flyer: { name: 'Glider', icon: '🪂', pays: 'any', value: 2, gold: 1, text: 'Air travel to any site, or a joker on any path: worth 2, costs 1 gold each time it is used.' },
+    airship: { name: 'Airship', icon: '🎈', pays: 'any', value: 5, gold: 3, text: 'Air travel to any site, or a joker on any path: worth 5, costs 3 gold each time it is used.' },
+    translator: { name: 'Translator', icon: '🗣️', pays: 'land', text: 'While paying a land path: turns any number of one kind of land animal (goats, lizards or elephants) into the kind the path needs.' },
     final: { name: 'Final Word', icon: '📯', special: true, text: 'Play with your bid when its pot totals 4 or more: bidding ends at once and that pot wins.' },
     hex: { name: 'Hex', icon: '🪬', special: true, text: 'Play on another player during bidding: they can\'t act again this round (their cards already in a pot stay there).' },
   };
-  const DECK_COUNT = { mountain: 18, sand: 18, jungle: 18, boat: 16, final: 3, hex: 4 };   // §6 (🔧, tuned by tests/test.js)
+  const DECK_COUNT = { mountain: 18, sand: 18, jungle: 18, boat: 16, flyer: 6, airship: 4, translator: 4, final: 3, hex: 4 };   // §6 (🔧, tuned by tests/test.js)
   const FINAL_MIN = 4;
 
   // ---- goal cards: treasures (starting + standard) and curses, valued by how remote a site is ----
@@ -321,6 +333,72 @@ const Engine = (function () {
   })();
   const GOAL = {}; GOALS.treasures.concat(GOALS.curses).forEach(c => GOAL[c.id] = c);
 
+  // ---- destinies (22): a secret objective each, scored at the end ----
+  // kind: all = visit every listed site (else 'per' each) · avoid = never stop at them (else 'per' for each never visited)
+  //       breadth = 3 per different site explored beyond 8 · end = expedition ends at a site (full − 4 × distance)
+  //       collect = points per card of a kind in hand at the end · nosea / sea = number of sea voyages (all of them:
+  //       on our map the expedition nearly always makes 2+, so 'the first two voyages' would decide nothing)
+  const SET = { mountain: ['peak', 'crag', 'spire', 'pass'], sand: ['dunes', 'oasis', 'obelisk', 'mirage'], jungle: ['vine', 'howler', 'falls', 'orchid'],
+    corner: ['gull', 'whale', 'cove', 'turtle'], lake: ['heron', 'mist', 'orchid', 'mirage'], river: ['crag', 'vine', 'falls', 'spire', 'oasis', 'mist'],
+    central: ['pass', 'howler', 'heron', 'oasis', 'mist'] };
+  const DESTINIES = [
+    { id: 'd1', name: 'Roof of the Isle', kind: 'all', sites: SET.mountain, full: 18, per: 4 },
+    { id: 'd2', name: 'Sea of Sand', kind: 'all', sites: SET.sand, full: 18, per: 4 },
+    { id: 'd3', name: 'Green Heart', kind: 'all', sites: SET.jungle, full: 18, per: 4 },
+    { id: 'd4', name: 'Four Winds', kind: 'all', sites: SET.corner, full: 16, per: 2 },
+    { id: 'd5', name: 'Lakeside Rest', kind: 'all', sites: SET.lake, full: 16, per: 3 },
+    { id: 'd6', name: 'Down the Rivers', kind: 'all', sites: SET.river, full: 22, per: 3 },
+    { id: 'd7', name: "Pilgrim's Way", kind: 'all', sites: ['gull', 'peak', 'whale', 'obelisk', 'cove'], full: 16, per: 3 },
+    { id: 'd8', name: 'Stay Out of the Middle', kind: 'avoid', sites: SET.central, full: 20, per: 4 },
+    { id: 'd9', name: 'Untouched Peaks', kind: 'avoid', sites: ['peak', 'crag', 'spire'], full: 20, per: 6 },
+    { id: 'd10', name: 'Keep the Jungle Wild', kind: 'avoid', sites: ['vine', 'falls', 'orchid'], full: 20, per: 6 },
+    { id: 'd11', name: 'Dry Feet', kind: 'avoid', sites: ['heron', 'mist', 'mirage'], full: 18, per: 5 },
+    { id: 'd12', name: 'Far and Wide', kind: 'breadth', full: 24, per: 3, over: 8 },
+    { id: 'd13', name: 'Storm over Thunder Peak', kind: 'end', site: 'peak', full: 20 },
+    { id: 'd14', name: 'Last Light at Turtle Bay', kind: 'end', site: 'turtle', full: 20 },
+    { id: 'd15', name: "The Falls' Edge", kind: 'end', site: 'falls', full: 20 },
+    { id: 'd16', name: 'Back to the Oasis', kind: 'end', site: 'oasis', full: 18 },
+    { id: 'd17', name: 'Goatherd', kind: 'collect', card: 'mountain', per: 4, full: 24 },
+    { id: 'd18', name: 'Lizard Keeper', kind: 'collect', card: 'sand', per: 4, full: 24 },
+    { id: 'd19', name: 'Elephant Rider', kind: 'collect', card: 'jungle', per: 4, full: 24 },
+    { id: 'd20', name: 'Canoe Builder', kind: 'collect', card: 'boat', per: 6, full: 24 },
+    { id: 'd21', name: 'Landlubber', kind: 'nosea', max: 2, full: 20, tiers: [10, 4] },
+    { id: 'd22', name: 'Old Salt', kind: 'sea', min: 6, full: 20, tiers: [12, 6] },
+  ];
+  const DESTINY = {}; DESTINIES.forEach(d => DESTINY[d.id] = d);
+  const names = ids => ids.map(id => SITE[id].name).join(', ');
+  function destinyText(id) {
+    const d = DESTINY[id];
+    switch (d.kind) {
+      case 'all': return `The expedition stops at all of: ${names(d.sites)} → ${d.full}. Otherwise ${d.per} per site visited.`;
+      case 'avoid': return `The expedition never stops at: ${names(d.sites)} → ${d.full}. Otherwise ${d.per} per one of them never visited.`;
+      case 'breadth': return `${d.per} points per different site explored beyond ${d.over} (max ${d.full}: all 16 markers on different sites).`;
+      case 'end': return `The expedition ends at ${SITE[d.site].name} → ${d.full}. Otherwise ${d.full} − 4 per step away (min 0).`;
+      case 'collect': return `${d.per} points per ${CARD[d.card].name} in your hand at the end (max ${d.full}).`;
+      case 'nosea': return `The expedition travels by sea at most ${d.max} times → ${d.full}. ${d.max + 1} times → ${d.tiers[0]}, ${d.max + 2} times → ${d.tiers[1]}.`;
+      case 'sea': return `The expedition travels by sea ${d.min} or more times → ${d.full}. ${d.min - 1} times → ${d.tiers[0]}, ${d.min - 2} times → ${d.tiers[1]}.`;
+    }
+  }
+  function seaPoints(d, v) {
+    if (d.kind === 'nosea') return v <= d.max ? d.full : v === d.max + 1 ? d.tiers[0] : v === d.max + 2 ? d.tiers[1] : 0;
+    return v >= d.min ? d.full : v === d.min - 1 ? d.tiers[0] : v === d.min - 2 ? d.tiers[1] : 0;
+  }
+  // points a destiny is worth right now (g = game or view; hand = the holder's cards)
+  function destinyScore(g, id, hand) {
+    const d = DESTINY[id]; if (!d) return 0;
+    const visited = new Set(Object.keys(g.markers));
+    switch (d.kind) {
+      case 'all': { const n = d.sites.filter(s => visited.has(s)).length; return n === d.sites.length ? d.full : n * d.per; }
+      case 'avoid': { const n = d.sites.filter(s => !visited.has(s)).length; return n === d.sites.length ? d.full : n * d.per; }
+      case 'breadth': return Math.min(d.full, Math.max(0, visited.size - d.over) * d.per);
+      case 'end': return Math.max(0, d.full - 4 * (distances(d.site)[g.site] || 0));
+      case 'collect': return Math.min(d.full, (hand ? hand[d.card] : 0) * d.per);
+      case 'nosea': return seaPoints(d, g.seaVoyages);
+      case 'sea': return seaPoints(d, g.seaVoyages);
+    }
+    return 0;
+  }
+
   // ---- helpers ----
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const emptyHand = () => { const h = {}; CARDS.forEach(c => h[c] = 0); return h; };
@@ -334,7 +412,7 @@ const Engine = (function () {
   // ---- moves from a site: every route (path + destination) a bid can name ----
   // Land/lake/sea paths go to the next site. A river carries the expedition downstream: the bidder names any
   // site further down that river (it passes through the ones in between); the river's last site is on a lake/the sea.
-  function moves(site) {
+  function moves(site, noAir) {
     const out = [];
     PATHS.forEach(p => {
       if (p.type === 'river') {
@@ -344,34 +422,70 @@ const Engine = (function () {
       } else if (p.a === site) out.push({ path: p.id, dest: p.b, type: p.type, via: [] });
       else if (p.b === site) out.push({ path: p.id, dest: p.a, type: p.type, via: [] });
     });
+    // air travel: to any other site, paid only with gliders/airships (never 0)
+    if (!noAir) SITES.forEach(s => { if (s.id !== site) out.push({ path: 'air', dest: s.id, type: 'air', via: [] }); });
     return out;
   }
+  const pathArg = x => x === 'air' ? 'air' : x | 0;
   function findMove(site, path, dest) { return moves(site).find(m => m.path === path && m.dest === dest) || null; }
   const routeKey = (path, dest) => path + '>' + dest;
-  // the most a hand can pay for a path type
-  function capacity(hand, type) { const k = payKind(type); return k === 'water' ? 2 * hand.boat : hand[k]; }
-  // cards used to pay `amount` for a path type (overpaying with canoes is allowed when exact change is impossible)
-  function payment(hand, type, amount) {
-    if (amount <= 0) return {};
-    const k = payKind(type);
-    if (k === 'water') { const n = Math.ceil(amount / 2); if (n > hand.boat) throw new Error('You can\'t pay that much'); return { boat: n }; }
-    if (amount > hand[k]) throw new Error('You can\'t pay that much');
-    return { [k]: amount };
+  // ---- paying ----
+  // A route is paid with its own cards: matching land animals (1 each; translators turn other kinds into it),
+  // canoes on water (2 each), and gliders (2, +1 gold) / airships (5, +3 gold) as jokers anywhere. Air travel: only gliders/airships.
+  // Overpaying is allowed when exact change is impossible. The engine picks the cheapest way: least gold, then fewest
+  // translators, then least overpay, then fewest cards. p = { hand, gold }.
+  function jokerSets(p) { const out = []; for (let a = 0; a <= p.hand.airship; a++) for (let f = 0; f <= p.hand.flyer; f++) if (f + 3 * a <= p.gold) out.push({ f, a, v: 2 * f + 5 * a, gold: f + 3 * a }); return out; }
+  function capacity(p, type) {
+    const k = payKind(type), j = Math.max(0, ...jokerSets(p).map(s => s.v)), h = p.hand;
+    if (k === 'air') return j;
+    if (k === 'water') return 2 * h.boat + j;
+    const others = MOUNTS.filter(m => m !== k).map(m => h[m]).sort((a, b) => b - a);
+    return h[k] + others.slice(0, Math.min(2, h.translator)).reduce((s, n) => s + n, 0) + j;
   }
-  const payText = pay => Object.keys(pay).map(c => plural(pay[c], CARD[c].name.toLowerCase())).join(', ');
+  const lexLess = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
+  function bestPayment(p, type, amount) {
+    if (amount <= 0) return { cards: {}, gold: 0 };
+    const k = payKind(type), h = p.hand;
+    let best = null, bestKey = null;
+    const consider = (cards, gold, value, trUsed) => {
+      const n = Object.values(cards).reduce((s, x) => s + x, 0), jk = (cards.flyer || 0) + (cards.airship || 0);
+      const key = [gold, trUsed, value - amount, jk, n];
+      if (!bestKey || lexLess(key, bestKey)) { best = { cards, gold }; bestKey = key; }
+    };
+    for (const s of jokerSets(p)) {
+      const jc = {}; if (s.f) jc.flyer = s.f; if (s.a) jc.airship = s.a;
+      const rem = Math.max(0, amount - s.v);
+      if (k === 'air') { if (rem === 0) consider(jc, s.gold, s.v, 0); continue; }
+      if (k === 'water') { const n = Math.ceil(rem / 2); if (n <= h.boat) consider(n ? { ...jc, boat: n } : jc, s.gold, s.v + 2 * n, 0); continue; }
+      // land: own animals first, then up to 2 other kinds through translators (biggest groups first)
+      const cards = { ...jc }; let left = rem, tr = 0;
+      const own = Math.min(h[k], left); if (own) cards[k] = own; left -= own;
+      for (const o of MOUNTS.filter(m => m !== k).sort((a, b) => h[b] - h[a])) {
+        if (left <= 0 || tr >= h.translator) break;
+        const use = Math.min(h[o], left); if (!use) continue;
+        cards[o] = use; left -= use; tr++;
+      }
+      if (left > 0) continue;
+      if (tr) cards.translator = tr;
+      consider(cards, s.gold, s.v + rem, tr);
+    }
+    return best;
+  }
+  function payment(p, type, amount) { const b = bestPayment(p, type, amount); if (!b) throw new Error('You can\'t pay that much'); return b; }
+  const payText = pay => Object.keys(pay.cards).map(c => plural(pay.cards[c], CARD[c].name.toLowerCase())).join(', ') + (pay.gold ? ' + ' + pay.gold + ' gold' : '');
 
   // ---- game lifecycle ----
   const DEFAULT_OPTIONS = { bidding: 'shared' };    // 'shared' (spec §5.1, default) | 'classic'
   function newGame(options) {
     return { phase: 'lobby', players: [], seq: 0, log: [], options: { ...DEFAULT_OPTIONS, ...(options || {}) }, leader: 0, turn: 0, site: CAMP, markers: {}, nextMarker: 1,
-      deck: [], discardPile: [], row: [], treasureDeck: [], curseDeck: [], bank: 0, bid: null, picks: null, pickKind: null,
-      draw: null, discard: null, lastMove: null, seaTokens: 0, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0 } };
+      deck: [], discardPile: [], row: [], treasureDeck: [], curseDeck: [], destinyDeck: [], bank: 0, bid: null, picks: null, pickKind: null,
+      draw: null, discard: null, lastMove: null, seaTokens: 0, seaVoyages: 0, winner: null, results: null, stats: { bids: [], backers: [], pots: [], finals: 0, hexes: 0, staleRows: 0, air: 0, jokers: 0 } };
   }
   function addPlayer(g, id, name, token) {
     if (g.phase !== 'lobby') throw new Error('Game already started');
     if (g.players.length >= MAX_PLAYERS) throw new Error(`Game is full (${MAX_PLAYERS} players)`);
     g.players.push({ id, name: String(name || 'Player').slice(0, 16), token, color: null, online: true,
-      gold: 0, hand: emptyHand(), treasures: [], curses: [], shownT: [], shownC: [] });
+      gold: 0, hand: emptyHand(), treasures: [], curses: [], shownT: [], shownC: [], destiny: null });
   }
   function rematch(g) {
     if (g.phase !== 'over') throw new Error('Game is not over yet');
@@ -407,16 +521,17 @@ const Engine = (function () {
     const starts = shuffle(GOALS.treasures.filter(t => t.start).map(t => t.id));
     g.treasureDeck = shuffle(GOALS.treasures.filter(t => !t.start).map(t => t.id));
     g.curseDeck = shuffle(GOALS.curses.map(c => c.id));
+    g.destinyDeck = shuffle(DESTINIES.map(d => d.id));
     g.picks = {}; g.pickKind = 'start';
     g.players.forEach(p => {
       p.curses.push(g.curseDeck.pop());
-      g.picks[p.id] = { options: starts.splice(0, 3), keep: 2 };
+      g.picks[p.id] = { options: starts.splice(0, 3), keep: 2, destinies: g.destinyDeck.splice(-2, 2) };
       for (let i = 0; i < START_HAND; i++) { const c = drawCard(g); if (c) p.hand[c]++; }
     });
     refillRow(g);
     g.leader = Math.floor(Math.random() * g.players.length);
     g.phase = 'pick';
-    log(g, `The expedition is stranded at Wreck Camp (${g.options.bidding === 'shared' ? 'shared bidding' : 'classic bidding'}). Everyone keeps 2 of their 3 starting treasures.`);
+    log(g, `The expedition is stranded at Wreck Camp (${g.options.bidding === 'shared' ? 'shared bidding' : 'classic bidding'}). Everyone keeps 2 of their 3 starting treasures and 1 of 2 destinies.`);
   }
 
   // ---- bidding ----
@@ -455,7 +570,7 @@ const Engine = (function () {
     const have = mine(cur, pid), switching = !!cur && cur !== target;
     const canSwitch = !switching || cur.contribs.length === 1 || have === 0;
     const carried = cur === target ? have : (switching ? have : 0);
-    return { m, target, cur, switching, canSwitch, carried, max: capacity(p.hand, m.type) - carried };
+    return { m, target, cur, switching, canSwitch, carried, max: capacity(p, m.type) - carried };
   }
   function resolveBid(g, forced) {
     const b = g.bid;
@@ -465,14 +580,17 @@ const Engine = (function () {
     const m = findMove(g.site, route.path, route.dest);
     const paid = [];
     payers.forEach(c => {
-      const p = player(g, c.pid), pay = payment(p.hand, m.type, c.amount);
-      for (const k in pay) { p.hand[k] -= pay[k]; for (let i = 0; i < pay[k]; i++) g.discardPile.push(k); }
+      const p = player(g, c.pid), pay = payment(p, m.type, c.amount);
+      for (const k in pay.cards) { p.hand[k] -= pay.cards[k]; for (let i = 0; i < pay.cards[k]; i++) g.discardPile.push(k); }
+      p.gold -= pay.gold; g.bank += pay.gold;
+      if (pay.cards.flyer || pay.cards.airship) g.stats.jokers++;
       if (c.amount) paid.push(`${p.name} ${c.amount} (${payText(pay)})`);
     });
     // new leader: largest contributor; a tie goes to whoever contributed to that pot first
     let lead = payers[0]; payers.forEach(c => { if (c.amount > lead.amount) lead = c; });
     const L = player(g, lead.pid);
     g.leader = g.players.indexOf(L);
+    if (m.type === 'air') g.stats.air++;
     g.stats.bids.push(route.total); g.stats.backers.push(payers.filter(c => c.amount > 0).length);
     if (b.mode === 'shared') g.stats.pots.push(b.pots.length);
     g.bid = null;
@@ -484,7 +602,7 @@ const Engine = (function () {
   function moveTo(g, m, info, paidTxt) {
     const from = g.site;
     g.site = m.dest;
-    if (m.type === 'sea' && g.seaTokens < 2) g.seaTokens++;
+    if (m.type === 'sea') { g.seaVoyages++; if (g.seaTokens < 2) g.seaTokens++; }
     let marker = null;
     if (m.dest !== CAMP) { marker = g.nextMarker++; (g.markers[m.dest] = g.markers[m.dest] || []).push(marker); }
     g.lastMove = { from, to: m.dest, path: m.path, via: m.via, type: m.type, marker, ...info };
@@ -537,7 +655,8 @@ const Engine = (function () {
     g.phase = 'over'; g.turn = -1;
     g.results = g.players.map(p => {
       const treasures = p.shownT.reduce((s, id) => s + GOAL[id].value, 0), curses = p.shownC.reduce((s, id) => s + GOAL[id].value, 0);
-      return { id: p.id, name: p.name, color: p.color, gold: p.gold, treasures, curses, total: p.gold + treasures + curses,
+      const destiny = destinyScore(g, p.destiny, p.hand);
+      return { id: p.id, name: p.name, color: p.color, gold: p.gold, treasures, curses, destiny, destinyId: p.destiny, total: p.gold + treasures + curses + destiny,
         shownT: p.shownT.slice(), shownC: p.shownC.slice(), unplayedT: p.treasures.slice(), hiddenC: p.curses.slice() };
     }).sort((a, b) => b.total - a.total || b.gold - a.gold);
     g.winner = g.results[0].id;
@@ -562,7 +681,9 @@ const Engine = (function () {
         const pk = g.picks[pid]; if (!pk) throw new Error('You have already chosen');
         const keep = Array.isArray(a.keep) ? [...new Set(a.keep)] : [];
         if (keep.length !== pk.keep || keep.some(id => !pk.options.includes(id))) throw new Error(`Choose ${pk.keep} of the cards`);
+        if (pk.destinies && !pk.destinies.includes(a.destiny)) throw new Error('Choose one of your two destinies');
         p.treasures.push(...keep);
+        if (pk.destinies) { p.destiny = a.destiny; g.destinyDeck.unshift(...pk.destinies.filter(d => d !== a.destiny)); }   // the other to the bottom
         const rest = pk.options.filter(id => !keep.includes(id));
         if (g.pickKind === 'news') g.treasureDeck.unshift(...shuffle(rest));   // to the bottom of the deck
         // unkept starting treasures leave the game
@@ -574,7 +695,7 @@ const Engine = (function () {
         checkTurn(g, p);
         const b = g.bid;
         if (b.mode !== 'shared') throw new Error('Classic bidding: use a bid');
-        const info = commitInfo(g, pid, a.path | 0, String(a.dest));
+        const info = commitInfo(g, pid, pathArg(a.path), String(a.dest));
         if (!info) throw new Error('That is not a route from here');
         const amount = a.amount | 0, { m, target, cur, switching } = info;
         if (amount < 0) throw new Error('Amounts can\'t be negative');
@@ -585,7 +706,8 @@ const Engine = (function () {
         if (!switching && !target && amount < 1 && !firstOpen) throw new Error('Open a pot with at least 1');
         if (!switching && target && cur !== target && amount < 1) throw new Error('Add at least 1');
         if (switching && newMine < 1) throw new Error('Add at least 1');
-        if (newMine > capacity(p.hand, m.type)) throw new Error(`You can't pay ${newMine} for a ${m.type} path`);
+        if (newMine > capacity(p, m.type)) throw new Error(`You can't pay ${newMine} for ${m.type === 'air' ? 'air travel' : 'a ' + m.type + ' path'}`);
+        if (m.type === 'air' && newMine < 1) throw new Error('Air travel can\'t be 0');
         const after = (target ? target.total : 0) + (cur === target ? amount : newMine);
         if (a.finalWord && !p.hand.final) throw new Error('You have no Final Word');
         if (a.finalWord && after < FINAL_MIN) throw new Error(`Final Word needs a pot of ${FINAL_MIN} or more`);
@@ -612,12 +734,13 @@ const Engine = (function () {
         checkTurn(g, p);
         const b = g.bid;
         if (b.mode !== 'classic') throw new Error('Shared bidding: open or back a pot');
-        const m = findMove(g.site, a.path | 0, String(a.dest));
+        const m = findMove(g.site, pathArg(a.path), String(a.dest));
         if (!m) throw new Error('That is not a path from here');
         const amount = a.amount | 0, high = b.high;
         if (amount < 0) throw new Error('Bids can\'t be negative');
         if (high && amount <= high.amount) throw new Error(`Bid more than ${high.amount}`);
-        if (amount > capacity(p.hand, m.type)) throw new Error(`You can't pay ${amount} for a ${m.type} path`);
+        if (amount > capacity(p, m.type)) throw new Error(`You can't pay ${amount} for ${m.type === 'air' ? 'air travel' : 'a ' + m.type + ' path'}`);
+        if (m.type === 'air' && amount < 1) throw new Error('Air travel can\'t be 0');
         if (a.finalWord && !p.hand.final) throw new Error('You have no Final Word');
         if (a.finalWord && amount < FINAL_MIN) throw new Error(`Final Word needs a bid of ${FINAL_MIN} or more`);
         b.high = { pid, path: m.path, dest: m.dest, amount }; b.since = {}; b.opened = true;
@@ -696,7 +819,7 @@ const Engine = (function () {
     return {
       phase: g.phase, seq: g.seq, me: pid, options: g.options, leader: g.leader, turn: g.turn, site: g.site, markers: g.markers, nextMarker: g.nextMarker,
       row: g.row, deckCount: g.deck.length, discardCount: g.discardPile.length, treasureDeckCount: g.treasureDeck.length,
-      bid: g.bid, lead: g.bid && g.bid.mode === 'shared' ? (leadingPot(g.bid) || {}).key || null : null,
+      seaVoyages: g.seaVoyages, bid: g.bid, lead: g.bid && g.bid.mode === 'shared' ? (leadingPot(g.bid) || {}).key || null : null,
       draw: g.draw, discard: g.discard, pickKind: g.pickKind, lastMove: g.lastMove, seaTokens: g.seaTokens, bank: g.bank,
       picking: g.picks ? Object.keys(g.picks) : [], pick: g.picks && g.picks[pid] || null,
       log: g.log.slice(-60), winner: g.winner, results: g.results,
@@ -705,7 +828,7 @@ const Engine = (function () {
         return { id: p.id, name: p.name, color: p.color, online: p.online, gold: p.gold,
           handCount: handSize(p.hand), treasureCount: p.treasures.length, curseCount: p.curses.length,
           shownT: p.shownT, shownC: p.shownC, score: score(g, p),
-          hand: me || over ? p.hand : null, treasures: me || over ? p.treasures : null, curses: me || over ? p.curses : null };
+          hand: me || over ? p.hand : null, treasures: me || over ? p.treasures : null, curses: me || over ? p.curses : null, destiny: me || over ? p.destiny : null };
       }),
     };
   }
@@ -713,7 +836,7 @@ const Engine = (function () {
   return { MIN_PLAYERS, MAX_PLAYERS, START_GOLD, TOTAL_GOLD, MARKERS, HAND_LIMIT, ROW, NEWS, PLAYER_COLORS, FINAL_MIN, DEFAULT_OPTIONS,
     SITES, SITE, CAMP, PATHS, RIVERS, LAND, WATER, TRAVEL, SPECIAL, CARDS, CARD, DECK_COUNT, SYMBOLS, SYMBOL, GOALS, GOAL, REMOTE, DEGREE, DIST,
     isWater, payKind, moves, findMove, routeKey, capacity, payment, handSize, goalName, siteName, score, distances,
-    leadingPot, potOf, commitInfo, refillRow,
+    leadingPot, potOf, commitInfo, refillRow, MOUNTS, seaPoints, bestPayment, DESTINIES, DESTINY, destinyText, destinyScore, SET,
     newGame, addPlayer, start, rematch, act, view };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
@@ -721,7 +844,7 @@ if (typeof module !== 'undefined') module.exports = Engine;
 <script>// Simple bot: used by tests/test.js and the ?sandbox practice mode. Bot.next(g, pid) returns pid's next action or null.
 const Bot = (function () {
   const E = (typeof Engine !== 'undefined') ? Engine : require('./engine.js');
-  const CFG = { greed: 1.0, open: 0.3, buyGold: 4, buyChance: 0.5, smallPot: 0.25 };   // tuned by tests/test.js
+  const CFG = { greed: 1.0, open: 0.3, buyGold: 4, buyChance: 0.5, smallPot: 0.25, goldWeight: 2.5 };   // tuned by tests/test.js
   const rnd = a => a[Math.floor(Math.random() * a.length)];
 
   // Who has to act next: anyone still picking or discarding, otherwise the player whose turn it is.
@@ -731,7 +854,7 @@ const Bot = (function () {
     if (g.phase === 'bid' || g.phase === 'draw') return g.players[g.turn].id;
     return null;
   }
-  const neighbours = s => E.moves(s).map(m => m.dest);
+  const neighbours = s => E.moves(s, true).map(m => m.dest);
   // how much p wants the expedition to stop at site s (its own secret cards), plus a little for what's next door
   function own(p, s) {
     let v = 0;
@@ -739,10 +862,29 @@ const Bot = (function () {
     p.curses.forEach(id => { if (E.GOAL[id].site === s) v += E.GOAL[id].value; });
     return v;
   }
-  function want(p, s) { if (s === E.CAMP) return 0; return own(p, s) + 0.3 * Math.max(0, ...neighbours(s).map(n => own(p, n))); }
+  function want(p, s, g) { if (s === E.CAMP) return 0; return own(p, s) + 0.3 * Math.max(0, ...neighbours(s).map(n => own(p, n))) + (g ? destinyPull(g, p, s) : 0); }
+  // how a destination (and a route type) moves p's destiny
+  function destinyPull(g, p, s) {
+    const d = E.DESTINY[p.destiny]; if (!d) return 0;
+    const seen = !!g.markers[s];
+    switch (d.kind) {
+      case 'all': if (d.sites.includes(s) && !seen) { const left = d.sites.filter(x => !g.markers[x]).length; return left === 1 ? d.full - d.per * (d.sites.length - 1) : d.per; } return 0;
+      case 'avoid': return d.sites.includes(s) && !seen ? -(d.sites.every(x => !g.markers[x]) ? d.full - d.per * (d.sites.length - 1) : d.per) : 0;
+      case 'breadth': return seen ? -1 : 2;
+      case 'end': { if (g.nextMarker < 11) return 0; const D = E.distances(d.site); return 2 * ((D[g.site] || 0) - (D[s] || 0)); }
+    }
+    return 0;
+  }
+  function routePull(g, p, m) {
+    const d = E.DESTINY[p.destiny]; if (!d || m.type !== 'sea' || (d.kind !== 'nosea' && d.kind !== 'sea')) return 0;
+    return E.seaPoints(d, g.seaVoyages + 1) - E.seaPoints(d, g.seaVoyages) + (d.kind === 'sea' ? 1 : 0);
+  }
+  // gold a payment would cost (gliders/airships), or Infinity if p can't pay it
+  function goldCost(p, m, total) { const b = E.bestPayment(p, m.type, total); return b ? b.gold * CFG.goldWeight : Infinity; }
   // which card kinds p would like: the path types that lead to its treasure sites
   function interest(p) {
-    const w = { mountain: 0.2, sand: 0.2, jungle: 0.2, boat: 0.2, final: 0.5, hex: 0.5 };
+    const w = { mountain: 0.2, sand: 0.2, jungle: 0.2, boat: 0.2, flyer: 0.4, airship: 0.4, translator: 0.35, final: 0.5, hex: 0.5 };
+    const d = E.DESTINY[p.destiny]; if (d && d.kind === 'collect') w[d.card] += 2;
     p.treasures.forEach(id => { const s = E.GOAL[id].site;
       E.PATHS.forEach(pa => { if (pa.a === s || pa.b === s) { const k = E.payKind(pa.type); w[k === 'water' ? 'boat' : k] += E.GOAL[id].value / 6; } }); });
     return w;
@@ -751,7 +893,7 @@ const Bot = (function () {
     const w = interest(p), score = c => w[c] / (1 + p.hand[c]);
     let best = null, bs = -1;
     g.row.forEach((c, i) => { if (c && score(c) > bs) { bs = score(c); best = i; } });
-    const avg = E.TRAVEL.reduce((s, c) => s + score(c), 0) / 4;
+    const avg = E.TRAVEL.reduce((s, c) => s + score(c), 0) / E.TRAVEL.length;
     if (best === null || bs < avg) return g.deck.length || g.discardPile.length ? { from: 'deck' } : best === null ? null : { slot: best };
     return { slot: best };
   }
@@ -761,7 +903,7 @@ const Bot = (function () {
     if (g.phase === 'pick') {
       const pk = g.picks[pid]; if (!pk) return null;
       const keep = pk.options.slice().sort((a, b) => E.GOAL[b].value - E.GOAL[a].value + (Math.random() - 0.5)).slice(0, pk.keep);
-      return { type: 'pick', keep };
+      return pk.destinies ? { type: 'pick', keep, destiny: pk.destinies[Math.floor(Math.random() * 2)] } : { type: 'pick', keep };
     }
     if (g.phase === 'discard') {
       const n = g.discard[pid]; if (!n) return null;
@@ -782,16 +924,18 @@ const Bot = (function () {
   // ---- classic bidding: one bid at a time ----
   function classic(g, p) {
     const high = g.bid.high;
-    const opts = E.moves(g.site).map(m => ({ m, v: want(p, m.dest), cap: E.capacity(p.hand, m.type) }));
-    const base = high ? want(p, high.dest) : 0, min = high ? high.amount + 1 : 0;
-    const ok = opts.filter(o => o.cap >= min).sort((a, b) => b.v - a.v + (Math.random() - 0.5) * 0.1);
-    if (!high) { const o = ok[0]; return { type: 'bid', path: o.m.path, dest: o.m.dest, amount: Math.min(o.cap, Math.max(0, Math.floor((o.v - 1) * CFG.open))) }; }
+    const opts = E.moves(g.site).map(m => ({ m, v: want(p, m.dest, g) + routePull(g, p, m), cap: E.capacity(p, m.type) }));
+    const base = high ? want(p, high.dest, g) : 0, min = Math.max(high ? high.amount + 1 : 0, 0);
+    const ok = opts.filter(o => o.cap >= Math.max(min, o.m.type === 'air' ? 1 : 0)).map(o => ({ ...o, v: o.v - goldCost(p, o.m, Math.max(min, o.m.type === 'air' ? 1 : 0)) }))
+      .filter(o => o.v > -Infinity).sort((a, b) => b.v - a.v + (Math.random() - 0.5) * 0.1);
+    if (!high) { const o = ok.find(o => o.m.type !== 'air') || ok[0]; return { type: 'bid', path: o.m.path, dest: o.m.dest, amount: Math.min(o.cap, Math.max(o.m.type === 'air' ? 1 : 0, Math.floor((o.v - 1) * CFG.open))) }; }
     const hex = hexMove(g, p, high.pid, base); if (hex) return hex;
     const o = ok[0];
     if (!o) return { type: 'pass' };
     const gain = o.v - base;
     if (gain <= 0.5 || min > gain * CFG.greed + 1) return { type: 'pass' };
-    return { type: 'bid', path: o.m.path, dest: o.m.dest, amount: min, finalWord: p.hand.final > 0 && min >= E.FINAL_MIN && o.v >= 5 };
+    const amt = Math.max(min, o.m.type === 'air' ? 1 : 0);
+    return { type: 'bid', path: o.m.path, dest: o.m.dest, amount: amt, finalWord: p.hand.final > 0 && amt >= E.FINAL_MIN && o.v >= 5 };
   }
   // Hex the main backer of a route that hurts us (a free extra on our turn)
   function hexMove(g, p, victim, value) {
@@ -806,13 +950,15 @@ const Bot = (function () {
     const firstOpen = !b.opened;
     const routes = E.moves(g.site).map(m => {
       const info = E.commitInfo(g, p.id, m.path, m.dest);
-      return { m, v: want(p, m.dest), pot: info.target, info };
+      return { m, v: want(p, m.dest, g) + routePull(g, p, m), pot: info.target, info };
     });
-    if (firstOpen) { // the leader opens; 0 is allowed
-      const o = routes.slice().sort((a, b) => b.v - a.v + (Math.random() - 0.5) * 0.1)[0];
-      return { type: 'commit', path: o.m.path, dest: o.m.dest, amount: Math.min(o.info.max, Math.max(0, Math.floor((o.v - 1) * CFG.open))) };
+    if (firstOpen) { // the leader opens; 0 is allowed (not by air)
+      const o = routes.filter(r => r.m.type !== 'air').sort((a, b) => b.v - a.v + (Math.random() - 0.5) * 0.1)[0];
+      let amount = Math.min(o.info.max, Math.max(0, Math.floor((o.v - 1) * CFG.open)));
+      while (amount > 0 && goldCost(p, o.m, amount) > 0) amount--;   // don't burn gold on an opening bid
+      return { type: 'commit', path: o.m.path, dest: o.m.dest, amount };
     }
-    const vLead = lead ? want(p, lead.dest) : 0;
+    const vLead = lead ? want(p, lead.dest, g) + routePull(g, p, lead) : 0;
     // what it takes for a route's pot to lead: strictly more than the leader (ties go to the older pot)
     const need = r => { if (!lead || (r.pot && r.pot === lead)) return 0; return lead.total + 1 - (r.pot ? r.pot.total : 0); };
     const leadBacker = lead && lead.contribs.slice().sort((a, b) => b.amount - a.amount)[0].pid;
@@ -822,7 +968,7 @@ const Bot = (function () {
       const r = routes.find(r => r.pot === cur);
       if (cur === lead) return { type: 'pass' };
       const gap = need(r), gain = r.v - vLead, have = r.info.carried;
-      if (gap > 0 && gap <= r.info.max && have + gap <= gain * CFG.greed + 1) return commit(p, r, gap);
+      if (gap > 0 && gap <= r.info.max && have + gap + goldCost(p, r.m, have + gap) <= gain * CFG.greed + 1) return commit(p, r, gap);
       // sole contributor of a hopeless pot: switch to backing a better pot we can afford
       if (cur.contribs.length === 1) {
         const alt = routes.filter(x => x !== r && x.pot && x.v > r.v + 1 && x.info.max >= 0).sort((a, b) => b.v - a.v)[0];
@@ -831,7 +977,7 @@ const Bot = (function () {
       return { type: 'pass' };
     }
     // free agent: the best route for us (an existing pot or a new one)
-    const cands = routes.map(r => ({ r, gain: r.v - vLead, gap: Math.max(1, need(r)) }))
+    const cands = routes.map(r => { const gap = Math.max(1, need(r)); return { r, gap, gain: r.v - vLead - goldCost(p, r.m, gap) }; })
       .filter(c => c.gain > 0.5 && c.gap <= c.r.info.max).sort((a, b) => b.gain - a.gain + (Math.random() - 0.5) * 0.2);
     const c = cands[0];
     if (c && c.gap <= c.gain * CFG.greed + 1) return commit(p, c.r, c.gap);
@@ -842,7 +988,7 @@ const Bot = (function () {
       if (rival && lead.total - rival.total <= 1 && r.info.max >= 1) return commit(p, r, 1);
     }
     // a small pot we like: put 1 on it and hope others join
-    if (c && c.r.info.max >= 1 && Math.random() < CFG.smallPot) return commit(p, c.r, 1);
+    if (c && c.r.info.max >= 1 && goldCost(p, c.r.m, 1) === 0 && Math.random() < CFG.smallPot) return commit(p, c.r, 1);
     return { type: 'pass' };
   }
   function commit(p, r, amount) {
@@ -859,8 +1005,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CARD = Engine.CARD, CARDS = Engine.CARDS, GOAL = Engine.GOAL, SITE = Engine.SITE;
 const PATH_COLOR = { mountain:'#a08c74', sand:'#e2c56b', jungle:'#3d9a4a', river:'#59c2f2', lake:'#7fd0f5', sea:'#d8f1ff' };
-const PATH_ICON = { mountain:'🐐', sand:'🦎', jungle:'🐘', river:'🛶', lake:'🛶', sea:'🛶' };
-const PAYS = { mountain:'Goats 🐐, 1 each', sand:'Lizards 🦎, 1 each', jungle:'Elephants 🐘, 1 each', river:'Canoes 🛶, 2 each', lake:'Canoes 🛶, 2 each', sea:'Canoes 🛶, 2 each' };
+const PATH_ICON = { mountain:'🐐', sand:'🦎', jungle:'🐘', river:'🛶', lake:'🛶', sea:'🛶', air:'🪂' };
+const PAYS = { mountain:'Goats 🐐, 1 each', sand:'Lizards 🦎, 1 each', jungle:'Elephants 🐘, 1 each', river:'Canoes 🛶, 2 each', lake:'Canoes 🛶, 2 each', sea:'Canoes 🛶, 2 each', air:'Gliders 🪂 (2, +1 gold) and Airships 🎈 (5, +3 gold) only' };
+const JOKER_TXT = ' — Gliders 🪂 (2, +1 gold) and Airships 🎈 (5, +3 gold) are jokers on any path';
 const REGION = { camp:{fill:'#c0392b',ic:'⛺'}, mountain:{fill:'#8b7b68',ic:'⛰️'}, sand:{fill:'#d9b24c',ic:'🏜️'}, jungle:{fill:'#2f7d3b',ic:'🌴'}, lake:{fill:'#3b8fb8',ic:'🪷'}, coast:{fill:'#2c6e8f',ic:'⚓'} };
 // ---- shared/net.js ----
 const NET_CFG = {"prefix":"echoisle-v1-","storage":"echo","sandboxNoSave":true};
@@ -1177,6 +1324,7 @@ let lastSeq = -1;
 let sel = null;          // my selected route {path, dest}
 let bidAmt = 0;
 let useFinal = false;
+let airMode = false;     // bidding on air travel: every site is a destination
 
 // ---------------- BOARD ----------------
 const svg = $('board');
@@ -1222,7 +1370,7 @@ function buildBoard(){
   layers=L;
 }
 function pathInfo(p){ const a=SITE[p.a].name, b=SITE[p.b].name, T=p.type[0].toUpperCase()+p.type.slice(1);
-  return `${T} ${p.type==='river'?'(one way: '+a+' → '+b+')':'path: '+a+' – '+b} · paid with ${PAYS[p.type]}${p.type==='sea'||p.type==='lake'||p.type==='river'?' (overpaying is fine)':''}`; }
+  return `${T} ${p.type==='river'?'(one way: '+a+' → '+b+')':'path: '+a+' – '+b} · paid with ${PAYS[p.type]}${p.type==='sea'||p.type==='lake'||p.type==='river'?' (overpaying is fine)':' (a 🗣️ Translator lets another kind of land animal count)'}${JOKER_TXT}`; }
 function pathClick(p){
   const opts=myOptions().filter(o=>o.path===p.id);
   if(opts.length){ const o=opts.find(o=>sel && sel.path===o.path && sel.dest===o.dest) ? opts[(opts.findIndex(o=>sel.path===o.path&&sel.dest===o.dest)+1)%opts.length] : opts[0]; select(o.path,o.dest); return; }
@@ -1231,7 +1379,9 @@ function pathClick(p){
 function siteHL(ids){ Engine.SITES.forEach(s=>{ const g=$('s-'+s.id); if(g) g.classList.toggle('hl', ids.includes(s.id)); }); }
 function pcolor(pid){ const p=V.players.find(p=>p.id===pid); return p?p.color:'#777'; }
 function pname(pid){ const p=V.players.find(p=>p.id===pid); return p?p.name:'?'; }
-function myOptions(){ return isMyTurn() && V.phase==='bid' ? Engine.moves(V.site) : []; }
+function myOptions(){ if(!(isMyTurn() && V.phase==='bid')) return []; return Engine.moves(V.site).filter(m=>(m.type==='air')===airMode); }
+function airD(from, to){ const a=SITE[from], b=SITE[to], mx=(a.x+b.x)/2, my=(a.y+b.y)/2, dx=b.x-a.x, dy=b.y-a.y; return `M${a.x},${a.y} Q${mx-dy*.25},${my+dx*.25} ${b.x},${b.y}`; }
+function routeDs(m, from){ return m.type==='air' ? [airD(from||V.site, m.dest)] : bidRoute(m).map(pathD); }
 function bidRoute(m){ // the path pieces a move travels (several for a river)
   if(m.type!=='river') return [Engine.PATHS[m.path]];
   const r=Engine.RIVERS[Engine.PATHS[m.path].river], i=r.indexOf(V.site), j=r.indexOf(m.dest);
@@ -1243,7 +1393,7 @@ function paintBoard(){
   // markers on visited sites
   for(const sid in V.markers){ const s=SITE[sid]; V.markers[sid].forEach((m,k)=>{ const a=Math.PI*0.95-0.62*k, x=s.x+Math.cos(a)*37, y=s.y-Math.sin(a)*37;  // from the left, over the top (the figure sits top-right)
     const g=el('g',{class:'mk'+(Engine.NEWS[m]?' news':'')},L.marks); el('circle',{cx:x,cy:y,r:11},g); el('text',{x:x,y:y+4},g).textContent=m; }); }
-  if(V.lastMove && V.phase!=='bid'){ const p=Engine.PATHS[V.lastMove.path]; el('path',{d:pathD(p),class:'path',stroke:'#fff',['stroke-width']:3,opacity:.7,['stroke-dasharray']:'8 6'},L.hl); }
+  if(V.lastMove && V.phase!=='bid'){ const d = V.lastMove.path==='air' ? airD(V.lastMove.from, V.lastMove.to) : pathD(Engine.PATHS[V.lastMove.path]); el('path',{d,class:'path',stroke:'#fff',['stroke-width']:3,opacity:.7,['stroke-dasharray']:'8 6'},L.hl); }
   // bids on the map: every pot's route with its total and a chip per contributor; the leading pot is gold
   if(V.phase==='bid'){
     const B=V.bid;
@@ -1252,7 +1402,7 @@ function paintBoard(){
     pots.slice().sort((a,b)=>(a.key===leadKey)-(b.key===leadKey)).forEach(pt=>{
       const m=Engine.findMove(V.site,pt.path,pt.dest); if(!m) return;
       const lead=pt.key===leadKey, col=lead?'#ffc845':'#ffffffb0';
-      bidRoute(m).forEach(p=>el('path',{d:pathD(p),class:'path',stroke:col,['stroke-width']:lead?15:9,opacity:lead?.9:.7},L.pots));
+      routeDs(m).forEach(d=>el('path',{d,class:'path',stroke:col,['stroke-width']:lead?15:9,opacity:lead?.9:.7,['stroke-dasharray']:m.type==='air'?'18 10':'none'},L.pots));
       const d=SITE[pt.dest]; el('circle',{cx:d.x,cy:d.y,r:33,fill:'none',stroke:col,['stroke-width']:lead?7:4},L.pots);
       const tag=el('g',{class:'pottag'+(lead?' lead':'')},L.hl), w=40+pt.contribs.length*24, x0=d.x-w/2, y0=d.y-82;
       el('rect',{x:x0,y:y0,width:w,height:30,rx:15},tag);
@@ -1269,9 +1419,9 @@ function paintBoard(){
   opts.forEach(o=>{ if(seen.has(o.dest)) return; seen.add(o.dest); const d=SITE[o.dest];
     const c=el('circle',{cx:d.x,cy:d.y,r:32,class:'dest'+(sel&&sel.dest===o.dest?' sel':'')},L.ui);
     c.addEventListener('click',()=>chooseDest(o.dest)); });
-  if(sel && opts.length){ const m=Engine.findMove(V.site,sel.path,sel.dest); if(m) bidRoute(m).forEach(p=>el('path',{d:pathD(p),class:'path',stroke:'#ff8a3d',['stroke-width']:6,['stroke-dasharray']:'10 8'},L.hl)); }
+  if(sel && isMyTurn() && V.phase==='bid'){ const m=Engine.findMove(V.site,sel.path,sel.dest); if(m) routeDs(m).forEach(d=>el('path',{d,class:'path',stroke:'#ff8a3d',['stroke-width']:6,['stroke-dasharray']:'10 8'},L.hl)); }
 }
-function select(path, dest){ sel={path, dest}; bidAmt=-1; useFinal=false; render(); }
+function select(path, dest){ sel={path, dest}; airMode = path==='air'; bidAmt=-1; useFinal=false; render(); }
 function chooseDest(dest){
   const opts=myOptions().filter(o=>o.dest===dest); if(!opts.length) return;
   const k = sel && sel.dest===dest ? (opts.findIndex(o=>o.path===sel.path)+1)%opts.length : 0;
@@ -1281,22 +1431,25 @@ function chooseDest(dest){
 // ---------------- UI ----------------
 function meP(){ return V && V.players.find(p=>p.id===V.me); }
 function isMyTurn(){ return V && (V.phase==='bid'||V.phase==='draw') && V.players[V.turn] && V.players[V.turn].id===V.me; }
-const TYPE_TXT = t => t==='river'||t==='lake'||t==='sea' ? t+' (water)' : t;
+const TYPE_TXT = t => t==='river'||t==='lake'||t==='sea' ? t+' (water)' : t==='air' ? 'air travel' : t;
 function acard(c, n, extra, title){ const C=CARD[c];
-  return `<div class="acard k-${c} ${extra||''}" title="${esc(title||C.text||(C.name+': pays '+C.pays+(C.pays==='water'?' paths (river, lake, sea), 2 each':' paths, 1 each')))}"><span class="ic">${C.icon}</span>${C.name}<span class="v">${C.special?'special':C.pays==='water'?'water · 2':C.pays+' · 1'}</span>${n!=null?`<span class="n">${n}</span>`:''}</div>`; }
+  const v = C.special ? 'special' : C.pays==='water' ? 'water · 2' : C.pays==='any' ? `air/joker · ${C.value} +${C.gold}🪙` : C.pays==='land' ? 'swap land kind' : C.pays+' · 1';
+  return `<div class="acard k-${c} ${extra||''}" title="${esc(title||C.text||(C.name+': pays '+C.pays+(C.pays==='water'?' paths (river, lake, sea), 2 each':' paths, 1 each')))}"><span class="ic">${C.icon}</span>${C.name}<span class="v">${v}</span>${n!=null?`<span class="n">${n}</span>`:''}</div>`; }
+function payTxt(pay){ return Object.keys(pay.cards).map(c=>pay.cards[c]+' '+CARD[c].icon).join(' + ') + (pay.gold?` + ${pay.gold} gold`:''); }
 function gcard(id, extra){ const c=GOAL[id], s=SITE[c.site], cu=id[0]==='c';
   return `<div class="gcard ${cu?'cu':c.start?'st':'tr'} ${extra||''}" data-g="${id}" data-site="${c.site}" title="${esc(Engine.goalName(id))}${cu?'':c.start?' (starting treasure)':''}">${cu?'<span class="sym">☠️</span>':`<span class="sym">${Engine.SYMBOL[c.sym].icon}</span>`}<span class="val">${cu?c.value:'+'+c.value}</span><span>${esc(s.name)}</span></div>`; }
+function dcard(id, now, extra){ const d=Engine.DESTINY[id]; return `<div class="dcard ${extra||''}" data-d="${id}"><b>🔮 ${esc(d.name)}</b><span>${esc(Engine.destinyText(id))}</span>${now!=null?`<span class="now">Now worth ${now}</span>`:''}</div>`; }
 function hoverSites(root){ root.querySelectorAll('[data-site]').forEach(e=>{ e.onmouseenter=()=>siteHL([e.dataset.site]); e.onmouseleave=()=>siteHL([]); }); }
 // bidding helpers (the engine's own rules, run on my view)
 function passesLeft(){ const B=V.bid; return V.players.filter(p=>!B.since[p.id] && !B.hexed[p.id] && !(B.mode==='classic' && B.high && B.high.pid===p.id)).length; }
 function choice(){ // what my selected route allows: {m, kind:'open'|'back'|'raise'|'switch', min, max, why}
   if(!sel) return null;
   const B=V.bid, m=Engine.findMove(V.site,sel.path,sel.dest); if(!m) return null;
-  if(B.mode==='classic'){ const min=B.high?B.high.amount+1:0, max=Engine.capacity(meP().hand,m.type); return {m, kind:'bid', min, max, total:0, why:max<min?`You can pay at most ${max} on a ${TYPE_TXT(m.type)} path.`:''}; }
+  if(B.mode==='classic'){ const min=Math.max(B.high?B.high.amount+1:0, m.type==='air'?1:0), max=Engine.capacity(meP(),m.type); return {m, kind:'bid', min, max, total:0, why:max<min?`You can pay at most ${max} on a ${TYPE_TXT(m.type)} path.`:''}; }
   const I=Engine.commitInfo(V, V.me, sel.path, sel.dest);
   const firstOpen=!B.opened && V.players[V.leader].id===V.me;
   const kind = I.switching ? 'switch' : !I.target ? 'open' : I.cur===I.target ? 'raise' : 'back';
-  const min = kind==='switch' ? Math.max(0, 1-I.carried) : kind==='open' && firstOpen ? 0 : 1;
+  const min = kind==='switch' ? Math.max(0, 1-I.carried) : kind==='open' && firstOpen && m.type!=='air' ? 0 : 1;
   let why='';
   if(I.switching && !I.canSwitch) why='You are committed to your pot: others backed it too, so you can\'t move your cards.';
   else if(I.max<min) why=`You can pay at most ${I.max+I.carried} on a ${TYPE_TXT(m.type)} route.`;
@@ -1305,7 +1458,7 @@ function choice(){ // what my selected route allows: {m, kind:'open'|'back'|'rai
 function renderBid(me){
   const A=$('actions'), B=V.bid, my=isMyTurn();
   const potsList = B.mode==='classic' ? '' : (B.pots.length ? B.pots.slice().sort((a,b)=>b.total-a.total||a.at-b.at).map(pt=>{ const lead=pt.key===V.lead;
-      return `<div class="pot ${lead?'lead':''} ${sel&&Engine.routeKey(sel.path,sel.dest)===pt.key?'sel':''}" data-key="${pt.key}"><div class="pt"><span class="pic">${PATH_ICON[pt.type]}</span><span>${esc(pt.type)} → <b>${esc(SITE[pt.dest].name)}</b></span><span class="ptot">${lead?'★ ':''}${pt.total}</span></div>
+      return `<div class="pot ${pt.type==='air'?'air':''} ${lead?'lead':''} ${sel&&Engine.routeKey(sel.path,sel.dest)===pt.key?'sel':''}" data-key="${pt.key}"><div class="pt"><span class="pic">${PATH_ICON[pt.type]}</span><span>${esc(pt.type)} → <b>${esc(SITE[pt.dest].name)}</b></span><span class="ptot">${lead?'★ ':''}${pt.total}</span></div>
       <div class="who">${pt.contribs.map(c=>`<span class="chip" style="border-color:${pcolor(c.pid)}"><i style="background:${pcolor(c.pid)}"></i>${esc(pname(c.pid))} ${c.amount}</span>`).join('')}</div>
       ${my&&!B.hexed[V.me]?`<button class="potbtn" data-path="${pt.path}" data-dest="${pt.dest}">${Engine.potOf(V,V.me)===pt?'Raise':'Back this'}</button>`:''}</div>`; }).join('') : '<div class="note" style="margin:0">No pots yet.</div>');
   const highTxt = B.mode==='classic' && B.high ? (()=>{ const m=Engine.findMove(V.site,B.high.path,B.high.dest); return `<div class="pot lead"><div class="pt"><span class="pic">${PATH_ICON[m.type]}</span><span>${esc(m.type)} → <b>${esc(SITE[B.high.dest].name)}</b></span><span class="ptot">★ ${B.high.amount}</span></div><div class="who"><span class="chip"><i style="background:${pcolor(B.high.pid)}"></i>${esc(pname(B.high.pid))}</span></div></div>`; })() : '';
@@ -1324,19 +1477,22 @@ function renderBid(me){
         ${c.why?`<div class="note" style="color:#ef8a7c">${esc(c.why)}</div>`:
         `<div class="step"><button id="bMinus">−</button><span class="cnt">${bidAmt}</span><button id="bPlus">+</button><span class="note" style="margin:0">${c.min}–${c.max}${c.kind!=='bid'?' · pot total → '+total:''}</span></div>
         ${me.hand.final?`<label class="fw ${finalOk?'':'off'}"><input type="checkbox" id="bFinal" ${useFinal&&finalOk?'checked':''} ${finalOk?'':'disabled'}> 📯 play Final Word (pot ${Engine.FINAL_MIN}+: bidding ends, this wins)</label>`:''}
+        ${(()=>{ const mineTotal = c.kind==='bid' ? bidAmt : (c.I?c.I.carried:0)+bidAmt; const pay = mineTotal>0 && Engine.bestPayment(me, c.m.type, mineTotal); return pay ? `<div class="note" style="margin:0 0 8px">If this wins you pay: <b>${payTxt(pay)}</b>${pay.gold?' (gold is points!)':''}</div>` : ''; })()}
         <button class="primary" id="bGo" style="width:100%">${label}${useFinal&&finalOk?' + Final Word':''}</button>`}</div>`;
     } else h += `<div class="note" style="margin-top:6px">${B.mode==='classic'?'Click a glowing site (or a path) to bid on it.':'Click a glowing site or a path on the map to open a pot, or back one above.'}${!B.opened?' You lead: open the bidding (0 is fine).':''}</div>`;
-    h += `<div class="btns2">${B.opened?'<button id="bPass">Pass</button>':'<span></span>'}${me.hand.hex?`<button id="bHex" title="${esc(CARD.hex.text)}">🪬 Hex a player…</button>`:''}</div>`;
+    const canFly = Engine.capacity(me,'air')>0;
+    h += `<div class="btns2">${B.opened?'<button id="bPass">Pass</button>':'<span></span>'}<button id="bAir" class="${airMode?'on':''}" ${canFly||airMode?'':'disabled'} title="Air travel to any site: only Gliders and Airships pay (never 0)">✈️ ${airMode?'Back to paths':'Air travel…'}</button>${me.hand.hex?`<button id="bHex" title="${esc(CARD.hex.text)}">🪬 Hex a player…</button>`:''}</div>`;
     if(hexOpen && me.hand.hex) h += `<div class="hexrow">${V.players.filter(p=>p.id!==V.me && !B.hexed[p.id]).map(p=>`<button data-hex="${p.id}"><i style="background:${p.color}"></i>${esc(p.name)}</button>`).join('')}</div>`;
   }
   A.innerHTML=h;
-  A.querySelectorAll('.potbtn').forEach(b=>b.onclick=()=>select(+b.dataset.path, b.dataset.dest));
+  A.querySelectorAll('.potbtn').forEach(b=>b.onclick=()=>select(b.dataset.path==='air'?'air':+b.dataset.path, b.dataset.dest));
   if($('bMinus')){ $('bMinus').onclick=()=>{ bidAmt--; render(); }; $('bPlus').onclick=()=>{ bidAmt++; render(); }; }
   if($('bFinal')) $('bFinal').onchange=e=>{ useFinal=e.target.checked; render(); };
   if($('bGo')) $('bGo').onclick=()=>{ const c=choice(), s=sel, fw=useFinal && $('bFinal') && $('bFinal').checked;
     send(V.bid.mode==='classic' ? {type:'bid', path:s.path, dest:s.dest, amount:bidAmt, finalWord:fw} : {type:'commit', path:s.path, dest:s.dest, amount:bidAmt, finalWord:fw}); sel=null; useFinal=false; };
   if($('bPass')) $('bPass').onclick=()=>{ sel=null; send({type:'pass'}); };
   if($('bHex')) $('bHex').onclick=()=>{ hexOpen=!hexOpen; render(); };
+  if($('bAir')) $('bAir').onclick=()=>{ airMode=!airMode; if(sel && (sel.path==='air')!==airMode) sel=null; render(); };
   A.querySelectorAll('[data-hex]').forEach(b=>b.onclick=()=>{ hexOpen=false; send({type:'hex', target:b.dataset.hex}); });
 }
 let hexOpen=false;
@@ -1347,7 +1503,7 @@ function render(){
   if($('game').classList.contains('hidden')){ show('game'); PZ.fit(); }
   $('roomCode').textContent = NET.code && NET.code!=='TEST' ? 'Room '+NET.code : '';
   const me=meP(), cur=V.players[V.turn];
-  if(!(V.phase==='bid' && isMyTurn())){ sel=null; hexOpen=false; }
+  if(!(V.phase==='bid' && isMyTurn())){ sel=null; hexOpen=false; airMode=false; }
   else if(sel && !Engine.findMove(V.site,sel.path,sel.dest)) sel=null;
   paintBoard();
   // banner
@@ -1371,7 +1527,10 @@ function render(){
   $('track').innerHTML = Array.from({length:Engine.MARKERS},(_,k)=>k+1).map(k=>`<span class="${k<V.nextMarker?'done':''} ${Engine.NEWS[k]?'news':''}" title="${Engine.NEWS[k]?'News: everyone draws '+Engine.NEWS[k].draw+' treasures, keeps '+Engine.NEWS[k].keep:''}">${k}</span>`).join('');
   const lg=$('log'); lg.innerHTML=V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
   // hand
-  $('cards').innerHTML = Engine.TRAVEL.map(c=>acard(c, me.hand[c], me.hand[c]?'':'zero')).join('') + Engine.SPECIAL.filter(c=>me.hand[c]).map(c=>acard(c, me.hand[c])).join('');
+  $('cards').innerHTML = Engine.TRAVEL.filter((c,i)=>i<4||me.hand[c]).map(c=>acard(c, me.hand[c], me.hand[c]?'':'zero')).join('') + Engine.SPECIAL.filter(c=>me.hand[c]).map(c=>acard(c, me.hand[c])).join('');
+  $('destiny').innerHTML = me.destiny ? dcard(me.destiny, Engine.destinyScore(V, me.destiny, me.hand)) : '<span style="color:var(--muted)">—</span>';
+  const dd=Engine.DESTINY[me.destiny]; if(dd) $('destiny').firstElementChild.onmouseenter=()=>siteHL(dd.sites||(dd.site?[dd.site]:[])), $('destiny').firstElementChild.onmouseleave=()=>siteHL([]);
+  $('seaInfo').textContent = `Sea voyages so far: ${V.seaVoyages}`;
   $('treasures').innerHTML = me.treasures.length ? me.treasures.slice().sort((a,b)=>GOAL[a].site<GOAL[b].site?-1:1).map(id=>gcard(id)).join('') : '<span style="color:var(--muted)">None left</span>';
   $('curses').innerHTML = me.curses.length ? me.curses.map(id=>gcard(id)).join('') : '<span style="color:var(--muted)">None</span>';
   hoverSites($('hand'));
@@ -1407,21 +1566,23 @@ function renderSupply(){
   const d=$('supply').querySelector('[data-deck]'); if(V.deckCount||V.discardCount) d.onclick=()=>send({type:'take', from:'deck'});
 }
 
-let pickSel=[], pickKey='';
+let pickSel=[], pickKey='', pickDest=null;
 function showPick(){
   const pk=V.pick, key=V.pickKind+pk.options.join();
-  if(pickKey!==key){ pickKey=key; pickSel=[]; }
+  if(pickKey!==key){ pickKey=key; pickSel=[]; pickDest=null; }
   const me=meP();
   openModal('pick', `<h2>${V.pickKind==='start'?'Your expedition goals':'News from the island'}</h2>
     <div class="note">${V.pickKind==='start'?`Keep <b>${pk.keep}</b> of these 3 starting treasures (the other leaves the game). You also hold a curse: if the expedition stops there, you lose those points.`:`Keep <b>${pk.keep}</b> of these. The rest go back under the treasure deck.`} A treasure scores when the expedition stops at its site${V.pickKind==='news'?' (for the site it is at now: only when it comes back)':''}.</div>
     <div class="pickrow">${pk.options.map(id=>gcard(id,'pickable'+(pickSel.includes(id)?' sel':''))).join('')}</div>
     ${V.pickKind==='start'?`<div class="note" style="margin-top:0">Your curse:</div><div class="pickrow">${me.curses.map(id=>gcard(id)).join('')}</div>`:''}
-    <button class="primary" id="pkOk" style="width:100%" ${pickSel.length===pk.keep?'':'disabled'}>Keep ${pickSel.length}/${pk.keep}</button>`);
+    ${pk.destinies?`<div class="note" style="margin-top:0">Keep <b>1</b> of these 2 destinies (secret, scored at the end; hover to see the sites):</div><div class="pickrow">${pk.destinies.map(id=>dcard(id,null,'pickable'+(pickDest===id?' sel':''))).join('')}</div>`:''}
+    <button class="primary" id="pkOk" style="width:100%" ${pickSel.length===pk.keep&&(!pk.destinies||pickDest)?'':'disabled'}>Keep ${pickSel.length}/${pk.keep}${pk.destinies?(pickDest?' + destiny':' · choose a destiny'):''}</button>`);
   $('modalBox').querySelectorAll('.gcard.pickable').forEach(c=>c.onclick=()=>{ const id=c.dataset.g;
     if(pickSel.includes(id)) pickSel=pickSel.filter(x=>x!==id); else { pickSel.push(id); if(pickSel.length>pk.keep) pickSel.shift(); }
     showPick(); });
+  $('modalBox').querySelectorAll('.dcard.pickable').forEach(c=>{ const d=Engine.DESTINY[c.dataset.d]; c.onclick=()=>{ pickDest=c.dataset.d; showPick(); }; c.onmouseenter=()=>siteHL(d.sites||(d.site?[d.site]:[])); c.onmouseleave=()=>siteHL([]); });
   hoverSites($('modalBox'));
-  $('pkOk').onclick=()=>send({type:'pick', keep:pickSel});
+  $('pkOk').onclick=()=>send(pk.destinies?{type:'pick', keep:pickSel, destiny:pickDest}:{type:'pick', keep:pickSel});
 }
 let discSel={}, discKey='';
 function showDiscard(me){
@@ -1466,8 +1627,8 @@ function showResults(){
   if(modalKind==='results' || modalKind==='resultsClosed') return;
   const R=V.results;
   openModal('results', `<h2>🏆 ${V.winner===V.me?'You win!':esc(R[0].name)+' wins!'}</h2>
-   <table class="res"><tr><th>Player</th><th>Gold</th><th>Treasures</th><th>Curses</th><th>Points</th></tr>
-   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.gold}</td><td>+${r.treasures} <small style="color:var(--muted)">(${r.shownT.length})</small></td><td>${r.curses} <small style="color:var(--muted)">(${r.shownC.length})</small></td><td><b>${r.total}</b></td></tr>`).join('')}</table>
+   <table class="res"><tr><th>Player</th><th>Gold</th><th>Treasures</th><th>Curses</th><th>Destiny</th><th>Points</th></tr>
+   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color}"></span>${esc(r.name)}</td><td>${r.gold}</td><td>+${r.treasures} <small style="color:var(--muted)">(${r.shownT.length})</small></td><td>${r.curses} <small style="color:var(--muted)">(${r.shownC.length})</small></td><td title="${esc(r.destinyId?Engine.destinyText(r.destinyId):'')}">+${r.destiny} <small style="color:var(--muted)">${esc(r.destinyId?Engine.DESTINY[r.destinyId].name:'')}</small></td><td><b>${r.total}</b></td></tr>`).join('')}</table>
    <div class="note">Treasures still in hand and curses that were never triggered score nothing. Ties go to the player with more gold.</div>
    <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
      ? '<button class="primary" id="rAgain" style="flex:1">Play again</button>'
@@ -1496,16 +1657,18 @@ function renderLobby(){
 
 function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
  <p><b>The idea:</b> you all share one expedition 🧭, stranded at Wreck Camp. Every round you bid travel cards for the right to choose where it goes next. Your secret treasures only score if the expedition stops at their site, and your curse hurts if it does.</p>
- <p><b>Start:</b> 10 gold, 6 travel cards, keep 2 of 3 starting treasures, and 1 curse. 4 travel cards lie face up as the supply.</p>
+ <p><b>Start:</b> 10 gold, 6 adventure cards, keep 2 of 3 starting treasures and 1 of 2 destinies, and 1 curse. 4 travel cards lie face up as the supply.</p>
  <p><b>Shared bidding</b> (default): bids build <b>pots</b>, one per route (a path and where it goes). The leader acts first (and may open with 0), then clockwise; on your turn either <b>open a pot</b> on a new route (1 or more — it doesn't have to beat anything), <b>back a pot</b> (add 1 or more, to your own pot or someone else's), or <b>pass</b> (you can act again later). Once your cards are in a pot you're <b>committed</b> to it; you may only move them to another route if nobody else backed your pot (your old pot disappears). Bidding ends after a full lap of passes. The pot with the highest total wins (a tie goes to the pot that got there first); <b>everyone in it pays their own share</b>, losing pots pay nothing, and the biggest contributor (tie: whoever was in first) becomes leader. Talk it over: alliances are the point!</p>
  <p><b>Classic bidding</b> (lobby option): one bid at a time, each higher than the last, on any route from here. Passing doesn't lock you out. When everyone else has passed, the highest bidder pays and leads.</p>
  <p><b>📯 Final Word:</b> play it with your bid when your pot totals ${Engine.FINAL_MIN}+ (classic: a bid of ${Engine.FINAL_MIN}+): bidding ends at once and that pot wins. <b>🪬 Hex:</b> on your turn, hex another player: they can't act again this round (their cards already in a pot stay there and pay if it wins).</p>
  <p><b>Paying:</b> you can only put in what your cards can pay for that route. 🐐 Goat pays mountain paths, 🦎 Lizard sand paths, 🐘 Elephant jungle paths: 1 each. 🛶 Canoe pays any water path (river, lake, sea): 2 each, and overpaying is allowed (bid 3 → 2 canoes).</p>
+ <p><b>Jokers and air travel:</b> 🪂 Gliders (worth 2) and 🎈 Airships (worth 5) top up any path, but each one used costs gold (1 / 3) — and gold is points. They are also the only way to pay for <b>air travel</b>: a route straight to <i>any</i> site (never a bid of 0). <b>🗣️ Translator:</b> while paying a land path, one kind of land animal counts as the kind the path needs (two translators, two kinds). The game always pays the cheapest way for you: least gold, then exact change.</p>
+ <p><b>Destiny:</b> you keep 1 of 2 secret destinies at the start (e.g. "the expedition stops at all four mountain sites", "never at these three", "ends at Turtle Bay", "Goats in hand at the end", "few or many sea voyages"). It's scored at the end; the card in your hand shows what it's worth right now.</p>
  <p><b>Rivers</b> flow one way. Going downstream you can name any site further down the river; the expedition passes the ones in between. A river ends at the lake or the sea.</p>
  <p><b>Arriving:</b> the next exploration marker is placed on the site (revisits get another one; Wreck Camp gets none). Everyone holding the site's curse must reveal it, and treasures for the site are revealed and scored. A treasure you get for a site that has already been visited waits until the expedition comes back.</p>
  <p><b>News</b> (markers 4 and 9): everyone draws 2 treasures and keeps 1 (marker 4), or draws 3 and keeps 2 (marker 9).</p>
  <p><b>Drawing:</b> starting with the leader, everyone takes 1 free card from the supply or the deck; then, in the same order, everyone may buy 1 more for 1 gold. Hand limit: 10 travel cards.</p>
- <p><b>End:</b> after the 16th marker. Points = gold left + revealed treasures − revealed curses. Treasures still in hand don't count. Ties: more gold wins.</p>
+ <p><b>End:</b> after the 16th marker. Points = gold left + revealed treasures − revealed curses + your destiny. Treasures still in hand don't count. Ties: more gold wins.</p>
  <p><b>Map:</b> scroll or pinch to zoom, drag to pan, ⤢ to fit. Click a path to see what pays for it.</p></div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
 $('btnRules').onclick=()=>openModal('rules', rulesHTML());
