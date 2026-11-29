@@ -99,7 +99,7 @@ Original structure to reproduce, with our own geography and names:
 ### 5.6 Drawing adventure cards
 - Starting with the leader, clockwise: each player takes **1 free card** (from the face-up row or the deck top). Refill the row immediately.
 - Then, in the same order, each may **buy 1 more for 1 gold**.
-- **Event (bolt) cards are never kept**: when drawn, discard and resolve immediately. 🟡 Most likely you don't draw a replacement (the original is unclear). Confirm in playtest.
+- **Event (bolt) cards are never kept**: when drawn, discard and resolve immediately. **The event counts as that draw; no replacement card** ✋ (confirmed from Pāvels's memory). A bought second draw that turns out to be an event is likewise just the event.
 - Deck empty → shuffle the discard pile.
 - After drawing: hand limit **10 adventure cards** (goal cards don't count), discard down.
 
@@ -175,7 +175,7 @@ Our 22: write them for our map using these kinds. Aim for max values **16–24**
 4. Polish: in-game card reference, sounds, rematch, bot for `?sandbox`, tune deck counts by simulation.
 
 ## Open questions for Pāvels (from memory, during playtest)
-1. After resolving a drawn event card, did you get a replacement draw?
+1. ~~Replacement draw after an event card?~~ Answered: no, the event is your draw (§5.6).
 2. Could you overpay a bid when exact payment wasn't possible?
 3. ~~How often did airships show up?~~ Answered: 3–4 in the deck, a couple used per game (§6).
 4. Did treasure cards have symbols for Bonus matching, or did a bonus work with any treasure?
