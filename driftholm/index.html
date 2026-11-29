@@ -829,7 +829,8 @@ const NET_CFG = {"id":"driftholm","prefix":"driftholm-v1-","storage":"drift","sa
 //   prefix  - room id prefix, e.g. 'amberline-v1-' (the server only accepts prefixes listed in games.json)
 //   storage - localStorage key prefix: <storage>-name, <storage>-token-<CODE>, <storage>-host
 //   sandboxNoSave - don't autosave / warn on unload in the ?sandbox game (NET.code === 'TEST')
-// The game must define: $ (getElementById), Engine (newGame/addPlayer/act/view/start), render().
+// The game must define: $ (getElementById), Engine (newGame/addPlayer/act/view/start), render(), showResults() and a
+// modalKind variable ('results' / 'resultsClosed' while the results are shown / closed on purpose).
 // It may read/write: NET, G (host: full state), V (the view being rendered).
 // Page elements used: #toast #name #joinCode #btnCreate #btnJoin #joinStatus #btnStart #btnCopy #resumeWrap #btnResume
 //   and #landing #lobby #game (show()).
@@ -976,9 +977,10 @@ function hostHandle(conn, d){
 function hostBroadcast(){
   for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
   V = Engine.view(G,'host');
-  if(G.phase==='over') netFinishRecord();
-  if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); }
-  render();
+  // game-end extras (record, autosave) must never stop the board or the results from showing
+  if(G.phase==='over') netSafe('game record', netFinishRecord);
+  netSafe('autosave', ()=>{ if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); } });
+  netRender();
 }
 
 // ---------------- CLIENT ----------------
@@ -1019,7 +1021,7 @@ function connectToHost(name, token){
   conn.on('error', e=>console.warn('conn error', e));
   conn.on('data', d=>{
     if(d.t==='welcome'){ clearTimeout(NET.joinTimer); joinStatus(''); toast('Connected', true); }
-    else if(d.t==='state'){ V=d.view; render(); }
+    else if(d.t==='state'){ V=d.view; netRender(); }
     else if(d.t==='error'){ toast(d.msg); }
     else if(d.t==='fatal'){ show('landing'); joinFail(d.msg); }
   });
@@ -1033,6 +1035,33 @@ function send(a){
   else toast('Not connected');
 }
 
+
+// ---------------- RENDER + RESULTS GUARD ----------------
+// Run a step, log any error, never let it break the caller.
+function netSafe(what, fn){ try{ return fn(); }catch(e){ console.error('['+what+'] failed:', e); } }
+// Render the view; when the game is over, make sure the results screen is up afterwards, whatever else
+// happened (an error while rendering, sounds, records, or a panel that closed itself right after the last move).
+function netRender(){
+  netSafe('render', ()=>render());
+  if(V && V.phase==='over') setTimeout(netEnsureResults, 0);
+}
+function netEnsureResults(){
+  if(!V || V.phase!=='over') return;
+  let kind=null; try{ kind=modalKind; }catch(e){}
+  if(kind==='results' || kind==='resultsClosed') return;      // showing, or closed on purpose ("Look at the board")
+  try{ showResults(); return; }catch(e){ console.error('[results] failed, showing a plain table instead:', e); }
+  // last resort: a plain results table from the view
+  try{
+    const R=(V.results||[]).slice(), num=r=>r.total!==undefined?r.total:r.vp!==undefined?r.vp:r.score;
+    const box=document.getElementById('modalBox'), m=document.getElementById('modal');
+    box.innerHTML='<h2>Game over</h2><table class="res"><tr><th>Player</th><th>Points</th></tr>'+R.map(r=>'<tr><td>'+esc(r.name)+'</td><td><b>'+num(r)+'</b></td></tr>').join('')+'</table>'
+      +netRecordHTML()+'<button style="width:100%;margin-top:12px" id="rFallbackClose">Close</button>';
+    m.classList.remove('sheet'); m.classList.remove('hidden');
+    try{ modalKind='results'; }catch(e){}
+    document.getElementById('rFallbackClose').onclick=()=>{ m.classList.add('hidden'); try{ modalKind='resultsClosed'; }catch(e){} };
+    netWireRecord();
+  }catch(e){ console.error('[results] fallback failed:', e); }
+}
 
 // ---------------- GAME RECORDS ----------------
 // The host records every game: seed, options, players, every successful action (player + time), results.
@@ -1073,7 +1102,8 @@ function netFinishRecord(){
 }
 function recStatusText(r){ return r.upload==='saved' ? '✓ Game record saved on the server.' : r.upload==='sending' ? 'Saving the game record on the server…' : r.upload==='failed' ? 'Could not save the record on the server: download it instead.' : ''; }
 // for the results screen (host only: clients don't have the record)
-function netRecordHTML(){ const r=NET.lastRecord; if(NET.role!=='host' || !r) return '';
+function netRecordHTML(){ try{ return recordHTML(); }catch(e){ console.error('[record button] failed:', e); return ''; } }
+function recordHTML(){ const r=NET.lastRecord; if(NET.role!=='host' || !r) return '';
   return `<div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="recDl" type="button">⬇ Download game record</button><span id="recStatus">${recStatusText(r)}</span></div>`; }
 function netWireRecord(){ const b=document.getElementById('recDl'); if(!b) return;
   b.onclick=()=>{ const r=NET.lastRecord; if(!r) return; const out=Object.assign({}, r, {upload:undefined});
@@ -1454,7 +1484,7 @@ function openBank(){
     $('bGive').querySelectorAll('.rcard:not(.off)').forEach(d=>d.onclick=()=>{ give=d.dataset.r; if(get===give) get=null; draw(); });
     $('bGet').querySelectorAll('.rcard:not(.off)').forEach(d=>d.onclick=()=>{ get=d.dataset.r; draw(); });
     $('bCancel').onclick=closeModal;
-    $('bDo').onclick=()=>{ send({type:'bankTrade', give, get}); closeModal(); };
+    $('bDo').onclick=()=>{ closeModal(); send({type:'bankTrade', give, get}); };
   };
   openModal('bank',''); draw();
 }

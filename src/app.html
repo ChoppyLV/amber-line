@@ -101,6 +101,10 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;margin:0}
 #modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 #modal .box{width:min(560px,100%);max-height:90vh;overflow:auto}
 .opts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.claimwhat{margin-top:8px;font-size:16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.claimwhat .sw{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;border-radius:5px;border:1px solid #0006;color:#fff;font-weight:700}
+.claimwhat .sw.c-white,.claimwhat .sw.c-yellow{color:#2a2a2a}
+.opt.on{border-color:var(--accent);background:#3a3020}
 .opt{display:flex;align-items:center;gap:10px;padding:10px;background:var(--panel2);border-radius:10px;cursor:pointer;border:2px solid transparent}
 .opt:hover{border-color:var(--accent)}
 .mini{width:22px;height:30px;border-radius:4px;border:1px solid #0007;display:inline-block}
@@ -126,7 +130,17 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 .city.hl text{fill:#b3261e}
 .route{cursor:pointer}
 .route .seg{stroke:#2b2114;stroke-width:1.6}
-.route:hover .seg{stroke:#fff;stroke-width:3}
+.route .halo,.route .ring{display:none;stroke-linecap:round;pointer-events:none}
+.route .ring{stroke:#1a1208}
+.route .halo{stroke:#ffffff;filter:url(#glow)}
+.route:hover .halo,.route.sel .halo,.route:hover .ring,.route.sel .ring{display:inline}
+.route.sel .halo{stroke:#ffe14d}
+.route:hover .seg,.route.sel .seg{stroke:#1a1208;stroke-width:2.5}
+.city.hov circle.o{fill:#ffe14d;stroke:#b3261e;stroke-width:5}
+.city.hov circle.i{fill:#b3261e}
+.city.hov text{fill:#b3261e}
+#boardWrap,#board,#board text{-webkit-user-select:none;user-select:none}
+body.dragging,body.dragging *{-webkit-user-select:none!important;user-select:none!important}
 .route .bed{display:none;stroke:#17120c;stroke-width:24;stroke-linecap:round}
 .route .dot{display:none;fill:#fff;stroke:#17120c;stroke-width:1.5;pointer-events:none}
 .route.taken .bed,.route.taken .dot{display:inline}
@@ -252,8 +266,10 @@ function buildBoard(){
     const ang = Math.atan2(dy,dx)*180/Math.PI;
     const g = el('g',{class:'route','data-id':r.id, filter:'url(#shadow)'},rg);
     const line = {x1:A.x+ux*start+nx*off,y1:A.y+uy*start+ny*off,x2:A.x+ux*end+nx*off,y2:A.y+uy*end+ny*off};
-    // hit area
-    el('line',{...line,stroke:'transparent','stroke-width':22},g);
+    // light halo shown on hover/selection (under the cars), and the hit area: wider for short routes
+    el('line',{...line,class:'ring','stroke-width':44},g);
+    el('line',{...line,class:'halo','stroke-width':34},g);
+    el('line',{...line,stroke:'transparent','stroke-width':r.len<=2?32:22},g);
     // dark bed shown under claimed routes: joins the cars into one solid train
     el('line',{...line,class:'bed'},g);
     for(let i=0;i<r.len;i++){
@@ -264,6 +280,7 @@ function buildBoard(){
       if(i===Math.floor((r.len-1)/2) && CSYM[r.color]) el('text',{class:'csym',x:cx,y:cy+5,transform:`rotate(${ang} ${cx} ${cy})`,fill:r.color==='white'||r.color==='yellow'?'#2a2a2a':'#fff'},g).textContent=CSYM[r.color];
     }
     g.addEventListener('click', e=>{ if(dragMoved) return; onRouteClick(r.id); });
+    g.addEventListener('mouseenter', ()=>hoverCities([r.a,r.b])); g.addEventListener('mouseleave', ()=>hoverCities([]));
     routeEls[r.id]=g;
   });
   const cg = el('g',{},svg);
@@ -301,6 +318,8 @@ function paintRoutes(){
   }
   lastClaimed = Object.assign({}, V.claimed);
 }
+function hoverCities(ids){ for(const id in cityEls) cityEls[id].classList.toggle('hov', ids.includes(id)); }
+function selectRoute(id){ for(const k in routeEls) routeEls[k].classList.toggle('sel', +k===id); }
 function highlight(cities){ for(const id in cityEls) cityEls[id].classList.toggle('hl', cities.includes(id)); }
 
 // pan / zoom via viewBox
@@ -324,11 +343,11 @@ svg.addEventListener('pointermove', e=>{
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size===2){ const [a,b]=[...pointers.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); if(pinchD){ zoomAt(pinchD/d,(a.x+b.x)/2,(a.y+b.y)/2); } pinchD=d; dragMoved=true; return; }
   const dx=e.clientX-dragStart.x, dy=e.clientY-dragStart.y;
-  if(Math.hypot(dx,dy)>6){ dragMoved=true; svg.classList.add('dragging'); if(!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId); }
+  if(Math.hypot(dx,dy)>6){ dragMoved=true; svg.classList.add('dragging'); document.body.classList.add('dragging'); const s=window.getSelection&&window.getSelection(); if(s) s.removeAllRanges(); if(!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId); }
   if(dragMoved){ const r=svg.getBoundingClientRect(); const sc=Math.max(dragStart.vb.w/r.width, dragStart.vb.h/r.height);
     vb.x=dragStart.vb.x-dx*sc; vb.y=dragStart.vb.y-dy*sc; applyVB(); }
 });
-const up = e=>{ pointers.delete(e.pointerId); svg.classList.remove('dragging'); if(pointers.size<2) pinchD=0; if(pointers.size===1){ const p=[...pointers.values()][0]; dragStart={x:p.x,y:p.y,vb:{...vb}}; } setTimeout(()=>{ if(!pointers.size) dragMoved=false; },0); };
+const up = e=>{ pointers.delete(e.pointerId); svg.classList.remove('dragging'); document.body.classList.remove('dragging'); if(pointers.size<2) pinchD=0; if(pointers.size===1){ const p=[...pointers.values()][0]; dragStart={x:p.x,y:p.y,vb:{...vb}}; } setTimeout(()=>{ if(!pointers.size) dragMoved=false; },0); };
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
 $('legend').innerHTML = '<div class="lgrow"><span style="margin-right:4px">Pays</span>' + ['red','orange','yellow','green','blue','purple','black','white'].map(c=>`<span class="sw c-${c}" title="${c} route: ${c} cards (locos are wild)">${CSYM[c]}</span>`).join('') + '<span class="sw c-gray" title="grey route: any one colour">any</span><span class="sw c-loco" title="Locomotive: wild">✱</span><span style="margin-left:4px">route colour = card colour · grey = any one colour · ✱ loco = wild</span></div><div class="lgrow"><span style="margin-right:4px">Points</span>' + Object.entries(Engine.ROUTE_PTS).map(([len,pts])=>
   `<div class="lg"><span>${len}</span><span class="cars">${'<i></i>'.repeat(+len)}</span><b>${pts}</b></div>`).join('') + '</div>';
@@ -425,7 +444,7 @@ function playCues(){
 let modalKind=null;
 const SHEETS=['claim'];   // paying for a route: docked panel, the board stays visible and pannable
 function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.toggle('sheet', SHEETS.includes(kind)); $('modal').classList.remove('hidden'); }
-function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); highlight([]); }
+function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); highlight([]); selectRoute(-1); hoverCities([]); }
 $('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && (modalKind==='claim'||modalKind==='rules'||modalKind==='results')) closeModal(); });
 
 let pickSel = null, pickKey='';
@@ -463,13 +482,21 @@ function onRouteClick(id){
   const why = Engine.routeBlocked(fakeG, r, me); if(why){ toast(why); return; }
   const opts = Engine.payOptions(me, r);
   if(!opts.length){ toast(`You need ${r.len} ${r.color==='gray'?'cards of one colour':r.color+' cards'} (locomotives are wild)`); return; }
-  openModal('claim', `<h2>${esc(MAP.cities[r.a].name)} – ${esc(MAP.cities[r.b].name)}</h2>
-    <div class="note" style="margin-top:4px">${r.len} train${r.len>1?'s':''} · ${r.color==='gray'?'any single colour':r.color} · worth ${Engine.ROUTE_PTS[r.len]} point${Engine.ROUTE_PTS[r.len]>1?'s':''}</div>
+  selectRoute(id); hoverCities([r.a,r.b]);
+  let pick = opts.length===1 ? opts[0].key : null;
+  openModal('claim', `<h2>Claim ${esc(MAP.cities[r.a].name)} → ${esc(MAP.cities[r.b].name)}?</h2>
+    <div class="claimwhat"><span class="sw c-${r.color}">${CSYM[r.color]||'any'}</span> <b>${r.len} × ${r.color==='gray'?'any one colour':r.color}</b>${r.twin!==null?' · one lane of a double route':''} · worth ${Engine.ROUTE_PTS[r.len]} point${Engine.ROUTE_PTS[r.len]>1?'s':''}</div>
+    <div class="note" style="margin-top:4px">The route is highlighted on the map. Choose how to pay, then confirm.</div>
     <div class="opts">${opts.map(o=>`<div class="opt" data-k="${o.key}">${Array(o.n).fill(`<span class="mini c-${o.color}"></span>`).join('')}${Array(o.loco).fill('<span class="mini c-loco"></span>').join('')}
       <span style="margin-left:auto;color:var(--muted)">${o.n?o.n+' '+o.color:''}${o.n&&o.loco?' + ':''}${o.loco?o.loco+' loco':''}</span></div>`).join('')}</div>
-    <button id="cancelClaim" style="width:100%;margin-top:12px">Cancel</button>`);
-  $('modalBox').querySelectorAll('.opt').forEach(d=>d.onclick=()=>{ send({type:'claim',routeId:id,color:d.dataset.k}); closeModal(); });
+    <div class="row" style="margin-top:12px"><button id="cancelClaim" style="flex:1">Cancel</button><button class="primary" id="confirmClaim" style="flex:2" disabled>Confirm</button></div>`);
+  const upd=()=>{ $('modalBox').querySelectorAll('.opt').forEach(d=>d.classList.toggle('on', d.dataset.k===pick)); const b=$('confirmClaim');
+    b.disabled=!pick; b.textContent = pick ? `Confirm: claim ${MAP.cities[r.a].name} → ${MAP.cities[r.b].name}` : 'Choose how to pay'; };
+  $('modalBox').querySelectorAll('.opt').forEach(d=>d.onclick=()=>{ pick=d.dataset.k; upd(); });
+  // close the panel BEFORE sending: on the host, send() applies the move at once and may open the results screen
+  $('confirmClaim').onclick=()=>{ if(!pick) return; const k=pick; closeModal(); send({type:'claim',routeId:id,color:k}); };
   $('cancelClaim').onclick=closeModal;
+  upd();
 }
 
 function showResults(){

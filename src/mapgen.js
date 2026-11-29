@@ -209,6 +209,12 @@ ids.forEach(i => D[i] = dijkstra(i));
 tickets.forEach(t => { const p = D[t.a][t.b]; if (p !== t.pts) console.log('ticket', t.id, t.a + '-' + t.b, t.pts, '→', p); t.pts = p; });
 console.log('routes', routes.length, 'tickets', tickets.length, tickets.map(t => t.pts).sort((a, b) => a - b).join(','));
 
+// ---- display nudges (2026-11-29): Rīga, Jūrmala and Jelgava sat so close that their short routes overlapped
+// as click targets (a misclick claimed Jūrmala–Jelgava instead of Rīga–Jelgava). Applied last, so route
+// lengths, colours and tickets (all computed above) stay exactly the same; only where the cities are drawn moves.
+const NUDGE = { JUR: [-29, -11], RIX: [10, -2], JEL: [-9, 14] };
+for (const id in NUDGE) { outCities[id].x = +(outCities[id].x + NUDGE[id][0]).toFixed(1); outCities[id].y = +(outCities[id].y + NUDGE[id][1]).toFixed(1); }
+
 const polys = (arr) => arr.map(poly => poly.map(([lon, lat]) => tr(proj(lon, lat))));
 const map = { W, H, cities: outCities, routes, tickets, sea: polys(sea), islands: polys(islands), lakes: polys(lakes) };
 fs.writeFileSync(__dirname + '/map.json', JSON.stringify(map));

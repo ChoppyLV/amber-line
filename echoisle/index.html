@@ -78,6 +78,7 @@ table.ref{width:100%;border-collapse:collapse}table.ref td{padding:5px 6px;borde
 .evcard{background:linear-gradient(160deg,#5a3d1a,#2e1f0d);border:1px solid #ffb84d66;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}
 .hexrow button.on{outline:2px solid var(--accent)}
 .k-presson{background:linear-gradient(160deg,#7fd6c2,#2a7d6c)}.k-detour{background:linear-gradient(160deg,#c9b2f0,#6a4fa8)}.k-bonus_gem,.k-bonus_urn,.k-bonus_crown{background:linear-gradient(160deg,#ffe48a,#c9922a);color:#3a2a0a;text-shadow:none}
+.acard.usable{box-shadow:0 0 0 3px var(--accent),0 0 16px 4px #ffb84d99;animation:breath 1.4s ease-in-out infinite}
 .k-final{background:linear-gradient(160deg,#f0a35e,#9c4f1e)}.k-hex{background:linear-gradient(160deg,#9a7ad0,#4a2f7a)}
 .opt2{display:flex;gap:8px;margin-top:8px}.opt2 button{flex:1;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}.opt2 button small{color:var(--muted);font-size:11.5px}
 .opt2 button.on{outline:2px solid var(--accent)}
@@ -1260,7 +1261,8 @@ const NET_CFG = {"id":"echoisle","prefix":"echoisle-v1-","storage":"echo","sandb
 //   prefix  - room id prefix, e.g. 'amberline-v1-' (the server only accepts prefixes listed in games.json)
 //   storage - localStorage key prefix: <storage>-name, <storage>-token-<CODE>, <storage>-host
 //   sandboxNoSave - don't autosave / warn on unload in the ?sandbox game (NET.code === 'TEST')
-// The game must define: $ (getElementById), Engine (newGame/addPlayer/act/view/start), render().
+// The game must define: $ (getElementById), Engine (newGame/addPlayer/act/view/start), render(), showResults() and a
+// modalKind variable ('results' / 'resultsClosed' while the results are shown / closed on purpose).
 // It may read/write: NET, G (host: full state), V (the view being rendered).
 // Page elements used: #toast #name #joinCode #btnCreate #btnJoin #joinStatus #btnStart #btnCopy #resumeWrap #btnResume
 //   and #landing #lobby #game (show()).
@@ -1407,9 +1409,10 @@ function hostHandle(conn, d){
 function hostBroadcast(){
   for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
   V = Engine.view(G,'host');
-  if(G.phase==='over') netFinishRecord();
-  if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); }
-  render();
+  // game-end extras (record, autosave) must never stop the board or the results from showing
+  if(G.phase==='over') netSafe('game record', netFinishRecord);
+  netSafe('autosave', ()=>{ if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); } });
+  netRender();
 }
 
 // ---------------- CLIENT ----------------
@@ -1450,7 +1453,7 @@ function connectToHost(name, token){
   conn.on('error', e=>console.warn('conn error', e));
   conn.on('data', d=>{
     if(d.t==='welcome'){ clearTimeout(NET.joinTimer); joinStatus(''); toast('Connected', true); }
-    else if(d.t==='state'){ V=d.view; render(); }
+    else if(d.t==='state'){ V=d.view; netRender(); }
     else if(d.t==='error'){ toast(d.msg); }
     else if(d.t==='fatal'){ show('landing'); joinFail(d.msg); }
   });
@@ -1464,6 +1467,33 @@ function send(a){
   else toast('Not connected');
 }
 
+
+// ---------------- RENDER + RESULTS GUARD ----------------
+// Run a step, log any error, never let it break the caller.
+function netSafe(what, fn){ try{ return fn(); }catch(e){ console.error('['+what+'] failed:', e); } }
+// Render the view; when the game is over, make sure the results screen is up afterwards, whatever else
+// happened (an error while rendering, sounds, records, or a panel that closed itself right after the last move).
+function netRender(){
+  netSafe('render', ()=>render());
+  if(V && V.phase==='over') setTimeout(netEnsureResults, 0);
+}
+function netEnsureResults(){
+  if(!V || V.phase!=='over') return;
+  let kind=null; try{ kind=modalKind; }catch(e){}
+  if(kind==='results' || kind==='resultsClosed') return;      // showing, or closed on purpose ("Look at the board")
+  try{ showResults(); return; }catch(e){ console.error('[results] failed, showing a plain table instead:', e); }
+  // last resort: a plain results table from the view
+  try{
+    const R=(V.results||[]).slice(), num=r=>r.total!==undefined?r.total:r.vp!==undefined?r.vp:r.score;
+    const box=document.getElementById('modalBox'), m=document.getElementById('modal');
+    box.innerHTML='<h2>Game over</h2><table class="res"><tr><th>Player</th><th>Points</th></tr>'+R.map(r=>'<tr><td>'+esc(r.name)+'</td><td><b>'+num(r)+'</b></td></tr>').join('')+'</table>'
+      +netRecordHTML()+'<button style="width:100%;margin-top:12px" id="rFallbackClose">Close</button>';
+    m.classList.remove('sheet'); m.classList.remove('hidden');
+    try{ modalKind='results'; }catch(e){}
+    document.getElementById('rFallbackClose').onclick=()=>{ m.classList.add('hidden'); try{ modalKind='resultsClosed'; }catch(e){} };
+    netWireRecord();
+  }catch(e){ console.error('[results] fallback failed:', e); }
+}
 
 // ---------------- GAME RECORDS ----------------
 // The host records every game: seed, options, players, every successful action (player + time), results.
@@ -1504,7 +1534,8 @@ function netFinishRecord(){
 }
 function recStatusText(r){ return r.upload==='saved' ? '✓ Game record saved on the server.' : r.upload==='sending' ? 'Saving the game record on the server…' : r.upload==='failed' ? 'Could not save the record on the server: download it instead.' : ''; }
 // for the results screen (host only: clients don't have the record)
-function netRecordHTML(){ const r=NET.lastRecord; if(NET.role!=='host' || !r) return '';
+function netRecordHTML(){ try{ return recordHTML(); }catch(e){ console.error('[record button] failed:', e); return ''; } }
+function recordHTML(){ const r=NET.lastRecord; if(NET.role!=='host' || !r) return '';
   return `<div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="recDl" type="button">⬇ Download game record</button><span id="recStatus">${recStatusText(r)}</span></div>`; }
 function netWireRecord(){ const b=document.getElementById('recDl'); if(!b) return;
   b.onclick=()=>{ const r=NET.lastRecord; if(!r) return; const out=Object.assign({}, r, {upload:undefined});
@@ -1766,10 +1797,12 @@ function renderBid(me){
   const potsList = B.mode==='classic' ? '' : (B.pots.length ? B.pots.slice().sort((a,b)=>b.total-a.total||a.at-b.at).map(pt=>{ const lead=pt.key===V.lead;
       return `<div class="pot ${pt.type==='air'?'air':''} ${lead?'lead':''} ${sel&&Engine.routeKey(sel.path,sel.dest)===pt.key?'sel':''}" data-key="${pt.key}"><div class="pt"><span class="pic">${PATH_ICON[pt.type]}</span><span>${esc(pt.type)} → <b>${esc(SITE[pt.dest].name)}</b></span><span class="ptot">${lead?'★ ':''}${pt.total}</span></div>
       <div class="who">${pt.contribs.map(c=>`<span class="chip" style="border-color:${pcolor(c.pid)}"><i style="background:${pcolor(c.pid)}"></i>${esc(pname(c.pid))} ${c.amount}</span>`).join('')}</div>
-      ${my&&!B.hexed[V.me]?`<button class="potbtn" data-path="${pt.path}" data-dest="${pt.dest}">${Engine.potOf(V,V.me)===pt?'Raise':'Back this'}</button>`:''}</div>`; }).join('') : '<div class="note" style="margin:0">No pots yet.</div>');
+      ${my&&!B.hexed[V.me]&&!(lead&&Engine.potOf(V,V.me)===pt)?`<button class="potbtn" data-path="${pt.path}" data-dest="${pt.dest}">${Engine.potOf(V,V.me)===pt?'Raise':'Back this'}</button>`:''}</div>`; }).join('') : '<div class="note" style="margin:0">No pots yet.</div>');
   const highTxt = B.mode==='classic' && B.high ? (()=>{ const m=Engine.findMove(V.site,B.high.path,B.high.dest); return `<div class="pot lead"><div class="pt"><span class="pic">${PATH_ICON[m.type]}</span><span>${esc(m.type)} → <b>${esc(SITE[B.high.dest].name)}</b></span><span class="ptot">★ ${B.high.amount}</span></div><div class="who"><span class="chip"><i style="background:${pcolor(B.high.pid)}"></i>${esc(pname(B.high.pid))}</span></div></div>`; })() : '';
   const status = `<div class="bstat">${B.mode==='classic'?'Classic bidding':'Shared bidding'} · ${my?'<b>your turn</b>':esc(V.players[V.turn].name)+'\'s turn'}${B.opened?` · <span title="Bidding closes after a full lap of passes">${passesLeft()} more pass${passesLeft()===1?'':'es'} close${passesLeft()===1?'s':''} it</span>`:''}${Object.keys(B.hexed).length?' · hexed: '+Object.keys(B.hexed).map(id=>esc(pname(id))).join(', '):''}</div>`;
-  let h = status + (B.mode==='classic' ? highTxt : potsList);
+  // my cards are already in the leading pot (or I'm the classic high bidder): passing is the obvious move
+  const iLead = my && B.opened && (B.mode==='classic' ? !!(B.high && B.high.pid===V.me) : !!(V.lead && Engine.potOf(V,V.me) && Engine.potOf(V,V.me).key===V.lead));
+  let h = status + (iLead ? `<button class="primary" id="bPassLead" style="width:100%;margin-bottom:8px">✓ Pass — your pot is leading</button><div class="note" style="margin:0 0 8px">Your pot is in front. Pass to keep it; raising only costs you more cards (and gold for jokers) unless someone outbids you.</div>` : '') + (B.mode==='classic' ? highTxt : potsList);
   if(my){
     const c=choice();
     if(c){
@@ -1777,7 +1810,7 @@ function renderBid(me){
       const total = c.kind==='bid' ? bidAmt : c.total + bidAmt + (c.kind==='switch'?c.I.carried:0);
       const label = {bid:`Bid ${bidAmt}`, open:`Open pot with ${bidAmt}`, back:`Back with +${bidAmt}`, raise:`Raise +${bidAmt}`, switch:`Switch: move ${c.I&&c.I.carried}${bidAmt?' +'+bidAmt:''}`}[c.kind];
       const finalOk = me.hand.final>0 && total>=Engine.FINAL_MIN;
-      h += `<div class="bidbox"><div><b>${c.kind==='open'||(c.kind==='switch'&&!c.I.target)?'New pot':c.kind==='bid'?'Your bid':'Pot'}:</b> by ${esc(c.m.type)}${c.m.via.length?' past '+c.m.via.map(s=>esc(SITE[s].name)).join(', '):''} to <b>${esc(SITE[sel.dest].name)}</b> <span class="note">(${PAYS[c.m.type]})</span></div>
+      h += `<div class="bidbox">${iLead&&(c.kind==='raise'||c.kind==='bid')?'<div class="note" style="color:#ffb84d;margin:0 0 6px">⚠ You already lead: this only spends more.</div>':''}<div><b>${c.kind==='open'||(c.kind==='switch'&&!c.I.target)?'New pot':c.kind==='bid'?'Your bid':'Pot'}:</b> by ${esc(c.m.type)}${c.m.via.length?' past '+c.m.via.map(s=>esc(SITE[s].name)).join(', '):''} to <b>${esc(SITE[sel.dest].name)}</b> <span class="note">(${PAYS[c.m.type]})</span></div>
         ${c.I&&c.I.carried&&c.kind!=='switch'?`<div class="note" style="margin-top:4px">You already have ${c.I.carried} in this pot.</div>`:''}
         ${c.kind==='switch'?`<div class="note" style="margin-top:4px">You're the only backer of your current pot: your ${c.I.carried} move here and that pot disappears.</div>`:''}
         ${c.why?`<div class="note" style="color:#ef8a7c">${esc(c.why)}</div>`:
@@ -1797,6 +1830,7 @@ function renderBid(me){
   if($('bGo')) $('bGo').onclick=()=>{ const c=choice(), s=sel, fw=useFinal && $('bFinal') && $('bFinal').checked;
     send(V.bid.mode==='classic' ? {type:'bid', path:s.path, dest:s.dest, amount:bidAmt, finalWord:fw} : {type:'commit', path:s.path, dest:s.dest, amount:bidAmt, finalWord:fw}); sel=null; useFinal=false; };
   if($('bPass')) $('bPass').onclick=()=>{ sel=null; send({type:'pass'}); };
+  if($('bPassLead')) $('bPassLead').onclick=()=>{ sel=null; send({type:'pass'}); };
   if($('bHex')) $('bHex').onclick=()=>{ hexOpen=!hexOpen; render(); };
   if($('bAir')) $('bAir').onclick=()=>{ airMode=!airMode; if(sel && (sel.path==='air')!==airMode) sel=null; render(); };
   A.querySelectorAll('[data-hex]').forEach(b=>b.onclick=()=>{ hexOpen=false; send({type:'hex', target:b.dataset.hex}); });
@@ -1839,7 +1873,8 @@ function render(){
   $('track').innerHTML = Array.from({length:Engine.MARKERS},(_,k)=>k+1).map(k=>`<span class="${k<V.nextMarker?'done':''} ${Engine.NEWS[k]?'news':''}" title="${Engine.NEWS[k]?'News: everyone draws '+Engine.NEWS[k].draw+' treasures, keeps '+Engine.NEWS[k].keep:''}">${k}</span>`).join('');
   const lg=$('log'); lg.innerHTML=V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
   // hand
-  $('cards').innerHTML = Engine.TRAVEL.filter((c,i)=>i<4||me.hand[c]).map(c=>acard(c, me.hand[c], me.hand[c]?'':'zero')).join('') + Engine.SPECIAL.filter(c=>me.hand[c]).map(c=>acard(c, me.hand[c])).join('');
+  $('cards').innerHTML = Engine.TRAVEL.filter((c,i)=>i<4||me.hand[c]).map(c=>acard(c, me.hand[c], me.hand[c]?'':'zero')).join('') + Engine.SPECIAL.filter(c=>me.hand[c]).map(c=>`<div data-card="${c}">${acard(c, me.hand[c], 'click'+(usableNow(c,me)?' usable':''))}</div>`).join('');
+  $('cards').querySelectorAll('[data-card]').forEach(e=>e.onclick=()=>useCard(e.dataset.card, me));
   $('destiny').innerHTML = me.destiny ? dcard(me.destiny, Engine.destinyScore(V, me.destiny, me.hand)) : '<span style="color:var(--muted)">—</span>';
   const dd=Engine.DESTINY[me.destiny]; if(dd) $('destiny').firstElementChild.onmouseenter=()=>siteHL(dd.sites||(dd.site?[dd.site]:[])), $('destiny').firstElementChild.onmouseleave=()=>siteHL([]);
   $('seaInfo').textContent = `Sea voyages so far: ${V.seaVoyages}`;
@@ -1883,7 +1918,7 @@ function renderActions(me){
       ${shown.some(id=>bonusOpts(id).length)?`<div style="margin-top:8px"><b>Bonus +${Engine.BONUS_PTS}</b> <span class="note">(symbol must match)</span></div>${shown.filter(id=>bonusOpts(id).length).map(id=>{ const b=bonusOpts(id)[0], on=rvSel.bonus[id]===b, can=on||used(b)<me.hand[b];
         return `<label class="rv ${can?'':'off'}"><input type="checkbox" data-bn="${id}" data-card="${b}" ${on?'checked':''} ${can?'':'disabled'}> ${CARD[b].icon} ${CARD[b].name} with ${esc(Engine.goalName(id))}</label>`; }).join('')}`:''}
       <div class="note" style="margin:6px 0">Held-back treasures stay secret and only score if the expedition comes back here.</div>
-      <button class="primary" id="rvGo" style="width:100%">Done</button>`;
+      <button class="primary" id="rvGo" style="width:100%">${(()=>{ const parts=[]; const n=R.site.filter(id=>!rvSel.hold.has(id)).length; if(n) parts.push('reveal '+n); if(rvSel.detour) parts.push('Detour to '+esc(SITE[GOAL[rvSel.detour].site].name)+' (+'+GOAL[rvSel.detour].value+')'); const nb=Object.keys(rvSel.bonus).length; if(nb) parts.push(nb+' Bonus'); return parts.length ? 'Done: '+parts.join(', ') : (R.detour.length ? 'Done — no Detour used' : 'Done'); })()}</button>`;
     A.querySelectorAll('[data-show]').forEach(c=>c.onchange=()=>{ c.checked?rvSel.hold.delete(c.dataset.show):rvSel.hold.add(c.dataset.show); render(); });
     A.querySelectorAll('[data-dt]').forEach(c=>c.onchange=()=>{ rvSel.detour=c.dataset.dt||null; render(); });
     A.querySelectorAll('[data-bn]').forEach(c=>c.onchange=()=>{ if(c.checked) rvSel.bonus[c.dataset.bn]=c.dataset.card; else delete rvSel.bonus[c.dataset.bn]; render(); });
@@ -1921,6 +1956,28 @@ function renderActions(me){
     return;
   }
   A.innerHTML = V.phase==='over' ? '<div class="note" style="margin-top:0">The expedition is over.</div>' : `<div class="note" style="margin-top:0">${esc($('banner').textContent)}</div>`;
+}
+// special cards: when can they be used right now?
+function usableNow(c, me){
+  if(c==='detour' || c.startsWith('bonus_')){ const R=V.phase==='reveal' && V.reveal.mine; if(!R) return false;
+    return c==='detour' ? R.detour.length>0 : R.site.some(id=>CARD[c].bonus===GOAL[id].sym) || R.detour.some(id=>CARD[c].bonus===GOAL[id].sym); }
+  if(c==='presson') return V.phase==='move' && V.move.asked;
+  if(c==='hex') return V.phase==='bid' && isMyTurn() && V.bid.opened !== undefined;
+  if(c==='final') return V.phase==='bid' && isMyTurn();
+  return false;
+}
+const WHEN = { detour:'Detour is used when the expedition stops next to a site you hold a treasure for (by land, river or lake — not sea): the treasure window then lists it. ',
+  presson:'Press On is offered when the expedition is about to stop and an onward path of the same kind exists. ',
+  hex:'Hex: on your bidding turn, use "🪬 Hex a player…" in the bidding panel. ', final:'Final Word: tick it in the bidding panel when your pot reaches 4+. ' };
+function useCard(c, me){
+  if(usableNow(c, me)){
+    if(c==='detour'){ const R=V.reveal.mine; if(rvSel && !rvSel.detour) rvSel.detour = R.detour.slice().sort((a,b)=>GOAL[b].value-GOAL[a].value)[0]; render(); toast('Detour selected in the panel — press Done to use it', true); return; }
+    if(c==='presson'){ send({type:'presson'}); return; }
+    if(c==='hex'){ hexOpen=true; render(); return; }
+    toast(CARD[c].text, true); return;
+  }
+  const why = c.startsWith('bonus_') ? CARD[c].text+' It can be played in the treasure window when you reveal a matching treasure. ' : (WHEN[c]||'')+CARD[c].text;
+  toast((V.phase==='reveal' && c==='detour' ? 'No treasure of yours is next to this site right now. ' : 'Not usable right now. ') + why, true);
 }
 function renderSupply(){
   const storm = V.phase==='event' && V.event.pid===V.me && V.event.card==='storm';

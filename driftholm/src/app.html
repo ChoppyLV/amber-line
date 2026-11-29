@@ -477,7 +477,7 @@ function openBank(){
     $('bGive').querySelectorAll('.rcard:not(.off)').forEach(d=>d.onclick=()=>{ give=d.dataset.r; if(get===give) get=null; draw(); });
     $('bGet').querySelectorAll('.rcard:not(.off)').forEach(d=>d.onclick=()=>{ get=d.dataset.r; draw(); });
     $('bCancel').onclick=closeModal;
-    $('bDo').onclick=()=>{ send({type:'bankTrade', give, get}); closeModal(); };
+    $('bDo').onclick=()=>{ closeModal(); send({type:'bankTrade', give, get}); };
   };
   openModal('bank',''); draw();
 }
