@@ -177,5 +177,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#5a4632 0,#1d1712 70%)",
       "accent": "#e8c22a"
     }
+  },
+  {
+    "id": "checkers",
+    "folder": "games/checkers",
+    "title": "Russian Checkers",
+    "blurb": "Shashki: compulsory captures, men take backwards, flying kings.",
+    "players": "2 players",
+    "prefix": "checkers-v1-",
+    "storage": "checkers",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#7a4f2e 0,#1a130e 70%)",
+      "accent": "#ecd9b6"
+    }
   }
 ]

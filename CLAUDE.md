@@ -118,6 +118,11 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - Turn: `roll` (seeded die), then `move {pawn}` from `g.moves`. 6 = bring out (compulsory when possible) and roll again; no pawn on the track → up to 3 tries; a pawn on its start square must move on while the yard isn't empty; no landing on own pawns; landing on another pawn sends it to its yard; lane needs the exact count and no jumping over own pawns. Options: `capture: must`, `finish: all` (play for every place; default: first home wins, others ranked by pawns home/progress).
 - Bot: capture > bring out > enter the lane > flee a threatened square, avoids stopping 1–6 in front of opponents. Page: SVG cross board via `BoardUI` (pan/zoom, legend), glowing movable pawns + dashed targets, die in the info box. Tests: 300 bot games (2–4 players, all options; no two pawns on a square, positions in range) + unit tests (opposite seats, 3 tries, 6 brings out + extra roll, start-square rule, must bring out, capture, own pawn block, compulsory capture, lane exact/no jumping, win).
 
+### Russian checkers (`games/checkers/`, 2)
+- 8 × 8, dark squares, cells `'w'/'b'` (men) and `'W'/'B'` (kings); white moves first, colour drawn at random (`g.white` = seat). `legalMoves(cells, colour)` → full moves `{path, caps}`: captures compulsory (any sequence, not the longest), men capture backwards, Turkish strike (jumped pieces stay until the move ends, can't be jumped twice), flying kings land anywhere beyond (must pick a landing that continues if one does), a man crowned mid-capture continues as a king. Action `move {path}` must equal a legal path; `resign`.
+- End: no legal move = loss; draw after 30 plies of king-only moves without a capture, or 400 plies.
+- Bot: negamax with alpha-beta (`Bot.CFG.depth` 3; tests 2), material (king 2.5) + advancement + centre. Page: SVG board (flipped for black), click a piece then each landing square; legal pieces pulse, targets shown. Tests: 300 bot games (pieces only on dark squares, never come back, removed = captured, men on the far row crowned) + unit tests (setup, compulsory capture, backward capture, forward-only men, multi-jump continuation, free choice of sequence, flying king capture/landing/continuation, crowning mid-capture, no double jumps, blocked = loss, capture enforced in act).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -145,6 +150,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, classics 1: **Russian checkers** (flying kings, men capture backwards, compulsory captures): engine, look-ahead bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, game 8: **Ludo** ("Не сердись", 2–4; compulsory captures and play-for-all-places as options): engine, bot, SVG board page; new `shared/board.js` (grid helpers for the classics) and `shared/boardui.js` (persistent pan/zoom board + on-board legend). 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, game 7: **Preferans** (3, Sochi rules; pool size as a lobby option): bidding with misère, talon + discard + contract, whist / open whist, raspasy, pulka/mountain/whists scoring and settlement; engine, bot, page (bid grid, score sheet), 300 bot games + scoring unit tests.
 - 2026-11-30: Traditional games, game 6b: **Spades** (4, partners; game to 500 or 300): engine, bot, page (bid buttons, team panel, trick table), 300 bot games + scoring/rule unit tests.
