@@ -139,7 +139,7 @@ function otherTurn(g, id) {
   E.act(g, 'p0', { type: 'roll' });
   check('bankrupt: with something to mortgage you get a debt first', g.debts.length === 1 && !g.players[0].bankrupt);
   E.act(g, 'p0', { type: 'bankrupt' });
-  check('bankrupt: cash to the creditor, property back to the bank', g.players[0].bankrupt && g.players[1].cash === 1600 && g.props[1].owner === null && g.turn === 1);
+  check('bankrupt to a player: cash and property go to the creditor', g.players[0].bankrupt && g.players[1].cash === 1600 && g.props[1].owner === 1 && g.turn === 1);
   const t = game(2); t.players[0].cash = 50; t.players[0].pos = 2; rollIs(t, 1, 1);
   E.act(t, 'p0', { type: 'roll' });
   check('bankrupt: the last player standing wins', t.phase === 'over' && t.winner === 'p1');
@@ -208,10 +208,10 @@ const BROWN = D.groupSquares('brown'), SKY = D.groupSquares('sky');
   E.act(g, 'p0', { type: 'mortgage', sq: 1 });
   E.act(g, 'p0', { type: 'payDebt' });
   check('debt: mortgage then pay', !g.debts.length && g.players[0].cash === 20 + 30 - 25 && g.players[1].cash === 1525);
-  const b = game(3); own(b, 1, 0); b.players[0].cash = 10; own(b, 39, 1, { houses: 3 }); own(b, 37, 1); b.players[0].pos = 35; rollIs(b, 2, 2);
+  const b = game(3); own(b, 1, 0); b.players[0].cash = 10; b.players[0].pos = 2; rollIs(b, 1, 1);   // income tax 200 to the bank
   E.act(b, 'p0', { type: 'roll' });
   E.act(b, 'p0', { type: 'bankrupt' });
-  check('bankrupt: property goes to the bank and is auctioned', b.players[0].bankrupt && b.auction && b.auction.sq === 1 && b.props[1].owner === null);
+  check('bankrupt to the bank: property is auctioned', b.players[0].bankrupt && b.auction && b.auction.sq === 1 && b.props[1].owner === null);
 }
 { // housing shortage → a house is auctioned among those who could build
   const g = game(2); setOwner(g, 0, BROWN); setOwner(g, 1, SKY); g.houses = 1;
@@ -221,5 +221,46 @@ const BROWN = D.groupSquares('brown'), SKY = D.groupSquares('sky');
   check('shortage: the winner pays and places the house', g.houseRight === 1 && E.actors(g).join() === 'p1' && g.players[1].cash === 1440);
   E.act(g, 'p1', { type: 'build', sq: 6 });
   check('shortage: placed at no further cost', g.props[6].houses === 1 && g.houses === 0 && g.players[1].cash === 1440 && g.houseRight === null);
+}
+// ---------------- milestone 3: trading, bankruptcy to players ----------------
+{
+  const g = game(3); own(g, 1, 0); own(g, 3, 1); own(g, 6, 1); g.players[1].jailCards = ['fortune']; g.decks.fortune = g.decks.fortune.filter(x => D.CARDS.fortune[x].t !== 'jailfree');
+  const offer = (from, a) => E.act(g, 'p' + from, Object.assign({ type: 'offerTrade' }, a));
+  check('trade: not someone else\'s property', throws(() => offer(0, { to: 1, give: { props: [3] }, get: {} })));
+  check('trade: not more cash than you have', throws(() => offer(0, { to: 1, give: { cash: 9999 }, get: { props: [3] } })));
+  check('trade: not with yourself, not empty', throws(() => offer(0, { to: 0, give: { cash: 10 }, get: {} })) && throws(() => offer(0, { to: 1, give: {}, get: {} })));
+  offer(0, { to: 1, give: { props: [1], cash: 100 }, get: { props: [3], jail: 1 } });
+  check('trade: the receiver must answer first', E.actors(g).join() === 'p1' && throws(() => E.act(g, 'p0', { type: 'roll' })));
+  E.act(g, 'p1', { type: 'counterTrade', give: { props: [3], jail: 1 }, get: { props: [1], cash: 150 } });
+  check('trade: a counter-offer goes back to the proposer', g.trade.from === 1 && g.trade.to === 0 && E.actors(g).join() === 'p0');
+  E.act(g, 'p0', { type: 'acceptTrade' });
+  check('trade: accepted → property, cash and jail card change hands', g.props[1].owner === 1 && g.props[3].owner === 0 && g.players[0].cash === 1350 && g.players[1].cash === 1650 && g.players[0].jailCards.length === 1 && !g.trade);
+  offer(0, { to: 1, give: { cash: 10 }, get: { props: [6] } });
+  E.act(g, 'p1', { type: 'declineTrade' });
+  check('trade: declined → nothing changes', g.props[6].owner === 1 && g.players[0].cash === 1350 && !g.trade);
+  const h = game(2); own(h, 1, 0); own(h, 3, 0, { houses: 1 }); h.props[1].houses = 1; own(h, 5, 1);
+  check('trade: no trading streets of a group with buildings', throws(() => E.act(h, 'p0', { type: 'offerTrade', to: 1, give: { props: [1] }, get: { props: [5] } })));
+  const m = game(2); own(m, 5, 0, { mortgaged: true });
+  E.act(m, 'p0', { type: 'offerTrade', to: 1, give: { props: [5] }, get: { cash: 50 } }); E.act(m, 'p1', { type: 'acceptTrade' });
+  check('trade: a mortgaged property costs the receiver 10% of the mortgage', m.props[5].owner === 1 && m.props[5].mortgaged && m.players[1].cash === 1500 - 50 - 10);
+}
+{ // bankruptcy to a player: everything goes over, mortgaged with the 10% fee
+  const g = game(3); own(g, 1, 0, { mortgaged: true }); own(g, 5, 0); g.players[0].jailCards = ['townhall']; g.decks.townhall = g.decks.townhall.filter(x => D.CARDS.townhall[x].t !== 'jailfree');
+  g.players[0].cash = 10; own(g, 39, 1, { houses: 5 }); own(g, 37, 1); g.players[0].pos = 35; rollIs(g, 2, 2);
+  E.act(g, 'p0', { type: 'roll' });
+  E.act(g, 'p0', { type: 'bankrupt' });
+  check('bankrupt to a player: property (mortgaged too) and jail cards go over, 10% fee paid', g.props[1].owner === 1 && g.props[1].mortgaged && g.props[5].owner === 1 && g.players[1].jailCards.length === 1 && g.players[1].cash === 1500 + 10 - 3, g.players[1].cash);
+}
+{ // bots and trades
+  const B = T.B;
+  const g = game(2); g.players.forEach(p => p.bot = true); own(g, 1, 0); own(g, 3, 1);
+  E.act(g, 'p0', { type: 'offerTrade', to: 1, give: { cash: 10 }, get: { props: [3] } });
+  check('bot: never hands over a set-completing street for almost nothing', B.next(g, 'p1').type === 'declineTrade');
+  E.act(g, 'p1', { type: 'declineTrade' });
+  E.act(g, 'p0', { type: 'offerTrade', to: 1, give: { cash: 500 }, get: { props: [3] } });
+  check('bot: accepts a generous offer', B.next(g, 'p1').type === 'acceptTrade');
+  const p = game(2); own(p, 1, 0); own(p, 3, 1); p.step = 'done'; p.players[0].cash = 1500; B.CFG.alwaysTrade = true;
+  const a = B.next(p, 'p0');
+  check('bot: proposes a trade to complete a set', a.type === 'offerTrade' && a.get.props.includes(3) && a.give.cash > 60, a);
 }
 T.done();

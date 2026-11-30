@@ -85,6 +85,56 @@ function propCard(sq) {
   else table = `<div class="tband" style="background:#556">⚡ ${esc(s.name)}</div><table class="trent"><tr><td>One utility owned</td><td>4 × dice</td></tr><tr><td>Both utilities owned</td><td>10 × dice</td></tr></table><p class="note" style="margin:0">Price ${s.price} · mortgage ${s.price / 2}</p>`;
   return table + own;
 }
+// ---------------- trading ----------------
+// the trade builder (a docked sheet): tb = { to, give: Set, get: Set, giveCash, getCash, giveJail, getJail, counter }
+let tb = null;
+const myIdx = () => V.players.findIndex(p => p.id === V.me);
+const tradable = pi => Engine.ownedBy(V, pi).filter(sq => !TSQ[sq].group || !TD.groupSquares(TSQ[sq].group).some(q => V.props[q].houses));
+function openTrade(prefill) {
+  const mi = myIdx(), others = V.players.map((p, i) => i).filter(i => i !== mi && !V.players[i].bankrupt);
+  tb = prefill || { to: others[0], give: new Set(), get: new Set(), giveCash: 0, getCash: 0, giveJail: 0, getJail: 0, counter: false };
+  drawTrade();
+}
+function sideHtml(pi, set, cashKey, jailKey, mine) {
+  const p = V.players[pi], props = tradable(pi);
+  const rows = props.map(sq => { const s = TSQ[sq], col = s.group ? TD.GROUPS[s.group].colour : '#556'; return `<label class="ttrow"><input type="checkbox" data-side="${mine ? 'give' : 'get'}" value="${sq}" ${set.has(sq) ? 'checked' : ''}><i style="background:${col}"></i>${esc(s.name)}${V.props[sq].mortgaged ? ' <small>(mortgaged)</small>' : ''}</label>`; }).join('') || '<span class="note" style="margin:0">No tradable property</span>';
+  return `<div class="ttside"><h4>${mine ? 'You give' : esc(p.name) + ' gives'}</h4>${rows}
+    <label class="ttrow">Cash <input type="number" min="0" max="${p.cash}" value="${tb[cashKey]}" data-num="${cashKey}"> <small>of ${p.cash}</small></label>
+    ${p.jailCards ? `<label class="ttrow">Jail cards <input type="number" min="0" max="${p.jailCards}" value="${tb[jailKey]}" data-num="${jailKey}"></label>` : ''}</div>`;
+}
+function drawTrade() {
+  const mi = myIdx(), others = V.players.map((p, i) => i).filter(i => i !== mi && !V.players[i].bankrupt);
+  const give = { props: [...tb.give], cash: tb.giveCash, jail: tb.giveJail }, get = { props: [...tb.get], cash: tb.getCash, jail: tb.getJail };
+  const err = Engine.tradeError(V, mi, tb.to, Engine.cleanSide(give), Engine.cleanSide(get));
+  openModal('trade', `<h3>${tb.counter ? 'Counter-offer to' : 'Trade with'} ${tb.counter ? esc(V.players[tb.to].name) : ''}</h3>
+    ${tb.counter ? '' : `<div class="ttwho">${others.map(i => `<button data-to="${i}" class="${i === tb.to ? 'on' : ''}" style="border-color:${pcol(i)}">${esc(V.players[i].name)}</button>`).join('')}</div>`}
+    <div class="ttcols">${sideHtml(mi, tb.give, 'giveCash', 'giveJail', true)}${sideHtml(tb.to, tb.get, 'getCash', 'getJail', false)}</div>
+    <div class="ttsum">You give: <b>${esc(sumText(give))}</b><br>You get: <b>${esc(sumText(get))}</b></div>
+    ${err ? `<div class="note" style="margin:0;color:#ff8a7a">${esc(err)}</div>` : ''}
+    <div class="row2" style="margin-top:8px"><button class="primary" id="ttSend" ${err ? 'disabled' : ''}>${tb.counter ? 'Send counter-offer' : 'Send offer'}</button><button id="ttCancel">Cancel</button></div>`);
+  const box = $('modalBox');
+  box.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { tb.to = +b.dataset.to; tb.get = new Set(); tb.getCash = 0; tb.getJail = 0; drawTrade(); });
+  box.querySelectorAll('[data-side]').forEach(c => c.onchange = () => { const s = tb[c.dataset.side]; if (c.checked) s.add(+c.value); else s.delete(+c.value); drawTrade(); });
+  box.querySelectorAll('[data-num]').forEach(i => i.onchange = () => { tb[i.dataset.num] = Math.max(0, Math.floor(+i.value || 0)); drawTrade(); });
+  $('ttCancel').onclick = () => { tb = null; closeModal(); };
+  $('ttSend').onclick = () => { const a = tb.counter ? { type: 'counterTrade', give, get } : { type: 'offerTrade', to: tb.to, give, get }; tb = null; closeModal(); send(a); };
+}
+const sumText = s => [...s.props.map(sq => TSQ[sq].name), s.cash ? s.cash + ' cash' : '', s.jail ? s.jail + ' jail card' + (s.jail > 1 ? 's' : '') : ''].filter(Boolean).join(', ') || 'nothing';
+// an offer waiting for an answer: the receiver sees what they give and get
+function tradePanel(V) {
+  const T = V.trade, mi = myIdx(), from = V.players[T.from], to = V.players[T.to];
+  if (T.to !== mi) return `<div class="tauc">🤝 ${esc(from.name)} → ${esc(to.name)}: <br>${esc(from.name)} gives <b>${esc(sumText(T.give))}</b><br>${esc(to.name)} gives <b>${esc(sumText(T.get))}</b><br><small>Waiting for ${esc(to.name)}…</small></div>`;
+  return `<div class="ttoffer"><b>${esc(from.name)}</b> offers you a trade${T.counters ? ' (counter-offer)' : ''}:
+    <div class="ttgive">You give: <b>${esc(sumText(T.get))}</b></div><div class="ttget">You get: <b>${esc(sumText(T.give))}</b></div></div>
+    <div class="row2"><button class="primary" id="ttAccept">Accept</button><button id="ttDecline">Decline</button></div><button id="ttCounter">Counter-offer…</button>`;
+}
+function wireTradePanel(V) {
+  if (!$('ttAccept')) return;
+  const T = V.trade;
+  $('ttAccept').onclick = () => send({ type: 'acceptTrade' });
+  $('ttDecline').onclick = () => send({ type: 'declineTrade' });
+  $('ttCounter').onclick = () => openTrade({ to: T.from, give: new Set(T.get.props), get: new Set(T.give.props), giveCash: T.get.cash, getCash: T.give.cash, giveJail: T.get.jail, getJail: T.give.jail, counter: true });
+}
 // the auction panel, visible to everybody; the bidder gets quick bid buttons
 let aucSeq = -1, aucAmount = 0;
 function auctionPanel(V) {
@@ -109,7 +159,7 @@ function showProp(sq) { openModal('prop', `<div class="tprop">${propCard(sq)}</d
 const GAME = {
   sandboxBots: 3,
   botMs: 700,
-  sheets: ['prop'],
+  sheets: ['prop', 'trade'],
   rules: `<p><b>Goal:</b> be the richest when the round limit is reached — or the last player who isn't bankrupt.</p>
   <p><b>Your turn:</b> roll two dice and move. Passing <b>Start</b> pays 200. On an unowned street, harbour or utility you may <b>buy</b> it. On someone else's you pay <b>rent</b>: streets as on their card (double when one player owns the whole colour group), harbours 25 / 50 / 100 / 200 for 1–4 owned, utilities 4 × the dice (10 × with both). Taxes go to the bank. Fortune and Town Hall squares draw a card.</p>
   <p><b>Doubles:</b> roll again. A third double in a row sends you to jail.</p>
@@ -117,7 +167,8 @@ const GAME = {
   <p><b>Building:</b> own a whole colour group with nothing mortgaged and you may build houses on your turn, evenly (no street gets a second house before every street of the group has one), up to 4 houses, then a hotel. The bank has only 32 houses and 12 hotels; when fewer houses are left than players who want to build, a house is auctioned. Buildings sell back at half price (evenly).</p>
   <p><b>Mortgages:</b> mortgage a property for half its price (sell the buildings of its group first); no rent is paid on it. Paying it off costs the mortgage + 10%.</p>
   <p><b>Auctions:</b> property nobody buys is auctioned to everyone: in turn, bid more or pass (passing = out). The last bidder wins.</p>
-  <p><b>Can't pay?</b> Sell buildings and mortgage until you can. If that isn't enough you're bankrupt: your cash goes to whoever you owe, your property to the bank, which auctions it — you're out.</p>
+  <p><b>Trading:</b> on your turn (and while raising money) press <b>Trade</b>: pick a player, tick properties on both sides, add cash or get-out-of-jail cards, send. They accept, decline or make a counter-offer. Streets of a group with buildings can't be traded — sell the buildings first. Whoever receives a mortgaged property pays the bank 10% of the mortgage at once.</p>
+  <p><b>Can't pay?</b> Sell buildings, mortgage or trade until you can. If that isn't enough you're bankrupt: if you owe a player, they get everything you have (paying 10% on mortgaged property); if you owe the bank, your property is auctioned — you're out.</p>
   <p>Click any square to see its card.</p>`,
   resultCols: [['Place', r => r.place], ['Net worth', r => r.score], ['', r => esc(r.detail || '')]],
   playerScore: p => p.bankrupt ? '✗' : p.cash,
@@ -128,6 +179,7 @@ const GAME = {
   banner(V) {
     if (V.phase !== 'play') return { text: '' };
     const me = V.players[V.turn];
+    if (V.trade) return isMine() ? { text: `${V.players[V.trade.from].name} offers you a trade`, mine: true } : { text: `Waiting for ${V.players[V.trade.to].name} to answer a trade…` };
     if (V.debts.length) { const d = V.debts[0]; return isMine() ? { text: `You owe ${d.amount}: sell or mortgage, then pay`, mine: true } : { text: `${V.players[d.pi].name} must raise ${d.amount}…` }; }
     if (V.auction) return isMine() ? { text: `Auction: bid more than ${V.auction.bid} or pass`, mine: true } : { text: `Auction — ${V.players[V.auction.in[V.auction.idx]].name} is bidding…` };
     if (V.houseRight !== null) return isMine() ? { text: 'Place the house you won: click + on a street', mine: true } : { text: `${V.players[V.houseRight].name} places a house…` };
@@ -174,11 +226,13 @@ const GAME = {
     el.querySelectorAll('[data-m]').forEach(e => e.onclick = () => send({ type: e.dataset.m, sq: +e.dataset.sq }));
   },
   actions(V, el) {
+    if (V.trade) { el.innerHTML = tradePanel(V); wireTradePanel(V); return; }
     if (V.auction) { el.innerHTML = auctionPanel(V); wireAuction(V); return; }
     if (V.debts.length && isMine()) {
       const d = V.debts[0], me = V.players[d.pi], to = d.to === 'bank' ? 'the bank' : d.to === 'pot' ? 'the parking pot' : V.players[d.to].name;
       el.innerHTML = `<div class="tdebt">You owe <b>${d.amount}</b> to ${esc(to)}${d.why ? ` (${esc(d.why)})` : ''}. You have <b>${me.cash}</b>.<br><small>Sell buildings (−) or mortgage (M) in your portfolio below, then pay.</small></div>
-        <button class="primary" id="tPayDebt" ${me.cash >= d.amount ? '' : 'disabled'}>Pay ${d.amount}</button><button id="tBankrupt">Declare bankruptcy</button>`;
+        <button class="primary" id="tPayDebt" ${me.cash >= d.amount ? '' : 'disabled'}>Pay ${d.amount}</button><button id="tTrade">🤝 Trade to raise money</button><button id="tBankrupt">Declare bankruptcy</button>`;
+      $('tTrade').onclick = () => openTrade(null);
       $('tPayDebt').onclick = () => send({ type: 'payDebt' });
       $('tBankrupt').onclick = () => { if ($('tBankrupt').dataset.sure) send({ type: 'bankrupt' }); else { $('tBankrupt').dataset.sure = 1; $('tBankrupt').textContent = 'Click again: give up everything'; } };
       return;
@@ -194,7 +248,9 @@ const GAME = {
       const s = TSQ[V.buySq];
       h += `<div class="tbuy">${propCard(V.buySq)}</div><div class="row2"><button class="primary" id="tBuy" ${me.cash >= s.price ? '' : 'disabled'}>Buy for ${s.price}</button><button id="tDecline">Leave it</button></div>`;
     } else h += '<button class="primary" id="tEnd">End turn</button>';
+    if (V.step !== 'buy') h += `<button id="tTrade" ${V.offers >= Engine.MAX_OFFERS ? 'disabled title="No more offers this turn"' : ''}>🤝 Trade</button>`;
     el.innerHTML = h;
+    if ($('tTrade')) $('tTrade').onclick = () => openTrade(null);
     const on = (id, a) => { if ($(id)) $(id).onclick = () => send(a); };
     on('tRoll', { type: 'roll' }); on('tPay', { type: 'payJail' }); on('tCard', { type: 'useCard' }); on('tBuy', { type: 'buy' }); on('tDecline', { type: 'decline' }); on('tEnd', { type: 'end' });
   },
