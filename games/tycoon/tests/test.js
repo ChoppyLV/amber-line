@@ -41,7 +41,7 @@ function onEnd(g) {
   return null;
 }
 const stats = { builds: 0, auctions: 0, debts: 0, bankrupt: 0, houseAuctions: 0 };
-T.sims({ n: 300, sizes: [2, 3, 4, 5, 6], options: [{ rounds: 30 }, { rounds: 20 }, { rounds: 0 }, { rounds: 30, auctions: 'off' }], invariant: (g, s) => {
+T.sims({ n: 300, sizes: [2, 3, 4, 5, 6], options: [{ rounds: 30 }, { rounds: 20 }, { rounds: 0 }, { rounds: 30, auctions: 'off' }, { rounds: 30, parking: 'pot', salary: 'double' }, { rounds: 20, cash: 1000 }, { rounds: 20, cash: 2000, parking: 'pot' }], invariant: (g, s) => {
   if (s === 1) { g._a = 0; g._d = 0; }
   if (g.auction && !g._a) { stats.auctions++; if (g.auction.kind === 'house') stats.houseAuctions++; }
   if (g.debts.length && !g._d) stats.debts++;
@@ -262,5 +262,31 @@ const BROWN = D.groupSquares('brown'), SKY = D.groupSquares('sky');
   const p = game(2); own(p, 1, 0); own(p, 3, 1); p.step = 'done'; p.players[0].cash = 1500; B.CFG.alwaysTrade = true;
   const a = B.next(p, 'p0');
   check('bot: proposes a trade to complete a set', a.type === 'offerTrade' && a.get.props.includes(3) && a.give.cash > 60, a);
+}
+// ---------------- milestone 4: lobby options ----------------
+{
+  const g = game(2, { cash: 1000 });
+  check('option: starting cash', g.players.every(p => p.cash === 1000) && g.bank === E.BANK - 2000);
+  const j = game(2, { parking: 'pot' }); j.players[0].pos = 1; rollIs(j, 1, 2);
+  E.act(j, 'p0', { type: 'roll' });
+  check('jackpot: taxes go to the pot', j.pot === 200 && j.bank === E.BANK - 3000);
+  E.act(j, 'p0', { type: 'end' }); j.players[1].pos = 15; rollIs(j, 2, 3);
+  E.act(j, 'p1', { type: 'roll' });
+  check('jackpot: Free parking collects the pot', j.pot === 0 && j.players[1].cash === 1700 && j.stats.pot === 200);
+  const n = game(2); n.players[0].pos = 1; rollIs(n, 1, 2); E.act(n, 'p0', { type: 'roll' });
+  check('jackpot off: taxes to the bank', n.pot === 0);
+  const d = game(2, { salary: 'double' }); d.players[0].pos = 35; rollIs(d, 2, 3);
+  E.act(d, 'p0', { type: 'roll' });
+  check('double salary: landing exactly on Start pays 400', d.players[0].pos === 0 && d.players[0].cash === 1900);
+  const s = game(2, { salary: 'double' }); s.players[0].pos = 35; rollIs(s, 3, 4); E.act(s, 'p0', { type: 'roll' });
+  check('double salary: passing Start still pays 200', s.players[0].cash >= 1700 - 200 && s.players[0].cash <= 1700 + 200 && s.players[0].pos === 2);
+  const tl = game(2, { time: 60 });
+  check('time limit: only the host ends it, only in a timed game', throws(() => E.act(tl, 'p1', { type: 'timeUp' })) && throws(() => E.act(game(2), 'p0', { type: 'timeUp' })));
+  E.act(tl, 'p0', { type: 'timeUp' });
+  check('time limit: the turn in progress is finished first', tl.phase === 'play' && tl.timeUp);
+  rollIs(tl, 1, 2); E.act(tl, 'p0', { type: 'roll' }); otherTurn(tl, 'p0');
+  check('time limit: then the richest wins', tl.phase === 'over' && tl.results.length === 2);
+  const st = game(2); own(st, 1, 0); own(st, 3, 1); E.act(st, 'p0', { type: 'offerTrade', to: 1, give: { cash: 400 }, get: { props: [3] } }); E.act(st, 'p1', { type: 'acceptTrade' });
+  check('stats: trades and completed sets are counted', st.stats.trades === 1 && st.stats.tradeCash === 400 && st.stats.sets.brown === 1);
 }
 T.done();

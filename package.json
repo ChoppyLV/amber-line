@@ -18,7 +18,8 @@
     "test:replay": "node tests/replay.test.js",
     "analyze": "node tools/analyze.js",
     "build:games": "node shared/build-game.js",
-    "test:games": "node tests/games.test.js"
+    "test:games": "node tests/games.test.js",
+    "report:tycoon": "node games/tycoon/tests/report.js"
   },
   "dependencies": {
     "peerjs": "1.5.4",

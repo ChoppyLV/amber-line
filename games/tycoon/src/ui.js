@@ -4,6 +4,21 @@
 const TD = Engine.D, TSQ = TD.SQUARES, CORNER = 120, CELL = 80, BSZ = 2 * CORNER + 9 * CELL;
 const ICON = { go: '➜', jail: '⛓', park: '🅿', gojail: '👮', tax: '💰', harbour: '⚓', utility: '⚡', card: '?' };
 let seenDice = '';
+// time limit: the host's page keeps the clock (G.clockStart, saved with the game) and sends timeUp when it runs out
+setInterval(() => {
+  if (typeof NET === 'undefined' || NET.role !== 'host' || !G || G.phase !== 'play' || !G.options.time) return;
+  if (!G.clockStart) { G.clockStart = Date.now(); hostBroadcast(); return; }
+  if (!G.timeUp && Date.now() - G.clockStart >= G.options.time * 60000) { try { Engine.act(G, G.players[0].id, { type: 'timeUp' }); hostBroadcast(); } catch (e) { console.warn(e); } }
+}, 5000);
+function houseRules(V) {
+  const o = V.options, r = [];
+  if (o.cash && o.cash !== 1500) r.push(`start ${o.cash}`);
+  if (o.parking === 'pot') r.push('parking jackpot');
+  if (o.salary === 'double') r.push('400 on Start');
+  if (o.auctions === 'off') r.push('no auctions');
+  if (o.time) { const left = V.clockStart ? Math.max(0, Math.ceil((V.clockStart + o.time * 60000 - Date.now()) / 60000)) : o.time; r.push(V.timeUp ? 'time is up: last turn' : `${left} min left`); }
+  return r;
+}
 function sqRect(i) {
   const side = Math.floor(i / 10), k = i % 10;
   if (k === 0) return [[BSZ - CORNER, BSZ - CORNER], [0, BSZ - CORNER], [0, 0], [BSZ - CORNER, 0]][side].concat([CORNER, CORNER, 'c']);
@@ -65,6 +80,9 @@ function centreSvg(fresh) {
   o += `<g font-size="14" fill="#3a2e1e"><text x="${c}" y="${c + 205}" text-anchor="middle">▮ owner stripe in the player's colour · M = mortgaged · click a square for its card</text>`
     + `<rect x="${c - 230}" y="${c + 221}" width="13" height="13" rx="2" fill="#2e9e4f"/><text x="${c - 212}" y="${c + 233}">house</text><rect x="${c - 160}" y="${c + 221}" width="22" height="13" rx="2" fill="#c0281e"/><text x="${c - 133}" y="${c + 233}">hotel</text>`
     + `<text x="${c - 80}" y="${c + 233}">⚓ 25 / 50 / 100 / 200 · ⚡ 4× / 10× dice</text></g>`;
+  const hr = houseRules(V);
+  if (hr.length) o += `<text x="${c}" y="${c - 100}" text-anchor="middle" font-size="14" fill="#7a2b2b" font-weight="600">${esc(hr.join(' · '))}</text>`;
+  if (V.pot) o += `<text x="${CORNER / 2}" y="${CORNER - 8}" text-anchor="middle" font-size="13" font-weight="800" fill="#2e7d4a">💰 ${V.pot}</text>`;
   if (V.dice[0]) o += `<foreignObject x="${c - 120}" y="${c - 95}" width="240" height="110"><div xmlns="http://www.w3.org/1999/xhtml" class="tdice">${DiceUI.die(V.dice[0], { size: 56, roll: fresh })}${DiceUI.die(V.dice[1], { size: 56, roll: fresh })}<span>${esc(V.players[V.turn].name)}</span></div></foreignObject>`;
   if (V.card) o += `<foreignObject x="${c - 190}" y="${c + 40}" width="380" height="120"><div xmlns="http://www.w3.org/1999/xhtml" class="tcard ${V.card.deck}"><b>${V.card.deck === 'fortune' ? 'Fortune' : 'Town Hall'}</b> · ${esc(V.players[V.card.pi].name)}<br>${esc(V.card.text)}</div></foreignObject>`;
   return o;
@@ -169,6 +187,7 @@ const GAME = {
   <p><b>Auctions:</b> property nobody buys is auctioned to everyone: in turn, bid more or pass (passing = out). The last bidder wins.</p>
   <p><b>Trading:</b> on your turn (and while raising money) press <b>Trade</b>: pick a player, tick properties on both sides, add cash or get-out-of-jail cards, send. They accept, decline or make a counter-offer. Streets of a group with buildings can't be traded — sell the buildings first. Whoever receives a mortgaged property pays the bank 10% of the mortgage at once.</p>
   <p><b>Can't pay?</b> Sell buildings, mortgage or trade until you can. If that isn't enough you're bankrupt: if you owe a player, they get everything you have (paying 10% on mortgaged property); if you owe the bank, your property is auctioned — you're out.</p>
+  <p><b>House rules</b> (lobby options): starting cash; free-parking <b>jackpot</b> (taxes, fines and jail fees go to the middle, landing on Free parking collects them); auctions on/off; <b>400</b> for landing exactly on Start; game length in rounds, a time limit (the host's clock; the turn in progress is finished), or until one player is left.</p>
   <p>Click any square to see its card.</p>`,
   resultCols: [['Place', r => r.place], ['Net worth', r => r.score], ['', r => esc(r.detail || '')]],
   playerScore: p => p.bankrupt ? '✗' : p.cash,

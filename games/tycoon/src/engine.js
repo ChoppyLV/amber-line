@@ -17,8 +17,10 @@
 // Whoever receives a mortgaged property pays the bank 10% of its mortgage at once.
 // A player who can't pay may first sell, mortgage and trade; if that isn't enough they go bankrupt: owing a player,
 // everything (cash, property — mortgaged too, with the 10% rule — and jail cards) goes to that player; owing the bank,
-// the property is auctioned. The game ends when one player is left or after the
-// round limit (highest net worth wins).
+// the property is auctioned. The game ends when one player is left, after the
+// round limit, or when the host's time limit runs out (the host page sends `timeUp`) — then the highest net worth wins.
+// Lobby options (house rules): starting cash; free-parking jackpot (taxes and fees go to the pot, landing on Free
+// parking collects it); auctions on/off; double salary for landing exactly on Start; game length.
 // Money is conserved: the bank holds a fixed stock; every payment moves cash between bank, players and the pot.
 const Engine = (function () {
   'use strict';
@@ -27,13 +29,18 @@ const Engine = (function () {
   const MIN_PLAYERS = 2, MAX_PLAYERS = 6, BANK = 100000, JAIL = 10, JAIL_FEE = 50, SAFETY_ROUNDS = 200, HOUSES = 32, HOTELS = 12, MIN_BID = 10;
   const OPTIONS = [
     { key: 'rounds', label: 'Game length', values: [[30, '30 rounds', 'After 30 rounds the highest net worth wins'], [50, '50 rounds', 'A longer game'], [20, '20 rounds', 'A short game'], [0, 'Last player standing', 'Play until one player is left']], def: 30 },
+    { key: 'time', label: 'Time limit', values: [[0, 'None', 'No time limit'], [60, '60 minutes', 'When time is up, the turn in progress is finished and the richest wins'], [90, '90 minutes', ''], [120, '2 hours', '']], def: 0 },
+    { key: 'cash', label: 'Starting cash', values: [[1500, '1500', 'The usual amount'], [1000, '1000', 'Tighter money, faster bankruptcies'], [2000, '2000', 'More money, more building']], def: 1500 },
     { key: 'auctions', label: 'Auctions', values: [['on', 'On', 'Property nobody buys is auctioned to everyone'], ['off', 'Off', 'Property nobody buys stays with the bank']], def: 'on' },
+    { key: 'parking', label: 'Free parking', values: [['off', 'Nothing', 'Free parking is just a rest'], ['pot', 'Jackpot', 'Taxes and fees go to the middle; land on Free parking to collect them']], def: 'off' },
+    { key: 'salary', label: 'Start salary', values: [['single', '200', '200 every time you pass or land on Start'], ['double', '400 on landing', '400 if you land exactly on Start, 200 when you pass']], def: 'single' },
   ];
   const SQ = D.SQUARES;
 
   const newGame = options => C.base(OPTIONS, options, {
     props: {}, bank: BANK, pot: 0, houses: HOUSES, hotels: HOTELS, turn: 0, step: 'roll', dice: [0, 0], doubles: 0, round: 1, decks: {}, card: null,
-    buySq: -1, out: [], lastMove: null, events: [], debts: [], auction: null, auctionQueue: [], houseRight: null, trade: null, offers: 0,
+    buySq: -1, out: [], lastMove: null, events: [], debts: [], auction: null, auctionQueue: [], houseRight: null, trade: null, offers: 0, timeUp: false,
+    stats: { rent: 0, tax: 0, salary: 0, cardsIn: 0, cardsOut: 0, jail: 0, buildings: 0, auctions: 0, buys: 0, tradeCash: 0, trades: 0, pot: 0, sets: {} },
   });
   const addPlayer = (g, id, name, token, bot) => C.addPlayer(g, id, name, token, bot, MAX_PLAYERS, () => ({ cash: 0, pos: 0, inJail: false, jailTries: 0, jailCards: [], bankrupt: false }));
   const rematch = g => C.rematch(g, newGame, addPlayer);
@@ -63,6 +70,8 @@ const Engine = (function () {
   function liquidValue(g, pi) {
     return ownedBy(g, pi).reduce((s, sq) => { const pr = g.props[sq]; return s + pr.houses * houseCost(sq) / 2 + (pr.mortgaged ? 0 : SQ[sq].price / 2); }, 0);
   }
+  const feeTo = g => g.options.parking === 'pot' ? 'pot' : 'bank';   // taxes, fines, jail fees, repairs
+  const stat = (g, k, n) => { g.stats[k] += n; };
   const ev = (g, e) => { g.events.push(e); if (g.events.length > 30) g.events.shift(); };
 
   // ---------------- building rules ----------------
@@ -166,7 +175,7 @@ const Engine = (function () {
       g.auction = null;
       if (A.high !== null) {
         const w = g.players[A.high];
-        transfer(g, A.high, 'bank', A.bid);
+        transfer(g, A.high, 'bank', A.bid); stat(g, 'auctions', A.bid);
         if (A.kind === 'prop') { g.props[A.sq].owner = A.high; C.log(g, `${w.name} wins ${SQ[A.sq].name} for ${A.bid}.`); ev(g, { t: 'buy', pi: A.high, sq: A.sq }); }
         else { g.houseRight = A.high; C.log(g, `${w.name} wins the house for ${A.bid} and places it.`); if (!canBuildAnywhere(g, A.high)) g.houseRight = null; }
       } else {
@@ -186,10 +195,10 @@ const Engine = (function () {
     C.seedGame(g, seed);
     D.PROPS.forEach(sq => g.props[sq] = { owner: null, houses: 0, mortgaged: false });
     for (const d of ['fortune', 'townhall']) g.decks[d] = C.shuffle(g, D.CARDS[d].map((c, k) => k));
-    g.players.forEach((p, i) => transfer(g, 'bank', i, 1500));
+    g.players.forEach((p, i) => transfer(g, 'bank', i, g.options.cash || 1500));
     g.turn = C.randInt(g, g.players.length); g.first = g.turn;
     g.phase = 'play'; g.step = 'roll';
-    C.log(g, `${g.players[g.turn].name} starts. Everyone has 1500.`);
+    C.log(g, `${g.players[g.turn].name} starts. Everyone has ${g.options.cash || 1500}.`);
   }
   // who must act now: a debtor first, then an auction bidder, then the winner of a house auction, then the turn
   function actors(g) {
@@ -202,7 +211,11 @@ const Engine = (function () {
   }
   function moveTo(g, pi, to, collect) {
     const p = g.players[pi];
-    if (collect && to < p.pos) { transfer(g, 'bank', pi, 200); C.log(g, `${p.name} passes Start: +200.`); }
+    if (collect && to < p.pos) {
+      const pay = to === 0 && g.options.salary === 'double' ? 400 : 200;
+      transfer(g, 'bank', pi, pay); stat(g, 'salary', pay);
+      C.log(g, to === 0 ? `${p.name} lands on Start: +${pay}.` : `${p.name} passes Start: +${pay}.`);
+    }
     g.lastMove = { pi, from: p.pos, to };
     p.pos = to;
   }
@@ -219,7 +232,8 @@ const Engine = (function () {
     const p = g.players[pi], s = SQ[p.pos], diceTotal = g.dice[0] + g.dice[1];
     switch (s.kind) {
       case 'gojail': return sendToJail(g, pi);
-      case 'tax': return void charge(g, pi, 'bank', s.amount, s.name.toLowerCase());
+      case 'tax': stat(g, 'tax', s.amount); return void charge(g, pi, feeTo(g), s.amount, s.name.toLowerCase());
+      case 'park': if (g.pot > 0) { const n = g.pot; transfer(g, 'pot', pi, n); stat(g, 'pot', n); C.log(g, `${p.name} collects the parking jackpot: ${n}!`); ev(g, { t: 'pot', pi, amount: n }); } return;
       case 'card': return drawCard(g, pi, s.deck);
       case 'street': case 'harbour': case 'utility': {
         const o = owner(g, p.pos);
@@ -228,6 +242,7 @@ const Engine = (function () {
         if (g.props[p.pos].mortgaged) { C.log(g, `${s.name} is mortgaged: no rent.`); return; }
         const r = rent(g, p.pos, diceTotal, mod);
         ev(g, { t: 'rent', pi, to: o, amount: r, sq: p.pos });
+        stat(g, 'rent', r);
         return void charge(g, pi, o, r, `rent for ${s.name}`);
       }
     }
@@ -247,7 +262,7 @@ const Engine = (function () {
       }
       case 'back': { const from = p.pos; p.pos = (p.pos + 40 - c.n) % 40; g.lastMove = { pi, from, to: p.pos }; return resolve(g, pi); }
       case 'jail': return sendToJail(g, pi);
-      case 'cash': return c.amount > 0 ? void transfer(g, 'bank', pi, c.amount) : void charge(g, pi, 'bank', -c.amount, 'card');
+      case 'cash': if (c.amount > 0) { stat(g, 'cardsIn', c.amount); return void transfer(g, 'bank', pi, c.amount); } stat(g, 'cardsOut', -c.amount); return void charge(g, pi, feeTo(g), -c.amount, 'card');
       case 'each': {
         for (const j of active(g)) {
           if (j === pi || g.phase !== 'play' || p.bankrupt) continue;
@@ -258,7 +273,8 @@ const Engine = (function () {
       }
       case 'repairs': {
         let n = 0; ownedBy(g, pi).forEach(sq => { const h = g.props[sq].houses; n += h === 5 ? c.hotel : h * c.house; });
-        return void charge(g, pi, 'bank', n, 'repairs');
+        stat(g, 'cardsOut', n);
+        return void charge(g, pi, feeTo(g), n, 'repairs');
       }
     }
   }
@@ -272,7 +288,8 @@ const Engine = (function () {
     do { j = (j + 1) % n; if (j === g.first) g.round++; } while (g.players[j].bankrupt);
     g.turn = j; g.step = 'roll'; g.doubles = 0; g.card = null; g.buySq = -1; g.offers = 0;
     const limit = g.options.rounds || SAFETY_ROUNDS;
-    if (g.round > limit) { C.log(g, `Round ${limit} is over.`); finish(g); }
+    if (g.timeUp) { C.log(g, 'Time is up.'); finish(g); }
+    else if (g.round > limit) { C.log(g, `Round ${limit} is over.`); finish(g); }
   }
   function finish(g) {
     if (g.phase === 'over') return;
@@ -308,7 +325,7 @@ const Engine = (function () {
             const want = active(g).filter(j => canBuildAnywhere(g, j));
             if (want.length >= 2 && g.houses < want.length && g.options.auctions !== 'off' && g.noHouseAuction !== g.round + ':' + g.turn) { startAuction(g, { kind: 'house', min: cost, only: want }); return; }
           }
-          transfer(g, pi, 'bank', cost);
+          transfer(g, pi, 'bank', cost); stat(g, 'buildings', cost);
         }
         if (pr.houses === 4) { pr.houses = 5; g.houses += 4; g.hotels--; C.log(g, `${p.name} builds a hotel on ${s.name}.`); }
         else { pr.houses++; g.houses--; C.log(g, `${p.name} builds a house on ${s.name} (${pr.houses}).`); }
@@ -382,6 +399,7 @@ const Engine = (function () {
     const err = tradeError(g, T.from, T.to, T.give, T.get);
     if (err) { C.log(g, 'The trade no longer works: ' + err); return; }
     moveSide(g, T.from, T.to, T.give); moveSide(g, T.to, T.from, T.get);
+    stat(g, 'trades', 1); stat(g, 'tradeCash', T.give.cash + T.get.cash);
     C.log(g, `Trade: ${g.players[T.from].name} gives ${sideText(g, T.give)} — ${g.players[T.to].name} gives ${sideText(g, T.get)}.`);
     ev(g, { t: 'trade', from: T.from, to: T.to });
     // 10% on mortgaged property received
@@ -416,10 +434,21 @@ const Engine = (function () {
   }
   const TRADE = ['offerTrade', 'acceptTrade', 'declineTrade', 'counterTrade'];
 
+  function noteSets(g) { for (const grp of Object.keys(D.GROUPS)) if (g.stats.sets[grp] === undefined && groupOwner(g, grp) !== null) g.stats.sets[grp] = g.round; }
   function act(g, pid, a) {
+    actInner(g, pid, a);
+    if (g.phase === 'play' || g.phase === 'over') if (g.stats) noteSets(g);
+  }
+  function actInner(g, pid, a) {
     if (C.lobbyAct(g, pid, a, OPTIONS, MAX_PLAYERS, addPlayer)) return;
     if (g.phase !== 'play') throw new Error('The game is not running');
     const p = C.player(g, pid), pi = g.players.indexOf(p);
+    // the host's page sends this when the time limit runs out: the turn in progress is finished, then the game ends
+    if (a.type === 'timeUp') {
+      if (pi !== 0 || !g.options.time) throw new Error('Only the host ends a timed game');
+      if (!g.timeUp) { g.timeUp = true; C.log(g, 'Time is up: this is the last turn.'); }
+      g.seq++; return;
+    }
     if (!actors(g).includes(pid)) throw new Error(g.trade ? 'Waiting for an answer to a trade' : g.auction ? 'Wait for the auction' : g.debts.length ? 'Waiting for a player to pay' : 'Not your turn');
     if (g.trade) {   // the receiver answers
       if (!['acceptTrade', 'declineTrade', 'counterTrade'].includes(a.type)) throw new Error('Accept, decline or counter the trade offer first');
@@ -467,7 +496,8 @@ const Engine = (function () {
     switch (a.type) {
       case 'payJail': {
         if (!p.inJail || g.step !== 'roll') throw new Error('You are not in jail');
-        if (!transfer(g, pi, 'bank', JAIL_FEE)) throw new Error(`You need ${JAIL_FEE}`);
+        if (!transfer(g, pi, feeTo(g), JAIL_FEE)) throw new Error(`You need ${JAIL_FEE}`);
+        stat(g, 'jail', JAIL_FEE);
         p.inJail = false; p.jailTries = 0; C.log(g, `${p.name} pays ${JAIL_FEE} and leaves jail.`); break;
       }
       case 'useCard': {
@@ -488,7 +518,7 @@ const Engine = (function () {
             if (p.jailTries < 3) { C.log(g, `${p.name} rolls ${d[0]}-${d[1]} and stays in jail.`); g.step = 'done'; break; }
             C.log(g, `${p.name} rolls ${d[0]}-${d[1]}: third try — pays ${JAIL_FEE} and leaves jail.`);
             p.inJail = false; p.jailTries = 0;
-            charge(g, pi, 'bank', JAIL_FEE, 'jail');
+            stat(g, 'jail', JAIL_FEE); charge(g, pi, feeTo(g), JAIL_FEE, 'jail');
             if (p.bankrupt || g.phase !== 'play') break;
           }
           moveTo(g, pi, (p.pos + d[0] + d[1]) % 40, true);
@@ -509,7 +539,7 @@ const Engine = (function () {
         const sq = g.buySq, s = SQ[sq];
         if (a.type === 'buy') {
           if (!transfer(g, pi, 'bank', s.price)) throw new Error(`You need ${s.price}`);
-          g.props[sq].owner = pi; C.log(g, `${p.name} buys ${s.name} for ${s.price}.`); ev(g, { t: 'buy', pi, sq });
+          g.props[sq].owner = pi; stat(g, 'buys', s.price); C.log(g, `${p.name} buys ${s.name} for ${s.price}.`); ev(g, { t: 'buy', pi, sq });
         } else C.log(g, `${p.name} doesn't buy ${s.name}.`);
         g.buySq = -1; g.step = 'done'; afterMove(g, pi);
         if (a.type === 'decline' && g.options.auctions !== 'off') startAuction(g, { kind: 'prop', sq });
@@ -530,7 +560,7 @@ const Engine = (function () {
       phase: g.phase, seq: g.seq, me: pid, options: g.options, log: g.log.slice(-80), results: g.results, winner: g.winner, resultText: g.resultText,
       actors: actors(g), turn: g.turn, step: g.step, dice: g.dice, doubles: g.doubles, round: g.round, props: g.props, bank: g.bank, pot: g.pot,
       houses: g.houses, hotels: g.hotels, debts: g.debts, auction: g.auction, houseRight: g.houseRight, trade: g.trade, offers: g.offers,
-      card: g.card, buySq: g.buySq, lastMove: g.lastMove, events: g.events.slice(-12), out: g.out,
+      card: g.card, buySq: g.buySq, timeUp: g.timeUp, clockStart: g.clockStart || null, lastMove: g.lastMove, events: g.events.slice(-12), out: g.out,
       players: g.players.map((p, i) => Object.assign(C.pub(p), { cash: p.cash, pos: p.pos, inJail: p.inJail, jailTries: p.jailTries, jailCards: p.jailCards.length, bankrupt: p.bankrupt, worth: netWorth(g, i) })),
     };
   }
