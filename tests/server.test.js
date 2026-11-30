@@ -118,6 +118,11 @@ function wsTry(port, msg) { // one raw protocol exchange: send msg, return the f
       check(`${g.id}: ws transport injected`, html.includes('window.AMBER_TRANSPORT="ws"') && html.includes('function WsPeer('));
       check(`${g.id}: page has the current shared/net.js (rebuild if this fails)`, html.replace(/\r/g, '').includes(net.replace(/\r/g, '')));
       check(`${g.id}: page uses its prefix from games.json`, html.includes('"prefix":' + JSON.stringify(g.prefix)));
+      // the Main menu button: built by shared/net.js, pointing at the game picker relative to the game's folder
+      const home = '../'.repeat(g.folder ? g.folder.split('/').length : 0) + 'home/';
+      check(`${g.id}: Main menu link → ${home}`, html.includes('"home":' + JSON.stringify(home)) && html.includes('function netAddMenu(') && html.includes('netAddMenu();'));
+      const resolved = new URL(home, base + url).pathname, viaPages = new URL(home, 'https://x.github.io/amber-line' + url).pathname;
+      check(`${g.id}: menu link resolves to /home/ here and /amber-line/home/ on GitHub Pages`, resolved === '/home/' && viaPages === '/amber-line/home/', resolved + ' ' + viaPages);
       if (g.folder) { const rr = await fetch(base + '/' + g.folder, { redirect: 'manual' }); check(`${g.id}: /${g.folder} redirects`, rr.status === 301 && rr.headers.get('location') === url); }
 
       // host creates a room, a player joins it, both ways of messaging work
@@ -136,6 +141,13 @@ function wsTry(port, msg) { // one raw protocol exchange: send msg, return the f
       check(`${g.id}: player action reached host`, host.run('G.log[0]') === cli.run('V.me') + ':hello-action');
       await until(() => cli.run('V.log.length') === 1, 5000, g.id + ' state');
       check(`${g.id}: host state reached player`, cli.run('V.log[0]').endsWith(':hello-action'));
+      // a third player joins the lobby and leaves with the Main menu button: the host drops them from the list
+      const c3 = fakePage(cfg, port); pages.push(c3);
+      c3.run(`clientJoin(${JSON.stringify(code)}, 'Leavy')`);
+      await until(() => host.run('G.players.length') === 3, 5000, g.id + ' third join');
+      c3.run('netLeave()');
+      await until(() => host.run('G.players.length') === 2, 5000, g.id + ' leave');
+      check(`${g.id}: a player leaving the lobby disappears from the list`, host.run('G.players.map(p=>p.name).join()') === 'Hosty,Joiny');
       const pid = cli.run('V.me');
       // player drops and reconnects with its token (same player id, not a new seat)
       host.run('Engine.start(G); hostBroadcast()');

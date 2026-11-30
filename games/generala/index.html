@@ -519,17 +519,18 @@ if (typeof module !== 'undefined') module.exports = Bot;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // ---- shared/net.js ----
-const NET_CFG = {"id":"generala","prefix":"generala-v1-","storage":"generala","sandboxNoSave":true};
+const NET_CFG = {"id":"generala","prefix":"generala-v1-","storage":"generala","sandboxNoSave":true,"home":"../../home/"};
 // Shared networking for every game in this repo: transports (PeerJS/WebRTC + Metered TURN, or the
 // self-hosted WebSocket relay in server/server.js), host/client lobby, reconnect, autosave/resume.
 // Not a module: each game's build inlines this file into its main <script> (placeholder /*__NET__*/),
 // so it shares globals with the game code.
 //
-// The build defines, from games.json:   const NET_CFG = { id, prefix, storage, sandboxNoSave };
+// The build defines, from games.json:   const NET_CFG = { id, prefix, storage, sandboxNoSave, home };
 //   id      - the game id (games.json), written into game records
 //   prefix  - room id prefix, e.g. 'amberline-v1-' (the server only accepts prefixes listed in games.json)
 //   storage - localStorage key prefix: <storage>-name, <storage>-token-<CODE>, <storage>-host
 //   sandboxNoSave - don't autosave / warn on unload in the ?sandbox game (NET.code === 'TEST')
+//   home    - relative URL of the game picker from this game's folder ("← Main menu" on landing, lobby and results)
 // The game must define: $ (getElementById), Engine (newGame/addPlayer/act/view/start), render(), showResults() and a
 // modalKind variable ('results' / 'resultsClosed' while the results are shown / closed on purpose).
 // It may read/write: NET, G (host: full state), V (the view being rendered).
@@ -609,7 +610,7 @@ function WsPeer(id){
 }
 const PeerImpl = TRANSPORT==='ws' ? WsPeer : (typeof Peer==='undefined' ? null : Peer);
 
-let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null };
+let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null, me:'host' };
 let G = null;      // host only: full state
 let V = null;      // the view we render
 
@@ -744,7 +745,8 @@ function netSafe(what, fn){ try{ return fn(); }catch(e){ console.error('['+what+
 // happened (an error while rendering, sounds, records, or a panel that closed itself right after the last move).
 function netRender(){
   netSafe('render', ()=>render());
-  if(V && V.phase==='over') setTimeout(netEnsureResults, 0);
+  if(V && V.phase==='over') setTimeout(()=>{ netEnsureResults(); netSafe('menu', netMenuOnResults); }, 0);
+  netSafe('menu', netMenuNote);
 }
 function netEnsureResults(){
   if(!V || V.phase!=='over') return;
@@ -811,9 +813,66 @@ function netWireRecord(){ const b=document.getElementById('recDl'); if(!b) retur
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(out)], {type:'application/json'}));
     a.download=`${r.game}-${r.endedAt.slice(0,16).replace(/[:T]/g,'-')}-${r.id}.json`; document.body.appendChild(a); a.click(); a.remove(); }; }
 
+// ---------------- MAIN MENU ----------------
+// "← Main menu" on the landing screen, in the lobby and on the results screen of every game (never during a game).
+// The link is relative (NET_CFG.home), so it works on the self-hosted server and on GitHub Pages alike.
+const HOME_URL = NET_CFG.home || '../home/';
+function netMenuStyle(){
+  if(typeof document==='undefined' || document.getElementById('netMenuCss')) return;
+  const s=document.createElement('style'); s.id='netMenuCss';
+  s.textContent='.net-menu-row{display:flex;align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap}'
+    +'.net-menu{display:inline-block;color:var(--muted,#aaa);text-decoration:none;font:600 13px system-ui;border:1px solid #ffffff33;border-radius:8px;padding:5px 11px;cursor:pointer}'
+    +'.net-menu:hover{color:var(--text,#fff);border-color:#ffffff66}'
+    +'.net-menu-note{font-size:11.5px;color:var(--muted,#aaa)}'
+    +'.row .net-menu.net-menu-btn{flex:1;text-align:center;padding:9px 11px;font-size:14px}';
+  document.head.appendChild(s);
+}
+// leave for the game picker: a player just leaves (the host drops them from the lobby); a host hands over first
+function netLeave(){
+  netSafe('leave', ()=>{
+    if(NET.role==='client'){ NET.role=null; clearTimeout(NET.retry); try{ NET.conn && NET.conn.close(); }catch(e){} try{ NET.peer && NET.peer.destroy(); }catch(e){} }
+    else if(NET.role==='host') netHostLeave();
+  });
+  setTimeout(()=>{ location.href = HOME_URL; }, 300);
+}
+function netHostLeave(){ try{ NET.peer && NET.peer.destroy(); }catch(e){} NET.role=null; }
+function netMenuLink(cls){ return `<a class="net-menu ${cls||''}" href="${HOME_URL}" data-net-menu="1">← Main menu</a>`; }
+function netWireMenu(root){ root.querySelectorAll('[data-net-menu]').forEach(a=>a.onclick=e=>{ e.preventDefault(); netLeave(); }); }
+function netAddMenu(){
+  if(typeof document==='undefined') return;
+  netMenuStyle();
+  for(const id of ['landing','lobby']){
+    const sec=document.getElementById(id); if(!sec) continue;
+    const box=sec.querySelector('.box') || sec;
+    if(box.querySelector('.net-menu')) continue;
+    const row=document.createElement('div'); row.className='net-menu-row';
+    row.innerHTML=netMenuLink()+(id==='lobby' ? '<span class="net-menu-note" id="netMenuNote"></span>' : '');
+    box.insertBefore(row, box.firstChild);
+    netWireMenu(row);
+  }
+}
+// the results screen: next to "Play again" (or instead of the old "Back to menu", which only reloaded the game)
+function netMenuOnResults(){
+  if(typeof document==='undefined') return;
+  const box=document.getElementById('modalBox'), close=document.getElementById('rClose');
+  if(!box || !close || box.querySelector('.net-menu')) return;
+  const old=document.getElementById('rMenu'); if(old) old.remove();
+  netMenuStyle();
+  close.insertAdjacentHTML('afterend', netMenuLink('net-menu-btn'));
+  netWireMenu(close.parentNode);
+}
+// lobby note for the host's menu button
+function netMenuNote(){
+  if(typeof document==='undefined') return;
+  const n=document.getElementById('netMenuNote'); if(!n) return;
+  const others = NET.role==='host' && G && G.phase==='lobby' ? G.players.filter(p=>p.id!==NET.me && !p.bot).length : 0;
+  n.textContent = others ? 'the next player becomes host' : '';
+}
+
 // ---------------- LANDING ----------------
 // Wires the landing/lobby buttons. Call once, after the game has set up its own UI handlers.
 function netInitLanding(){
+  netAddMenu();
   $('name').value = store.get(NET_CFG.storage+'-name') || '';
   const hashCode = (location.hash||'').replace('#','').toUpperCase(); if(/^[A-Z0-9]{4}$/.test(hashCode)) $('joinCode').value=hashCode;
   $('btnCreate').onclick=()=>{ const n=myName(); if(n) hostStart(n); };
