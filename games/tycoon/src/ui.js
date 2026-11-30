@@ -60,7 +60,7 @@ function tokensSvg() {
 function centreSvg(fresh) {
   const c = BSZ / 2;
   let o = `<text x="${c}" y="${c - 150}" text-anchor="middle" font-size="44" font-weight="800" fill="#7a2b2b" font-family="Georgia,serif" opacity=".9">Baltic Tycoon</text>`;
-  o += `<text x="${c}" y="${c - 118}" text-anchor="middle" font-size="15" fill="#5a4a32">Round ${V.round}${V.options.rounds ? ` of ${V.options.rounds}` : ''} · bank ${V.bank.toLocaleString('en')}${V.pot ? ` · parking pot ${V.pot}` : ''}</text>`;
+  o += `<text x="${c}" y="${c - 118}" text-anchor="middle" font-size="15" fill="#5a4a32">Round ${V.round}${V.options.rounds ? ` of ${V.options.rounds}` : ''} · bank ${V.bank.toLocaleString('en')} · 🏠 ${V.houses} houses · 🏨 ${V.hotels} hotels left${V.pot ? ` · parking pot ${V.pot}` : ''}</text>`;
   // the legend
   o += `<g font-size="14" fill="#3a2e1e"><text x="${c}" y="${c + 205}" text-anchor="middle">▮ owner stripe in the player's colour · M = mortgaged · click a square for its card</text>`
     + `<rect x="${c - 230}" y="${c + 221}" width="13" height="13" rx="2" fill="#2e9e4f"/><text x="${c - 212}" y="${c + 233}">house</text><rect x="${c - 160}" y="${c + 221}" width="22" height="13" rx="2" fill="#c0281e"/><text x="${c - 133}" y="${c + 233}">hotel</text>`
@@ -85,6 +85,26 @@ function propCard(sq) {
   else table = `<div class="tband" style="background:#556">⚡ ${esc(s.name)}</div><table class="trent"><tr><td>One utility owned</td><td>4 × dice</td></tr><tr><td>Both utilities owned</td><td>10 × dice</td></tr></table><p class="note" style="margin:0">Price ${s.price} · mortgage ${s.price / 2}</p>`;
   return table + own;
 }
+// the auction panel, visible to everybody; the bidder gets quick bid buttons
+let aucSeq = -1, aucAmount = 0;
+function auctionPanel(V) {
+  const A = V.auction, bidder = V.players[A.in[A.idx]], mine = isMine();
+  const what = A.kind === 'prop' ? `<div class="tbuy">${propCard(A.sq)}</div>` : `<div class="tdebt">🏠 One house (housing shortage). Opening bid ${A.min}.</div>`;
+  const min = Math.max(A.bid + 1, A.kind === 'house' ? A.min : Engine.MIN_BID), me = V.players.find(p => p.id === V.me);
+  if (aucSeq !== V.seq) { aucSeq = V.seq; aucAmount = min; }
+  let h = `<div class="tauc"><b>Auction</b> · ${A.high !== null ? `highest bid <b>${A.bid}</b> by ${esc(V.players[A.high].name)}` : 'no bids yet'}<br><small>Still bidding: ${A.in.map(i => esc(V.players[i].name)).join(', ')}</small></div>`;
+  if (mine) h += `<div class="tbids">${[min, A.bid + 10, A.bid + 50, A.bid + 100].filter((x, k, a) => x >= min && a.indexOf(x) === k).map(x => `<button data-bid="${x}" ${x > me.cash ? 'disabled' : ''}>${x}</button>`).join('')}</div>
+    <div class="row2"><input type="number" id="tBidAmt" min="${min}" max="${me.cash}" value="${aucAmount}"><button class="primary" id="tBid">Bid</button></div><button id="tPass">Pass (drop out)</button>`;
+  else h += `<div class="note" style="margin:0">${esc(bidder.name)} is bidding…</div>`;
+  return h + what;   // the card below the controls, so the buttons are always in view
+}
+function wireAuction(V) {
+  if (!isMine()) return;
+  document.querySelectorAll('[data-bid]').forEach(b => b.onclick = () => send({ type: 'bid', amount: +b.dataset.bid }));
+  $('tBidAmt').oninput = e => { aucAmount = +e.target.value; };
+  $('tBid').onclick = () => send({ type: 'bid', amount: +$('tBidAmt').value });
+  $('tPass').onclick = () => send({ type: 'pass' });
+}
 function showProp(sq) { openModal('prop', `<div class="tprop">${propCard(sq)}</div><div class="row" style="margin-top:10px"><button onclick="closeModal()">Close</button></div>`); }
 const GAME = {
   sandboxBots: 3,
@@ -94,7 +114,10 @@ const GAME = {
   <p><b>Your turn:</b> roll two dice and move. Passing <b>Start</b> pays 200. On an unowned street, harbour or utility you may <b>buy</b> it. On someone else's you pay <b>rent</b>: streets as on their card (double when one player owns the whole colour group), harbours 25 / 50 / 100 / 200 for 1–4 owned, utilities 4 × the dice (10 × with both). Taxes go to the bank. Fortune and Town Hall squares draw a card.</p>
   <p><b>Doubles:</b> roll again. A third double in a row sends you to jail.</p>
   <p><b>Jail:</b> via the Go-to-jail square, a card or three doubles. To get out pay 50, use a get-out card, or roll doubles (three tries, then you pay 50 and move).</p>
-  <p><b>Bankrupt:</b> if you can't pay, your cash goes to whoever you owe and your property back to the bank — you're out.</p>
+  <p><b>Building:</b> own a whole colour group with nothing mortgaged and you may build houses on your turn, evenly (no street gets a second house before every street of the group has one), up to 4 houses, then a hotel. The bank has only 32 houses and 12 hotels; when fewer houses are left than players who want to build, a house is auctioned. Buildings sell back at half price (evenly).</p>
+  <p><b>Mortgages:</b> mortgage a property for half its price (sell the buildings of its group first); no rent is paid on it. Paying it off costs the mortgage + 10%.</p>
+  <p><b>Auctions:</b> property nobody buys is auctioned to everyone: in turn, bid more or pass (passing = out). The last bidder wins.</p>
+  <p><b>Can't pay?</b> Sell buildings and mortgage until you can. If that isn't enough you're bankrupt: your cash goes to whoever you owe, your property to the bank, which auctions it — you're out.</p>
   <p>Click any square to see its card.</p>`,
   resultCols: [['Place', r => r.place], ['Net worth', r => r.score], ['', r => esc(r.detail || '')]],
   playerScore: p => p.bankrupt ? '✗' : p.cash,
@@ -105,6 +128,9 @@ const GAME = {
   banner(V) {
     if (V.phase !== 'play') return { text: '' };
     const me = V.players[V.turn];
+    if (V.debts.length) { const d = V.debts[0]; return isMine() ? { text: `You owe ${d.amount}: sell or mortgage, then pay`, mine: true } : { text: `${V.players[d.pi].name} must raise ${d.amount}…` }; }
+    if (V.auction) return isMine() ? { text: `Auction: bid more than ${V.auction.bid} or pass`, mine: true } : { text: `Auction — ${V.players[V.auction.in[V.auction.idx]].name} is bidding…` };
+    if (V.houseRight !== null) return isMine() ? { text: 'Place the house you won: click + on a street', mine: true } : { text: `${V.players[V.houseRight].name} places a house…` };
     if (isMine()) {
       if (V.step === 'buy') return { text: `Buy ${TSQ[V.buySq].name} for ${TSQ[V.buySq].price}?`, mine: true };
       if (V.step === 'roll') return { text: me.inJail ? 'You are in jail: pay 50, use a card or try for doubles' : V.doubles ? 'Doubles — roll again!' : 'Your turn: roll the dice', mine: true };
@@ -125,11 +151,39 @@ const GAME = {
     const mine = Engine.ownedBy(V, mi);
     const groups = {};
     mine.forEach(sq => { const s = TSQ[sq], k = s.group || s.kind; (groups[k] = groups[k] || []).push(sq); });
-    const chip = sq => { const s = TSQ[sq], pr = V.props[sq], col = s.group ? TD.GROUPS[s.group].colour : '#445'; return `<span class="tchip ${pr.mortgaged ? 'mort' : ''}" data-chip="${sq}" style="border-color:${col}"><i style="background:${col}"></i>${esc(TD.short(s.name))}${pr.houses ? ` ${pr.houses === 5 ? '🏨' : '⌂'.repeat(pr.houses)}` : ''}</span>`; };
-    el.innerHTML = `<div class="tport"><h4>Your cash: ${V.players[mi].cash} · net worth ${V.players[mi].worth}</h4><div class="tgroups">${Object.values(groups).map(sqs => `<div class="tgrp">${sqs.map(chip).join('')}</div>`).join('') || '<span class="note" style="margin:0">No property yet.</span>'}</div></div>`;
+    // what I may do with my property right now: on my turn (not while deciding a purchase), while in debt, or to place a won house
+    const myTurn = V.phase === 'play' && isMine() && !V.auction;
+    const debt = V.debts.length && V.debts[0].pi === mi, placing = V.houseRight === mi;
+    const canManage = myTurn && (debt || placing || (V.step !== 'buy'));
+    const btn = (kind, sq, label, title, err) => `<button class="tmb" data-m="${kind}" data-sq="${sq}" ${err ? `disabled title="${esc(err)}"` : `title="${esc(title)}"`}>${label}</button>`;
+    const chip = sq => {
+      const s = TSQ[sq], pr = V.props[sq], col = s.group ? TD.GROUPS[s.group].colour : '#445', hc = Engine.houseCost(sq);
+      let b = '';
+      if (canManage) {
+        if (s.kind === 'street') {
+          if (!debt) b += btn('build', sq, '+', pr.houses === 4 ? `Build a hotel (${hc})` : `Build a house (${placing ? 'won at auction' : hc})`, Engine.buildError(V, mi, sq) || (placing && pr.houses >= 4 ? 'Place the won house on a street with fewer than 4 houses' : null) || (!placing && V.players[mi].cash < hc ? `Costs ${hc}` : null));
+          if (!placing) b += btn('sell', sq, '−', `Sell a building for ${hc / 2}`, pr.houses ? Engine.sellError(V, mi, sq) : 'Nothing built');
+        }
+        if (!placing) b += pr.mortgaged ? (debt ? '' : btn('unmortgage', sq, 'U', `Pay off the mortgage (${Engine.unmortgageCost(sq)})`, V.players[mi].cash < Engine.unmortgageCost(sq) ? `Costs ${Engine.unmortgageCost(sq)}` : null))
+          : btn('mortgage', sq, 'M', `Mortgage for ${s.price / 2}`, Engine.mortgageError(V, mi, sq));
+      }
+      return `<span class="tchip ${pr.mortgaged ? 'mort' : ''}" style="border-color:${col}"><span data-chip="${sq}"><i style="background:${col}"></i>${esc(TD.short(s.name))}${pr.houses ? ` ${pr.houses === 5 ? '🏨' : '⌂'.repeat(pr.houses)}` : ''}</span>${b}</span>`;
+    };
+    el.innerHTML = `<div class="tport"><h4>Your cash: ${V.players[mi].cash} · net worth ${V.players[mi].worth}${canManage ? ' · + build · − sell · M mortgage · U pay off' : ''}</h4><div class="tgroups">${Object.values(groups).map(sqs => `<div class="tgrp">${sqs.map(chip).join('')}</div>`).join('') || '<span class="note" style="margin:0">No property yet.</span>'}</div></div>`;
     el.querySelectorAll('[data-chip]').forEach(e => e.onclick = () => showProp(+e.dataset.chip));
+    el.querySelectorAll('[data-m]').forEach(e => e.onclick = () => send({ type: e.dataset.m, sq: +e.dataset.sq }));
   },
   actions(V, el) {
+    if (V.auction) { el.innerHTML = auctionPanel(V); wireAuction(V); return; }
+    if (V.debts.length && isMine()) {
+      const d = V.debts[0], me = V.players[d.pi], to = d.to === 'bank' ? 'the bank' : d.to === 'pot' ? 'the parking pot' : V.players[d.to].name;
+      el.innerHTML = `<div class="tdebt">You owe <b>${d.amount}</b> to ${esc(to)}${d.why ? ` (${esc(d.why)})` : ''}. You have <b>${me.cash}</b>.<br><small>Sell buildings (−) or mortgage (M) in your portfolio below, then pay.</small></div>
+        <button class="primary" id="tPayDebt" ${me.cash >= d.amount ? '' : 'disabled'}>Pay ${d.amount}</button><button id="tBankrupt">Declare bankruptcy</button>`;
+      $('tPayDebt').onclick = () => send({ type: 'payDebt' });
+      $('tBankrupt').onclick = () => { if ($('tBankrupt').dataset.sure) send({ type: 'bankrupt' }); else { $('tBankrupt').dataset.sure = 1; $('tBankrupt').textContent = 'Click again: give up everything'; } };
+      return;
+    }
+    if (V.houseRight !== null && isMine()) { el.innerHTML = '<div class="note" style="margin:0">You won a house at auction: click <b>+</b> on one of your streets below to place it.</div>'; return; }
     if (!isMine()) { el.innerHTML = `<div class="note" style="margin:0">${esc($('banner').textContent)}</div>`; return; }
     const me = V.players[V.turn];
     let h = '';

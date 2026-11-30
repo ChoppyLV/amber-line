@@ -15,6 +15,20 @@ function invariant(g) {
     if (pr.owner !== null && (pr.owner < 0 || pr.owner >= g.players.length || g.players[pr.owner].bankrupt)) return 'bad owner of ' + SQ[sq].name;
   }
   if (Object.keys(g.props).length !== D.PROPS.length) return 'extra properties';
+  // buildings: supply, even building, only on full unmortgaged groups
+  let houses = 0, hotels = 0;
+  for (const grp of Object.keys(D.GROUPS)) {
+    const sqs = D.groupSquares(grp), lv = sqs.map(s => g.props[s].houses);
+    lv.forEach(h => { if (h === 5) hotels++; else houses += h; });
+    if (lv.some(h => h < 0 || h > 5)) return 'bad building level';
+    if (Math.max(...lv) - Math.min(...lv) > 1) return 'uneven building in ' + grp;
+    if (Math.max(...lv) > 0 && E.groupOwner(g, grp) === null) return 'buildings without a full group in ' + grp;
+    if (Math.max(...lv) > 0 && sqs.some(s => g.props[s].mortgaged)) return 'buildings in a mortgaged group ' + grp;
+  }
+  if (D.PROPS.some(sq => SQ[sq].kind !== 'street' && g.props[sq].houses)) return 'buildings on a harbour/utility';
+  if (houses + g.houses !== E.HOUSES || hotels + g.hotels !== E.HOTELS) return 'house supply ' + houses + '+' + g.houses + ', hotels ' + hotels + '+' + g.hotels;
+  if (g.houses < 0 || g.hotels < 0) return 'negative supply';
+  if (g.auction && g.auction.high !== null && g.auction.bid > g.players[g.auction.high].cash) return 'bid above cash';
   if (g.players.some(p => p.pos < 0 || p.pos > 39)) return 'off the board';
   const cards = d => g.decks[d].length + g.players.reduce((s, p) => s + p.jailCards.filter(x => x === d).length, 0);
   if (cards('fortune') !== 16 || cards('townhall') !== 16) return 'cards lost';
@@ -26,7 +40,16 @@ function onEnd(g) {
   if (g.round > limit + 1) return 'ran past the round limit';
   return null;
 }
-T.sims({ n: 300, sizes: [2, 3, 4, 5, 6], options: [{ rounds: 30 }, { rounds: 20 }, { rounds: 0 }], invariant, onEnd, maxSteps: 60000, replays: 20 });
+const stats = { builds: 0, auctions: 0, debts: 0, bankrupt: 0, houseAuctions: 0 };
+T.sims({ n: 300, sizes: [2, 3, 4, 5, 6], options: [{ rounds: 30 }, { rounds: 20 }, { rounds: 0 }, { rounds: 30, auctions: 'off' }], invariant: (g, s) => {
+  if (s === 1) { g._a = 0; g._d = 0; }
+  if (g.auction && !g._a) { stats.auctions++; if (g.auction.kind === 'house') stats.houseAuctions++; }
+  if (g.debts.length && !g._d) stats.debts++;
+  const a = g.auction ? 1 : 0, d = g.debts.length; delete g._a; delete g._d;   // keep g clean for the replay check
+  const bad = invariant(g, s); g._a = a; g._d = d; return bad;
+}, onEnd: g => { delete g._a; delete g._d; stats.builds += D.PROPS.filter(sq => g.props[sq].houses).length; stats.bankrupt += g.out.length; return onEnd(g); }, maxSteps: 80000, replays: 20 });
+console.log('  bot games:', JSON.stringify(stats));
+check('bot games use buildings, auctions, debts and bankruptcies', stats.builds > 100 && stats.auctions > 100 && stats.debts > 20 && stats.bankrupt > 50, stats);
 
 // ---------------- unit tests ----------------
 function game(n, opts) { const g = E.newGame(opts); for (let i = 0; i < (n || 2); i++) E.addPlayer(g, 'p' + i, 'P' + i, 'p' + i, true); E.start(g, 7); g.turn = 0; g.first = 0; return g; }
@@ -56,7 +79,12 @@ const own = (g, sq, pi, extra) => Object.assign(g.props[sq], { owner: pi }, extr
 const C = require('../../../shared/core.js');
 function rollIs(g, a, b) { const save = g.rng; for (let s = 0; s < 200000; s++) { const t = { rng: (save + s * 2654435761) >>> 0 }; if (1 + C.randInt(t, 6) === a && 1 + C.randInt(t, 6) === b) { g.rng = (save + s * 2654435761) >>> 0; return; } } throw new Error('no seed'); }
 // play out another player's whole turn (declining every purchase)
-function otherTurn(g, id) { while (g.phase === 'play' && g.players[g.turn].id === id) E.act(g, id, { type: g.step === 'buy' ? 'decline' : g.step === 'roll' ? 'roll' : 'end' }); }
+function otherTurn(g, id) {
+  while (g.phase === 'play' && g.players[g.turn].id === id) {
+    const who = E.actors(g)[0];
+    E.act(g, who, g.auction ? { type: 'pass' } : g.debts.length ? { type: 'bankrupt' } : { type: g.step === 'buy' ? 'decline' : g.step === 'roll' ? 'roll' : 'end' });
+  }
+}
 { // movement, Start salary, buying
   const g = game(); g.players[0].pos = 35;
   rollIs(g, 3, 4); E.act(g, 'p0', { type: 'roll' });
@@ -109,6 +137,8 @@ function otherTurn(g, id) { while (g.phase === 'play' && g.players[g.turn].id ==
 { // bankruptcy to the bank / to a player
   const g = game(3); own(g, 39, 1, { houses: 5 }); own(g, 1, 0); g.players[0].cash = 100; g.players[0].pos = 35; rollIs(g, 1, 3);
   E.act(g, 'p0', { type: 'roll' });
+  check('bankrupt: with something to mortgage you get a debt first', g.debts.length === 1 && !g.players[0].bankrupt);
+  E.act(g, 'p0', { type: 'bankrupt' });
   check('bankrupt: cash to the creditor, property back to the bank', g.players[0].bankrupt && g.players[1].cash === 1600 && g.props[1].owner === null && g.turn === 1);
   const t = game(2); t.players[0].cash = 50; t.players[0].pos = 2; rollIs(t, 1, 1);
   E.act(t, 'p0', { type: 'roll' });
@@ -119,5 +149,77 @@ function otherTurn(g, id) { while (g.phase === 'play' && g.players[g.turn].id ==
   g.step = 'done'; E.act(g, 'p1', { type: 'end' });
   check('end: after the round limit the richest wins', g.phase === 'over' && g.results.length === 2);
   check('act: only on your turn', throws(() => E.act(game(), 'p1', { type: 'roll' })));
+}
+// ---------------- milestone 2: building, mortgages, auctions, debts ----------------
+function setOwner(g, pi, sqs) { sqs.forEach(sq => own(g, sq, pi)); }
+const BROWN = D.groupSquares('brown'), SKY = D.groupSquares('sky');
+{ // building evenly, hotels, supply
+  const g = game(); setOwner(g, 0, BROWN);
+  check('build: needs the whole group', throws(() => { const h = game(); own(h, 1, 0); E.act(h, 'p0', { type: 'build', sq: 1 }); }));
+  E.act(g, 'p0', { type: 'build', sq: 1 });
+  check('build: one house costs the group price', g.props[1].houses === 1 && g.players[0].cash === 1450 && g.houses === 31);
+  check('build: evenly — no second house before the other street has one', throws(() => E.act(g, 'p0', { type: 'build', sq: 1 })));
+  E.act(g, 'p0', { type: 'build', sq: 3 });
+  for (let k = 0; k < 3; k++) { E.act(g, 'p0', { type: 'build', sq: 1 }); E.act(g, 'p0', { type: 'build', sq: 3 }); }
+  E.act(g, 'p0', { type: 'build', sq: 1 });
+  check('hotel: after 4 houses; the 4 houses go back to the bank', g.props[1].houses === 5 && g.hotels === 11 && g.houses === 32 - 4);
+  check('rent: hotel', E.rent(g, 1, 7) === SQ[1].rent[5]);
+  check('sell: evenly from the top (not the lower street first)', throws(() => E.act(g, 'p0', { type: 'sell', sq: 3 })));
+  const cash = g.players[0].cash; E.act(g, 'p0', { type: 'sell', sq: 1 });
+  check('sell: half price, a hotel back to 4 houses', g.props[1].houses === 4 && g.players[0].cash === cash + 25 && g.hotels === 12 && g.houses === 24);
+  E.act(g, 'p0', { type: 'sellGroup', group: 'brown' });
+  check('sell group: every building at half price', g.props[1].houses === 0 && g.props[3].houses === 0 && g.houses === 32 && g.players[0].cash === cash + 25 + 8 * 25);
+  const s = game(); setOwner(s, 0, BROWN); s.houses = 0;
+  check('supply: no houses in the bank → no building', throws(() => E.act(s, 'p0', { type: 'build', sq: 1 })));
+}
+{ // mortgages
+  const g = game(); setOwner(g, 0, BROWN);
+  E.act(g, 'p0', { type: 'mortgage', sq: 1 });
+  check('mortgage: half the price from the bank', g.props[1].mortgaged && g.players[0].cash === 1530);
+  check('mortgage: no building in a group with a mortgage', throws(() => E.act(g, 'p0', { type: 'build', sq: 3 })));
+  E.act(g, 'p0', { type: 'unmortgage', sq: 1 });
+  check('unmortgage: mortgage + 10%', !g.props[1].mortgaged && g.players[0].cash === 1530 - 33);
+  E.act(g, 'p0', { type: 'build', sq: 1 });
+  check('mortgage: not while the group has buildings', throws(() => E.act(g, 'p0', { type: 'mortgage', sq: 3 })));
+}
+{ // auctions
+  const g = game(3); rollIs(g, 2, 3); E.act(g, 'p0', { type: 'roll' });
+  E.act(g, 'p0', { type: 'decline' });
+  check('auction: declining starts one, the next player bids first', g.auction && g.auction.sq === 5 && E.actors(g).join() === 'p1');
+  check('auction: at least the minimum bid', throws(() => E.act(g, 'p1', { type: 'bid', amount: 5 })));
+  E.act(g, 'p1', { type: 'bid', amount: 50 });
+  E.act(g, 'p2', { type: 'bid', amount: 60 });
+  E.act(g, 'p0', { type: 'pass' });
+  check('auction: not above your cash', throws(() => E.act(g, 'p1', { type: 'bid', amount: 99999 })));
+  E.act(g, 'p1', { type: 'pass' });
+  check('auction: the last bidder wins and pays', !g.auction && g.props[5].owner === 2 && g.players[2].cash === 1440);
+  check('auction: then the turn goes on', E.actors(g).join() === 'p0' && g.step === 'done');
+  const n = game(2); rollIs(n, 2, 3); E.act(n, 'p0', { type: 'roll' }); E.act(n, 'p0', { type: 'decline' });
+  E.act(n, 'p1', { type: 'pass' }); E.act(n, 'p0', { type: 'pass' });
+  check('auction: nobody bids → stays with the bank', !n.auction && n.props[5].owner === null);
+  const o = game(2, { auctions: 'off' }); rollIs(o, 2, 3); E.act(o, 'p0', { type: 'roll' }); E.act(o, 'p0', { type: 'decline' });
+  check('auction: option off → no auction', !o.auction);
+}
+{ // debts: raise money by selling/mortgaging, then pay; or go bankrupt and the property is auctioned
+  const g = game(2); setOwner(g, 0, BROWN); g.players[0].cash = 20; own(g, 5, 1); rollIs(g, 2, 3);
+  E.act(g, 'p0', { type: 'roll' });
+  check('debt: short of cash with property → must raise it first', g.debts.length === 1 && E.actors(g).join() === 'p0');
+  check('debt: no ending the turn meanwhile', throws(() => E.act(g, 'p0', { type: 'end' })));
+  E.act(g, 'p0', { type: 'mortgage', sq: 1 });
+  E.act(g, 'p0', { type: 'payDebt' });
+  check('debt: mortgage then pay', !g.debts.length && g.players[0].cash === 20 + 30 - 25 && g.players[1].cash === 1525);
+  const b = game(3); own(b, 1, 0); b.players[0].cash = 10; own(b, 39, 1, { houses: 3 }); own(b, 37, 1); b.players[0].pos = 35; rollIs(b, 2, 2);
+  E.act(b, 'p0', { type: 'roll' });
+  E.act(b, 'p0', { type: 'bankrupt' });
+  check('bankrupt: property goes to the bank and is auctioned', b.players[0].bankrupt && b.auction && b.auction.sq === 1 && b.props[1].owner === null);
+}
+{ // housing shortage → a house is auctioned among those who could build
+  const g = game(2); setOwner(g, 0, BROWN); setOwner(g, 1, SKY); g.houses = 1;
+  E.act(g, 'p0', { type: 'build', sq: 1 });
+  check('shortage: fewer houses than builders → auction', g.auction && g.auction.kind === 'house' && g.props[1].houses === 0);
+  E.act(g, 'p1', { type: 'bid', amount: 60 }); E.act(g, 'p0', { type: 'pass' });
+  check('shortage: the winner pays and places the house', g.houseRight === 1 && E.actors(g).join() === 'p1' && g.players[1].cash === 1440);
+  E.act(g, 'p1', { type: 'build', sq: 6 });
+  check('shortage: placed at no further cost', g.props[6].houses === 1 && g.houses === 0 && g.players[1].cash === 1440 && g.houseRight === null);
 }
 T.done();
