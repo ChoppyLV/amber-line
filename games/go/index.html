@@ -914,7 +914,7 @@ const CardUI = (function () {
 const DiceUI = (function () {
   'use strict';
   const css = `
-.die{position:relative;width:var(--dw,40px);height:var(--dw,40px);border-radius:22%;background:#fdfbf5;border:1px solid #0005;box-shadow:0 2px 5px #0006;flex:none;display:inline-block}
+.die{position:relative;width:var(--dw,40px);height:var(--dw,40px);aspect-ratio:1;min-width:var(--dw,40px);box-sizing:border-box;border-radius:22%;background:#fdfbf5;border:1px solid #0005;box-shadow:0 2px 5px #0006;flex:none;display:inline-block}
 .die i{position:absolute;width:18%;height:18%;border-radius:50%;background:#1b1b1b;transform:translate(-50%,-50%)}
 .die.red i{background:#c0281e}
 .die.cup{background:repeating-linear-gradient(45deg,#7a2b2b,#7a2b2b 4px,#8f3535 4px,#8f3535 8px)}

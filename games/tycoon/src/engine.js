@@ -509,6 +509,7 @@ const Engine = (function () {
       case 'roll': {
         if (g.step !== 'roll') throw new Error(g.step === 'buy' ? 'Buy it or leave it first' : 'You already rolled — end your turn');
         const d = [1 + C.randInt(g, 6), 1 + C.randInt(g, 6)], dbl = d[0] === d[1];
+        g.lastRoll = { n: (g.lastRoll ? g.lastRoll.n : 0) + 1, pi, dice: d, doubles: 0, jail: false, fromJail: p.inJail };
         g.dice = d; g.card = null;
         ev(g, { t: 'roll', pi, dice: d });
         if (p.inJail) {
@@ -526,7 +527,8 @@ const Engine = (function () {
           break;
         }
         if (dbl) g.doubles++; else g.doubles = 0;
-        if (g.doubles === 3) { C.log(g, `${p.name} rolls a third double.`); sendToJail(g, pi); break; }
+        g.lastRoll.doubles = g.doubles;
+        if (g.doubles === 3) { g.lastRoll.jail = true; C.log(g, `${p.name} rolls a third double.`); sendToJail(g, pi); break; }
         C.log(g, `${p.name} rolls ${d[0]}-${d[1]}${dbl ? ' (doubles)' : ''}.`);
         moveTo(g, pi, (p.pos + d[0] + d[1]) % 40, true);
         g.step = 'moving'; resolve(g, pi);
@@ -560,7 +562,7 @@ const Engine = (function () {
       phase: g.phase, seq: g.seq, me: pid, options: g.options, log: g.log.slice(-80), results: g.results, winner: g.winner, resultText: g.resultText,
       actors: actors(g), turn: g.turn, step: g.step, dice: g.dice, doubles: g.doubles, round: g.round, props: g.props, bank: g.bank, pot: g.pot,
       houses: g.houses, hotels: g.hotels, debts: g.debts, auction: g.auction, houseRight: g.houseRight, trade: g.trade, offers: g.offers,
-      card: g.card, buySq: g.buySq, timeUp: g.timeUp, clockStart: g.clockStart || null, lastMove: g.lastMove, events: g.events.slice(-12), out: g.out,
+      card: g.card, buySq: g.buySq, timeUp: g.timeUp, lastRoll: g.lastRoll || null, clockStart: g.clockStart || null, lastMove: g.lastMove, events: g.events.slice(-12), out: g.out,
       players: g.players.map((p, i) => Object.assign(C.pub(p), { cash: p.cash, pos: p.pos, inJail: p.inJail, jailTries: p.jailTries, jailCards: p.jailCards.length, bankrupt: p.bankrupt, worth: netWorth(g, i) })),
     };
   }

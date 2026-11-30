@@ -263,6 +263,12 @@ const BROWN = D.groupSquares('brown'), SKY = D.groupSquares('sky');
   const a = B.next(p, 'p0');
   check('bot: proposes a trade to complete a set', a.type === 'offerTrade' && a.get.props.includes(3) && a.give.cash > 60, a);
 }
+{ // the last roll (shown in the board centre): roller, doubles in a row, third doubles → jail
+  const g = game(); rollIs(g, 3, 3); E.act(g, 'p0', { type: 'roll' });
+  check('last roll: dice, roller and doubles count', g.lastRoll.pi === 0 && g.lastRoll.dice.join() === '3,3' && g.lastRoll.doubles === 1 && !g.lastRoll.jail && E.view(g, 'p1').lastRoll.n === 1);
+  const j = game(); j.doubles = 2; rollIs(j, 5, 5); E.act(j, 'p0', { type: 'roll' });
+  check('last roll: third doubles marked as jail', j.lastRoll.jail && j.lastRoll.doubles === 3 && j.players[0].inJail);
+}
 // ---------------- milestone 4: lobby options ----------------
 {
   const g = game(2, { cash: 1000 });

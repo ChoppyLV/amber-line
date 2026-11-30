@@ -97,7 +97,13 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 .tchip{display:inline-flex;align-items:center;gap:5px;border:2px solid;border-radius:7px;padding:2px 7px;font-size:12px;cursor:pointer;background:#ffffff10}
 .tchip i{width:9px;height:9px;border-radius:2px;display:inline-block}
 .tchip.mort{opacity:.5;text-decoration:line-through}
-.tdice{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;font:600 14px system-ui;color:#3a2e1e}.tdice span{width:100%;text-align:center}
+.tdice{display:flex;flex-direction:column;align-items:center;gap:6px;font:600 15px system-ui;color:#3a2e1e}
+.tdrow{display:flex;flex-wrap:nowrap;align-items:center;gap:14px}
+.tdrow .die{flex:none;aspect-ratio:1}
+.tdsum{font:800 26px Georgia,serif;color:#3a2e1e;white-space:nowrap}
+.tdwho{display:flex;align-items:center;gap:6px;white-space:nowrap}.tdwho i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.tdbl{background:#ffb84d;color:#3a2010;border-radius:10px;padding:1px 8px;font-size:13px}
+.tdbl.jail{background:#c0281e;color:#fff}
 .tchip [data-chip]{display:inline-flex;align-items:center;gap:5px}
 .tmb{padding:0 6px;min-width:20px;height:20px;font-size:12px;line-height:18px;border-radius:5px}
 .tmb:disabled{opacity:.25}
@@ -925,6 +931,7 @@ const Engine = (function () {
       case 'roll': {
         if (g.step !== 'roll') throw new Error(g.step === 'buy' ? 'Buy it or leave it first' : 'You already rolled — end your turn');
         const d = [1 + C.randInt(g, 6), 1 + C.randInt(g, 6)], dbl = d[0] === d[1];
+        g.lastRoll = { n: (g.lastRoll ? g.lastRoll.n : 0) + 1, pi, dice: d, doubles: 0, jail: false, fromJail: p.inJail };
         g.dice = d; g.card = null;
         ev(g, { t: 'roll', pi, dice: d });
         if (p.inJail) {
@@ -942,7 +949,8 @@ const Engine = (function () {
           break;
         }
         if (dbl) g.doubles++; else g.doubles = 0;
-        if (g.doubles === 3) { C.log(g, `${p.name} rolls a third double.`); sendToJail(g, pi); break; }
+        g.lastRoll.doubles = g.doubles;
+        if (g.doubles === 3) { g.lastRoll.jail = true; C.log(g, `${p.name} rolls a third double.`); sendToJail(g, pi); break; }
         C.log(g, `${p.name} rolls ${d[0]}-${d[1]}${dbl ? ' (doubles)' : ''}.`);
         moveTo(g, pi, (p.pos + d[0] + d[1]) % 40, true);
         g.step = 'moving'; resolve(g, pi);
@@ -976,7 +984,7 @@ const Engine = (function () {
       phase: g.phase, seq: g.seq, me: pid, options: g.options, log: g.log.slice(-80), results: g.results, winner: g.winner, resultText: g.resultText,
       actors: actors(g), turn: g.turn, step: g.step, dice: g.dice, doubles: g.doubles, round: g.round, props: g.props, bank: g.bank, pot: g.pot,
       houses: g.houses, hotels: g.hotels, debts: g.debts, auction: g.auction, houseRight: g.houseRight, trade: g.trade, offers: g.offers,
-      card: g.card, buySq: g.buySq, timeUp: g.timeUp, clockStart: g.clockStart || null, lastMove: g.lastMove, events: g.events.slice(-12), out: g.out,
+      card: g.card, buySq: g.buySq, timeUp: g.timeUp, lastRoll: g.lastRoll || null, clockStart: g.clockStart || null, lastMove: g.lastMove, events: g.events.slice(-12), out: g.out,
       players: g.players.map((p, i) => Object.assign(C.pub(p), { cash: p.cash, pos: p.pos, inJail: p.inJail, jailTries: p.jailTries, jailCards: p.jailCards.length, bankrupt: p.bankrupt, worth: netWorth(g, i) })),
     };
   }
@@ -1585,7 +1593,7 @@ const CardUI = (function () {
 const DiceUI = (function () {
   'use strict';
   const css = `
-.die{position:relative;width:var(--dw,40px);height:var(--dw,40px);border-radius:22%;background:#fdfbf5;border:1px solid #0005;box-shadow:0 2px 5px #0006;flex:none;display:inline-block}
+.die{position:relative;width:var(--dw,40px);height:var(--dw,40px);aspect-ratio:1;min-width:var(--dw,40px);box-sizing:border-box;border-radius:22%;background:#fdfbf5;border:1px solid #0005;box-shadow:0 2px 5px #0006;flex:none;display:inline-block}
 .die i{position:absolute;width:18%;height:18%;border-radius:50%;background:#1b1b1b;transform:translate(-50%,-50%)}
 .die.red i{background:#c0281e}
 .die.cup{background:repeating-linear-gradient(45deg,#7a2b2b,#7a2b2b 4px,#8f3535 4px,#8f3535 8px)}
@@ -1728,7 +1736,17 @@ function centreSvg(fresh) {
   const hr = houseRules(V);
   if (hr.length) o += `<text x="${c}" y="${c - 100}" text-anchor="middle" font-size="14" fill="#7a2b2b" font-weight="600">${esc(hr.join(' · '))}</text>`;
   if (V.pot) o += `<text x="${CORNER / 2}" y="${CORNER - 8}" text-anchor="middle" font-size="13" font-weight="800" fill="#2e7d4a">💰 ${V.pot}</text>`;
-  if (V.dice[0]) o += `<foreignObject x="${c - 120}" y="${c - 95}" width="240" height="110"><div xmlns="http://www.w3.org/1999/xhtml" class="tdice">${DiceUI.die(V.dice[0], { size: 56, roll: fresh })}${DiceUI.die(V.dice[1], { size: 56, roll: fresh })}<span>${esc(V.players[V.turn].name)}</span></div></foreignObject>`;
+  // the last roll: the shared square dice (shared/diceui.js) side by side, the total, and a doubles badge.
+  // Inside the board (a foreignObject in board units), so they scale and stay centred with pan/zoom; fixed 76-unit (≈ 60 px on a desktop screen)
+  // dice with flex: none / aspect-ratio: 1 can't stretch or wrap.
+  const R = V.lastRoll;
+  if (R) {
+    const dbl = R.dice[0] === R.dice[1];
+    const badge = R.jail ? '<b class="tdbl jail">Third doubles — to jail!</b>' : dbl ? `<b class="tdbl">Doubles!${R.fromJail ? ' Out of jail' : ` ${R.doubles} of 3 — roll again`}</b>` : '';
+    o += `<foreignObject x="${c - 170}" y="${c - 102}" width="340" height="140"><div xmlns="http://www.w3.org/1999/xhtml" class="tdice">
+      <div class="tdrow">${DiceUI.die(R.dice[0], { size: 76, roll: fresh })}${DiceUI.die(R.dice[1], { size: 76, roll: fresh })}<span class="tdsum">= ${R.dice[0] + R.dice[1]}</span></div>
+      <div class="tdwho"><i style="background:${pcol(R.pi)}"></i>${esc(V.players[R.pi].name)} ${badge}</div></div></foreignObject>`;
+  }
   if (V.card) o += `<foreignObject x="${c - 190}" y="${c + 40}" width="380" height="120"><div xmlns="http://www.w3.org/1999/xhtml" class="tcard ${V.card.deck}"><b>${V.card.deck === 'fortune' ? 'Fortune' : 'Town Hall'}</b> · ${esc(V.players[V.card.pi].name)}<br>${esc(V.card.text)}</div></foreignObject>`;
   return o;
 }
@@ -1856,7 +1874,7 @@ const GAME = {
   },
   table(V, el) {
     const B = BoardUI.mount(el, { x: -20, y: -20, w: BSZ + 40, h: BSZ + 40 }, 'tycoon');
-    const key = V.seq + ':' + V.dice.join(''), fresh = key !== seenDice; seenDice = key;
+    const key = V.lastRoll ? V.lastRoll.n : 0, fresh = key !== seenDice && seenDice !== ''; seenDice = key;
     B.layer.innerHTML = `<rect x="0" y="0" width="${BSZ}" height="${BSZ}" fill="#cfe3c8" stroke="#5a4a32" stroke-width="4"/>` + TSQ.map((s, i) => squareSvg(i)).join('') + centreSvg(fresh) + tokensSvg();
     BoardUI.onClick(B.layer, '[data-sq]', e => showProp(+e.dataset.sq));
     B.legend('');   // the legend is drawn in the middle of the board (centreSvg), where it never covers a square

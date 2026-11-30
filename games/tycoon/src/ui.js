@@ -83,7 +83,17 @@ function centreSvg(fresh) {
   const hr = houseRules(V);
   if (hr.length) o += `<text x="${c}" y="${c - 100}" text-anchor="middle" font-size="14" fill="#7a2b2b" font-weight="600">${esc(hr.join(' · '))}</text>`;
   if (V.pot) o += `<text x="${CORNER / 2}" y="${CORNER - 8}" text-anchor="middle" font-size="13" font-weight="800" fill="#2e7d4a">💰 ${V.pot}</text>`;
-  if (V.dice[0]) o += `<foreignObject x="${c - 120}" y="${c - 95}" width="240" height="110"><div xmlns="http://www.w3.org/1999/xhtml" class="tdice">${DiceUI.die(V.dice[0], { size: 56, roll: fresh })}${DiceUI.die(V.dice[1], { size: 56, roll: fresh })}<span>${esc(V.players[V.turn].name)}</span></div></foreignObject>`;
+  // the last roll: the shared square dice (shared/diceui.js) side by side, the total, and a doubles badge.
+  // Inside the board (a foreignObject in board units), so they scale and stay centred with pan/zoom; fixed 76-unit (≈ 60 px on a desktop screen)
+  // dice with flex: none / aspect-ratio: 1 can't stretch or wrap.
+  const R = V.lastRoll;
+  if (R) {
+    const dbl = R.dice[0] === R.dice[1];
+    const badge = R.jail ? '<b class="tdbl jail">Third doubles — to jail!</b>' : dbl ? `<b class="tdbl">Doubles!${R.fromJail ? ' Out of jail' : ` ${R.doubles} of 3 — roll again`}</b>` : '';
+    o += `<foreignObject x="${c - 170}" y="${c - 102}" width="340" height="140"><div xmlns="http://www.w3.org/1999/xhtml" class="tdice">
+      <div class="tdrow">${DiceUI.die(R.dice[0], { size: 76, roll: fresh })}${DiceUI.die(R.dice[1], { size: 76, roll: fresh })}<span class="tdsum">= ${R.dice[0] + R.dice[1]}</span></div>
+      <div class="tdwho"><i style="background:${pcol(R.pi)}"></i>${esc(V.players[R.pi].name)} ${badge}</div></div></foreignObject>`;
+  }
   if (V.card) o += `<foreignObject x="${c - 190}" y="${c + 40}" width="380" height="120"><div xmlns="http://www.w3.org/1999/xhtml" class="tcard ${V.card.deck}"><b>${V.card.deck === 'fortune' ? 'Fortune' : 'Town Hall'}</b> · ${esc(V.players[V.card.pi].name)}<br>${esc(V.card.text)}</div></foreignObject>`;
   return o;
 }
@@ -211,7 +221,7 @@ const GAME = {
   },
   table(V, el) {
     const B = BoardUI.mount(el, { x: -20, y: -20, w: BSZ + 40, h: BSZ + 40 }, 'tycoon');
-    const key = V.seq + ':' + V.dice.join(''), fresh = key !== seenDice; seenDice = key;
+    const key = V.lastRoll ? V.lastRoll.n : 0, fresh = key !== seenDice && seenDice !== ''; seenDice = key;
     B.layer.innerHTML = `<rect x="0" y="0" width="${BSZ}" height="${BSZ}" fill="#cfe3c8" stroke="#5a4a32" stroke-width="4"/>` + TSQ.map((s, i) => squareSvg(i)).join('') + centreSvg(fresh) + tokensSvg();
     BoardUI.onClick(B.layer, '[data-sq]', e => showProp(+e.dataset.sq));
     B.legend('');   // the legend is drawn in the middle of the board (centreSvg), where it never covers a square

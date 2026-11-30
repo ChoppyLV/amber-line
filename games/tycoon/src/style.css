@@ -18,7 +18,13 @@
 .tchip{display:inline-flex;align-items:center;gap:5px;border:2px solid;border-radius:7px;padding:2px 7px;font-size:12px;cursor:pointer;background:#ffffff10}
 .tchip i{width:9px;height:9px;border-radius:2px;display:inline-block}
 .tchip.mort{opacity:.5;text-decoration:line-through}
-.tdice{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;font:600 14px system-ui;color:#3a2e1e}.tdice span{width:100%;text-align:center}
+.tdice{display:flex;flex-direction:column;align-items:center;gap:6px;font:600 15px system-ui;color:#3a2e1e}
+.tdrow{display:flex;flex-wrap:nowrap;align-items:center;gap:14px}
+.tdrow .die{flex:none;aspect-ratio:1}
+.tdsum{font:800 26px Georgia,serif;color:#3a2e1e;white-space:nowrap}
+.tdwho{display:flex;align-items:center;gap:6px;white-space:nowrap}.tdwho i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.tdbl{background:#ffb84d;color:#3a2010;border-radius:10px;padding:1px 8px;font-size:13px}
+.tdbl.jail{background:#c0281e;color:#fff}
 .tchip [data-chip]{display:inline-flex;align-items:center;gap:5px}
 .tmb{padding:0 6px;min-width:20px;height:20px;font-size:12px;line-height:18px;border-radius:5px}
 .tmb:disabled{opacity:.25}
