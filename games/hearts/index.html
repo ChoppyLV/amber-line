@@ -230,6 +230,49 @@ const Cards = (function () {
   return { SUITS, RANKS, RANKS36, RANKS32, SYM, SUIT_NAME, rank, suit, value, isRed, deck, label, rankLabel, sort, valid, trickWinner, follow };
 })();
 if (typeof module !== 'undefined') module.exports = Cards;
+
+// Grid / point board helpers (node + browser; pure) for the board games under games/.
+// A board of w × h cells is a flat array; cell i = y * w + x.
+const Board = (function () {
+  'use strict';
+  const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const DIRS8 = DIRS4.concat(DIAG);
+  const idx = (x, y, w) => y * w + x;
+  const xy = (i, w) => [i % w, Math.floor(i / w)];
+  const inside = (x, y, w, h) => x >= 0 && y >= 0 && x < w && y < h;
+  // indices of the neighbours of cell i
+  function neighbours(i, w, h, dirs) {
+    const [x, y] = xy(i, w), out = [];
+    for (const [dx, dy] of dirs || DIRS4) if (inside(x + dx, y + dy, w, h)) out.push(idx(x + dx, y + dy, w));
+    return out;
+  }
+  // the cells from i (not included) in direction (dx, dy) up to the edge
+  function ray(i, dx, dy, w, h) {
+    let [x, y] = xy(i, w); const out = [];
+    for (;;) { x += dx; y += dy; if (!inside(x, y, w, h)) return out; out.push(idx(x, y, w)); }
+  }
+  // flood fill from i over cells equal to cells[i] (4-connected): { stones: [i…], liberties: Set of empty neighbours }
+  function group(cells, i, w, h, empty) {
+    const colour = cells[i], seen = new Set([i]), stack = [i], libs = new Set();
+    while (stack.length) {
+      const c = stack.pop();
+      for (const n of neighbours(c, w, h)) {
+        if (cells[n] === colour && !seen.has(n)) { seen.add(n); stack.push(n); }
+        else if (cells[n] === (empty === undefined ? null : empty)) libs.add(n);
+      }
+    }
+    return { stones: [...seen], liberties: libs };
+  }
+  // how many equal cells in a row through i along (dx, dy), counting both ways
+  function lineLength(cells, i, dx, dy, w, h) {
+    const v = cells[i]; let n = 1;
+    for (const s of [1, -1]) for (const c of ray(i, dx * s, dy * s, w, h)) { if (cells[c] !== v) break; n++; }
+    return n;
+  }
+  return { DIRS4, DIRS8, DIAG, idx, xy, inside, neighbours, ray, group, lineLength };
+})();
+if (typeof module !== 'undefined') module.exports = Board;
 </script>
 <script>// Hearts (4 players), 52 cards, no trumps. Pure, host-authoritative engine on shared/core.js + shared/cards.js.
 // view() hides other players' hands and the cards passed to them.
@@ -903,6 +946,38 @@ const DiceUI = (function () {
   }
   const row = (vals, opts) => `<span class="dice-row">${vals.map((v, k) => die(v, typeof opts === 'function' ? opts(v, k) : opts)).join('')}</span>`;
   return { die, row };
+})();
+
+// Board UI (browser) for the board games under games/: one SVG that survives re-renders, so pan/zoom state
+// (PanZoom from shared/ui.js: wheel, drag, pinch, +/−/fit buttons) is kept; an always-visible legend on the board.
+// Not a module: inlined by shared/build-game.js next to shared/cardui.js.
+//   const B = BoardUI.mount($('table'), { x, y, w, h });  B.layer.innerHTML = '…svg…';  B.legend('…html…');
+//   BoardUI.onClick(B.layer, '[data-cell]', el => …)   — a drag never counts as a click (PanZoom swallows it)
+const BoardUI = (function () {
+  'use strict';
+  const css = `
+.bwrap{position:relative;touch-action:none;width:100%;height:100%;min-height:340px;flex:1;display:flex}
+.bwrap svg.board{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+.blegend{position:absolute;left:10px;bottom:10px;background:#000b;color:#eee;border-radius:10px;padding:6px 9px;font:11.5px/1.45 system-ui;max-width:190px;pointer-events:none;z-index:4}
+.blegend .sw{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid #0008}
+.binfo{position:absolute;left:10px;top:10px;background:#000b;color:#eee;border-radius:10px;padding:6px 10px;font:12.5px system-ui;z-index:4;pointer-events:none}
+.binfo:empty{display:none}
+#table.boardtable{padding:0;overflow:hidden}
+`;
+  const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+  let cur = null;
+  function mount(el, home, key) {
+    key = key || 'board';
+    if (cur && cur.key === key && el.contains(cur.wrap)) return cur;
+    el.classList.add('boardtable');
+    el.innerHTML = `<div class="bwrap"><svg class="board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><g class="layer"></g></svg><div class="binfo"></div><div class="blegend"></div></div>`;
+    const wrap = el.querySelector('.bwrap'), svg = wrap.querySelector('svg');
+    const pz = PanZoom(svg, home, { wrap });
+    cur = { key, wrap, svg, pz, layer: svg.querySelector('.layer'), legend: h => { wrap.querySelector('.blegend').innerHTML = h; }, info: h => { wrap.querySelector('.binfo').innerHTML = h; } };
+    return cur;
+  }
+  function onClick(root, sel, fn) { root.querySelectorAll(sel).forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); fn(e, ev); })); }
+  return { mount, onClick };
 })();
 
 // Hearts page (uses shared/shell, shared/cardui trick table). Pass: select 3 cards; play: click a card.

@@ -1,0 +1,5 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#3a3026 0,#1d1712 75%)}
+.lpawn.can{cursor:pointer}
+.lpawn.can circle:first-child{stroke:#7fe08a;stroke-width:5;animation:lpulse 1s ease-in-out infinite alternate}
+@keyframes lpulse{from{stroke-opacity:1}to{stroke-opacity:.35}}
+.ltarget{cursor:pointer}

@@ -162,5 +162,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#2f5d3a 0,#0d1e14 70%)",
       "accent": "#ffd36b"
     }
+  },
+  {
+    "id": "ludo",
+    "folder": "games/ludo",
+    "title": "Ludo",
+    "blurb": "“Не сердись”: roll a six to come out, race your four pawns home and knock the others back.",
+    "players": "2–4 players",
+    "prefix": "ludo-v1-",
+    "storage": "ludo",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#5a4632 0,#1d1712 70%)",
+      "accent": "#e8c22a"
+    }
   }
 ]
