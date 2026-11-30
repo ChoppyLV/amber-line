@@ -132,5 +132,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#8a2a3a 0,#220b12 70%)",
       "accent": "#ff9db0"
     }
+  },
+  {
+    "id": "spades",
+    "folder": "games/spades",
+    "title": "Spades",
+    "blurb": "Partners bid their tricks, spades are trumps. Mind the bags — or go Nil.",
+    "players": "4 players (2 teams)",
+    "prefix": "spades-v1-",
+    "storage": "spades",
+    "sandboxNoSave": true,
+    "section": "cards",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#33467a 0,#0c1124 70%)",
+      "accent": "#a8c0ff"
+    }
   }
 ]

@@ -102,6 +102,11 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - Actions: `pass {cards}`, `play {card}`. `g.lastTrick`, `g.lastHand` for the UI (last trick shown while the table is empty).
 - Bot: passes Q♠/A♠/K♠ and high hearts; ducks under the winning card; takes clean tricks high when last; dumps Q♠ / high hearts when void. Tests: 300 bot games (both pass options, 50/100; 52 cards conserved, equal hands, each hand adds 26 or a moon) + unit tests (pass directions/exchange, 2♣ lead, follow suit, first-trick points rule, all-hearts exception, breaking hearts, scoring, moon, end, view).
 
+### Spades (`games/spades/`, exactly 4, partners)
+- Teams: seats 0+2 vs 1+3 (`team(i) = i % 2`). Phase `bid` (`bid {n}`, 0 = Nil, once each from the left of the dealer), then `play` (`play {card}`): left of the dealer leads, follow suit, spades trump, no spade lead until broken (unless only spades).
+- `scoreTeam(bids, taken, team)`: contract = partners' non-Nil bids; made → 10 × contract + 1 per bag; set → −10 × contract. Nil ±100; a Nil player's tricks don't count for the partner but are bags (1 point each). 10 bags → −100. Game to 500 (option 300); both over → higher wins, a tie plays on; −200 or below loses. Results: both partners share the place.
+- Bot: bids from aces, guarded kings, high/long spades and short suits; Nil with low hands; wins cheaply while the team needs tricks, ducks once the contract is made, never overtakes its partner, covers a Nil partner. Bot games: ~12 hands per 500-point game, contracts made ~80%, Nil made 24/25. Tests: 300 bot games (cards/tricks conserved, bids before play, bags 0–9) + unit tests (contract, set, Nil made/failed, bag penalty, end at target, −200, bidding order, spade lead rule, trumping, view).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -129,6 +134,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, game 6b: **Spades** (4, partners; game to 500 or 300): engine, bot, page (bid buttons, team panel, trick table), 300 bot games + scoring/rule unit tests.
 - 2026-11-30: Traditional games, game 6a: **Hearts** (4; passing and target as lobby options): engine, bot, page on a new shared trick table (`CardUI.trickTable`, `Cards.trickWinner/follow`), 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, game 5: **Texas Hold'em** (no-limit, chips only, 2–8; starting chips and blind speed as lobby options): engine with side pots and hand ranking, Monte Carlo bot, page with raise slider + quick sizes and the last showdown, 300 bot games + unit tests. Fixed two flaky Echo Isle unit tests (curse-giver assumed a curse in hand; storm ignored the stale-row redeal).
 - 2026-11-30: Traditional games, game 4: **Generala / Yacht** (2–8; Generala or Yacht score sheet, served Generala can win at once): engine, bot, page with the shared score sheet (click dice to keep, click a box to score with a preview), 320 bot games + unit tests.
