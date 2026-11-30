@@ -29,10 +29,10 @@ function onEnd(g) {
   if (!instant && g.winner && g.results[0].score < Math.max(...g.players.map(p => E.total(g, p)))) return 'winner is not the top score';
   return null;
 }
-T.sims({ n: 320, sizes: [2, 3, 4, 5, 6, 7, 8, 2], options: [{ sheet: 'generala' }, { sheet: 'yacht' }, { sheet: 'generala', served: 'wins' }, { sheet: 'generala' }], invariant, onEnd, replays: 24 });
+T.sims({ n: 320, sizes: [2, 3, 4, 5, 6, 7, 8, 2], options: [{ sheet: 'classic' }, { sheet: 'generala' }, { sheet: 'yacht' }, { sheet: 'generala', served: 'wins' }], invariant, onEnd, replays: 24 });
 
 // ---------------- unit tests ----------------
-function game(options, n) { const g = E.newGame(options); for (let i = 0; i < (n || 2); i++) E.addPlayer(g, 'p' + i, 'P' + i, 'p' + i, true); E.start(g, 5); g.turn = 0; return g; }
+function game(options, n) { const g = E.newGame(Object.assign({ sheet: 'generala' }, options)); for (let i = 0; i < (n || 2); i++) E.addPlayer(g, 'p' + i, 'P' + i, 'p' + i, true); E.start(g, 5); g.turn = 0; return g; }
 const sc = (g, cat, d, served, sheet) => E.scoreFor(g, sheet || {}, cat, d, served);
 { // Generala sheet
   const g = game();
@@ -90,5 +90,22 @@ const sc = (g, cat, d, served, sheet) => E.scoreFor(g, sheet || {}, cat, d, serv
   g.turn = 1; E.act(g, 'p1', { type: 'roll' }); g.dice = [2, 2, 2, 2, 2];
   E.act(g, 'p1', { type: 'score', cat: 'yacht' });
   check('end: game over when every sheet is full', g.phase === 'over' && g.winner === 'p1' && g.results[0].score === 160 && g.results[1].score === 60, g.results);
+}
+{ // Classic sheet (the default)
+  const g = E.newGame(); E.addPlayer(g, 'p0', 'A', 'a', true); E.addPlayer(g, 'p1', 'B', 'b', true); E.start(g, 5); g.turn = 0;
+  const s = (cat, d, sheet) => E.scoreFor(g, sheet || {}, cat, d, false);
+  check('classic: default sheet, 13 boxes', g.options.sheet === 'classic' && E.cats(g).length === 13);
+  check('classic: three / four of a kind = sum of all dice', s('kind3', [3, 3, 3, 1, 2]) === 12 && s('kind4', [3, 3, 3, 1, 2]) === 0 && s('kind4', [6, 6, 6, 6, 2]) === 26);
+  check('classic: full house 25, straights 30 / 40', s('fh', [2, 2, 3, 3, 3]) === 25 && s('ss', [1, 3, 4, 5, 6]) === 30 && s('ss', [1, 2, 3, 5, 6]) === 0 && s('ls', [2, 3, 4, 5, 6]) === 40 && s('ls', [1, 2, 3, 4, 6]) === 0);
+  check('classic: five of a kind 50, chance = sum', s('five', [4, 4, 4, 4, 4]) === 50 && s('chance', [1, 2, 3, 4, 6]) === 16);
+  check('classic: joker — a five of a kind fills full house / straights once that box is filled', s('fh', [5, 5, 5, 5, 5]) === 0 && s('ls', [5, 5, 5, 5, 5], { five: 50 }) === 40 && s('ss', [5, 5, 5, 5, 5], { five: 0 }) === 30);
+  const p = g.players[0];
+  Object.assign(p.sheet, { n1: 3, n2: 6, n3: 9, n4: 12, n5: 15, n6: 18 });
+  check('classic: upper bonus 35 at 63', E.total(g, p) === 63 + 35 && E.upper(p) === 63);
+  p.sheet.n6 = 12;
+  check('classic: no bonus below 63', E.total(g, p) === 57);
+  p.sheet.five = 50; E.act(g, 'p0', { type: 'roll' }); g.dice = [2, 2, 2, 2, 2];
+  E.act(g, 'p0', { type: 'score', cat: 'chance' });
+  check('classic: an extra five of a kind adds a 100 bonus', p.extra === 1 && p.sheet.chance === 10 && E.total(g, p) === 57 + 50 + 10 + 100, E.total(g, p));
 }
 T.done();

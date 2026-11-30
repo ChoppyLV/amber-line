@@ -5,7 +5,6 @@
 .gnsheet{border-collapse:collapse;color:#f3e8f5;font-size:13.5px;background:#0004;border-radius:10px;overflow:hidden}
 .gnsheet th,.gnsheet td{padding:4px 10px;border-bottom:1px solid #ffffff14;text-align:center;min-width:54px}
 .gnsheet thead th{font-size:12.5px;white-space:nowrap}
-.gnsheet thead th.cur{background:#ffb84d33}
 .gnsheet tbody th{text-align:left;font-weight:600;white-space:nowrap}
 .gnsheet tbody th small{display:block;font-weight:400;font-size:10.5px;color:#cbb3d0}
 .gnsheet tr.gnsep th,.gnsheet tr.gnsep td{border-top:2px solid #ffffff40}
@@ -15,3 +14,10 @@
 .gnsheet td.pick{cursor:pointer;background:#7fe08a1f;font-style:normal;font-weight:700;color:#bff5c4}
 .gnsheet td.pick.zero{color:#ffffff88;font-weight:400}
 .gnsheet td.pick:hover{background:#7fe08a55;color:#fff}
+.gnsheet th.cur,.gnsheet td.cur{background:#7fe08a24}
+.gnsheet thead th{font-size:14px;font-weight:800}
+.gnsheet tr.gnbrow th,.gnsheet tr.gnbrow td{border-top:2px solid #ffffff40}
+.gnsheet td.gnbonus{font-style:italic;font-size:15px;color:#e9dcef}
+.gnsheet tr.gngap td{height:14px;padding:0;border:0;background:transparent}
+.gnsheet .gnx{color:#7fe08a;font-weight:700}
+.die.reroll{opacity:.45;transform:translateY(6px);box-shadow:0 0 0 3px #ff8a7a,0 2px 5px #0006}

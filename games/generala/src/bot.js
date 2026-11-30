@@ -5,14 +5,18 @@
 const Bot = (function () {
   'use strict';
   const E = typeof Engine !== 'undefined' ? Engine : require('./engine.js');
-  const PAR = { n1: 2, n2: 5, n3: 8, n4: 11, n5: 14, n6: 17, straight: 12, full: 16, four: 14, generala: 14, double: 4, little: 9, big: 9, choice: 21, yacht: 12 };
+  const PAR = { n1: 2, n2: 5, n3: 8, n4: 11, n5: 14, n6: 17, straight: 12, full: 16, four: 14, generala: 14, double: 4, little: 9, big: 9, choice: 21, yacht: 12,
+    kind3: 15, kind4: 9, fh: 15, ss: 18, ls: 15, five: 12, chance: 22 };
   const CFG = { samples: 16 };   // rolls sampled per choice of dice to keep (the tests use fewer, for speed)
   // best box for dice d: { cat, v } with v = score - 0.7 × par
   function bestBox(g, p, d, served) {
     let best = null;
     for (const c of E.cats(g)) {
       if (p.sheet[c.id] !== undefined) continue;
-      const v = E.scoreFor(g, p.sheet, c.id, d, served) - 0.7 * PAR[c.id];
+      let v = E.scoreFor(g, p.sheet, c.id, d, served) - 0.7 * PAR[c.id];
+      // classic sheet: 3+ of a face in the upper section keeps the 63 bonus in reach
+      if (c.id[0] === 'n' && E.bonus && g.options.sheet === 'classic') { const n = +c.id[1], k = d.filter(x => x === n).length; v += k >= 3 ? 3 + n : k <= 1 ? -n : 0; }
+      if (c.id === 'five' && d.every(x => x === d[0])) v += 20;
       if (!best || v > best.v) best = { cat: c.id, v };
     }
     return best;
