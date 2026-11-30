@@ -1,0 +1,8 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#22402c 0,#0e1a12 75%)}
+.rmove{cursor:pointer}
+.rmove .rn{opacity:0;pointer-events:none}
+.rmove:hover .rn{opacity:1}
+.rmove:hover circle{opacity:0}
+.rmove:hover rect{fill:#ffffff18}
+.rflip{animation:rflip .4s ease-out}
+@keyframes rflip{from{transform-box:fill-box;transform-origin:center;transform:scaleX(.1)}to{transform-box:fill-box;transform-origin:center;transform:none}}

@@ -267,5 +267,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#1f5f8f 0,#0a1a2a 70%)",
       "accent": "#ffd36b"
     }
+  },
+  {
+    "id": "reversi",
+    "folder": "games/reversi",
+    "title": "Reversi",
+    "blurb": "Outflank and flip: end with the most discs of your colour.",
+    "players": "2 players",
+    "prefix": "reversi-v1-",
+    "storage": "reversi",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#2e7d4a 0,#0e1a12 70%)",
+      "accent": "#f4f1e8"
+    }
   }
 ]
