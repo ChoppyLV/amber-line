@@ -207,5 +207,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#8b2f22 0,#2a1a10 70%)",
       "accent": "#efe2c3"
     }
+  },
+  {
+    "id": "go",
+    "folder": "games/go",
+    "title": "Go",
+    "blurb": "Surround territory, capture stones. 9×9, 13×13 or 19×19, area scoring.",
+    "players": "2 players",
+    "prefix": "go-v1-",
+    "storage": "go",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#b08a4a 0,#2a1f12 70%)",
+      "accent": "#f6f3ea"
+    }
   }
 ]

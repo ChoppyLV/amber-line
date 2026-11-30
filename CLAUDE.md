@@ -128,6 +128,11 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - Bear-off: all 15 home; exact die, or larger from the highest point. Win = cube × 1 / 2 (gammon) / 3 (backgammon: loser on the bar or in the winner's home).
 - Bot: evaluates every remaining legal sequence (race, hits, made points, home board, blots in direct range); doubles when ≥12% ahead in pips, drops when >22% behind. Page: SVG board (point 1 bottom right), click a glowing point then a dashed target or the off tray; dice in the info box. Tests: 300 bot games (both options; 15 checkers each always) + unit tests (bar entry first/blocked, hit, both dice, one die → larger, doubles = 4 moves, bear-off exact/larger/not while outside/black, gammon, backgammon, single, cube take/drop/ownership/off, undo, act validation).
 
+### Go (`games/go/`, 2)
+- Options `size` 9/13/19, `komi` 7.5/6.5/0.5. Black first (colour drawn at random). `play(cells, n, at, colour, prev)` → new cells + captures, or an error text (taken, suicide unless it captures, ko = recreating the position before the opponent's last move — `g.prev`). Actions: `play {at}`, `pass`, `resign`; two passes → phase `score`: `toggle {at}` marks/unmarks a whole group dead (resets acceptances), `accept` (both → over), `resume`.
+- `score(cells, n, dead, komi)` = area scoring (stones + empty regions bordered by one colour only, dead removed; komi to white). Move cap 4 × n² plies → counted.
+- Bot: never fills its own eye or plays self-atari (unless capturing); likes captures, saving groups in atari, ataris, contact and the 3rd/4th lines; passes when nothing is left; accepts the count. Tests: 300 bot games (mostly 9×9, some 13/19; never a group without liberties on the board; final score consistent) + unit tests (single and group capture, suicide refused/allowed when capturing, ko refused then allowed, area score with komi/territory/dead stones, passes → scoring, dead toggling, resume, accept → result, board size, turn order).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -155,6 +160,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, classics 3: **Go** (9×9, 13×13, 19×19; area scoring with komi; ko; dead-stone marking): engine, tactical bot, SVG goban page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 2: **Backgammon** (doubling cube as a lobby option; gammons/backgammons): engine with full max-dice rules, bot, SVG board page with undo, 300 bot games + rule unit tests (incl. bear-off).
 - 2026-11-30: Traditional games, classics 1: **Russian checkers** (flying kings, men capture backwards, compulsory captures): engine, look-ahead bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, game 8: **Ludo** ("Не сердись", 2–4; compulsory captures and play-for-all-places as options): engine, bot, SVG board page; new `shared/board.js` (grid helpers for the classics) and `shared/boardui.js` (persistent pan/zoom board + on-board legend). 300 bot games + rule unit tests.

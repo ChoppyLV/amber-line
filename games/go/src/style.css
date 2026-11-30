@@ -1,0 +1,5 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#4a3a26 0,#1e1710 75%)}
+.gpt{fill:transparent;cursor:pointer}
+.gpt.gb:hover{fill:#1d1d1d88}
+.gpt.gw:hover{fill:#f6f3ea99}
+.gstone{cursor:pointer}
