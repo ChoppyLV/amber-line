@@ -123,6 +123,11 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - End: no legal move = loss; draw after 30 plies of king-only moves without a capture, or 400 plies.
 - Bot: negamax with alpha-beta (`Bot.CFG.depth` 3; tests 2), material (king 2.5) + advancement + centre. Page: SVG board (flipped for black), click a piece then each landing square; legal pieces pulse, targets shown. Tests: 300 bot games (pieces only on dark squares, never come back, removed = captured, men on the far row crowned) + unit tests (setup, compulsory capture, backward capture, forward-only men, multi-jump continuation, free choice of sequence, flying king capture/landing/continuation, crowning mid-capture, no double jumps, blocked = loss, capture enforced in act).
 
+### Backgammon (`games/backgammon/`, 2)
+- `pts[1..24]` signed (white +, black −), `bar`, `off`. White 24 → 1 (bar = 25, off = 0), black 1 → 24 (bar = 0, off = 25). Opening: one die each, the higher plays both. `sequences(state, colour, dice)` = every maximal way to play the roll (max-dice rule; one die only → the larger if possible), `nextSteps(g)` = the next single steps consistent with what was played this turn. Actions: `roll`, `move {from, to, die}`, `undo` (back to the start of the turn), and with the cube option `double` → opponent `take` (cube ×2, they own it) / `drop` (loses at the current value).
+- Bear-off: all 15 home; exact die, or larger from the highest point. Win = cube × 1 / 2 (gammon) / 3 (backgammon: loser on the bar or in the winner's home).
+- Bot: evaluates every remaining legal sequence (race, hits, made points, home board, blots in direct range); doubles when ≥12% ahead in pips, drops when >22% behind. Page: SVG board (point 1 bottom right), click a glowing point then a dashed target or the off tray; dice in the info box. Tests: 300 bot games (both options; 15 checkers each always) + unit tests (bar entry first/blocked, hit, both dice, one die → larger, doubles = 4 moves, bear-off exact/larger/not while outside/black, gammon, backgammon, single, cube take/drop/ownership/off, undo, act validation).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -150,6 +155,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, classics 2: **Backgammon** (doubling cube as a lobby option; gammons/backgammons): engine with full max-dice rules, bot, SVG board page with undo, 300 bot games + rule unit tests (incl. bear-off).
 - 2026-11-30: Traditional games, classics 1: **Russian checkers** (flying kings, men capture backwards, compulsory captures): engine, look-ahead bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, game 8: **Ludo** ("Не сердись", 2–4; compulsory captures and play-for-all-places as options): engine, bot, SVG board page; new `shared/board.js` (grid helpers for the classics) and `shared/boardui.js` (persistent pan/zoom board + on-board legend). 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, game 7: **Preferans** (3, Sochi rules; pool size as a lobby option): bidding with misère, talon + discard + contract, whist / open whist, raspasy, pulka/mountain/whists scoring and settlement; engine, bot, page (bid grid, score sheet), 300 bot games + scoring unit tests.

@@ -1,0 +1,5 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#2e4a36 0,#14221a 75%)}
+[data-pt],[data-to]{cursor:pointer}
+.bgsel{animation:bgpulse 1s ease-in-out infinite alternate}
+@keyframes bgpulse{from{stroke-opacity:1}to{stroke-opacity:.35}}
+.row2{display:flex;gap:6px}.row2 button{flex:1}

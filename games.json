@@ -192,5 +192,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#7a4f2e 0,#1a130e 70%)",
       "accent": "#ecd9b6"
     }
+  },
+  {
+    "id": "backgammon",
+    "folder": "games/backgammon",
+    "title": "Backgammon",
+    "blurb": "Race your fifteen checkers home and bear them off. Doubling cube optional.",
+    "players": "2 players",
+    "prefix": "backgammon-v1-",
+    "storage": "backgammon",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#8b2f22 0,#2a1a10 70%)",
+      "accent": "#efe2c3"
+    }
   }
 ]
