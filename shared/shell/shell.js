@@ -63,7 +63,7 @@ function renderLobby() {
   show('lobby');
   $('lobbyCode').textContent = NET.code || '····';
   const host = NET.role === 'host', n = V.players.length, min = Engine.MIN_PLAYERS, max = Engine.MAX_PLAYERS;
-  $('lobbyPlayers').innerHTML = V.players.map(p => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${p.id === 'host' ? '<span class="badge">host</span>' : ''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = V.players.map((p, i) => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${i === 0 ? '<span class="badge">host</span>' : ''}</li>`).join('');
   $('btnStart').classList.toggle('hidden', !host);
   $('btnStart').disabled = n < min;
   $('lobbyNote').textContent = host ? (n < min ? `Waiting for players… (${n}/${min} needed; or add bots)` : `${n} players ready (${min}–${max}). Start when everyone is in.`) : 'Waiting for the host to start the game…';

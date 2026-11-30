@@ -440,7 +440,7 @@ const TRANSPORT = (location.search.match(/[?&]transport=(ws|peer)\b/)||[])[1] ||
 function Emitter(){ const h={}; return { on(ev,fn){ (h[ev]=h[ev]||[]).push(fn); return this; }, emit(ev,...a){ (h[ev]||[]).slice().forEach(fn=>{ try{ fn(...a); }catch(e){ console.error(e); } }); } }; }
 function wsUrl(){ return (location.protocol==='https:'?'wss://':'ws://') + location.host + '/ws'; }
 // Host side: one WebSocket registers the room; each joined player is a virtual connection.
-function WsPeer(id){
+function WsPeer(id, key){
   const self = Object.assign(Emitter(), { id, destroyed:false, conns:new Map(), ws:null });
   function hostConn(cid){
     const c = Object.assign(Emitter(), { open:true, peer:cid,
@@ -452,11 +452,12 @@ function WsPeer(id){
   function openSocket(){
     let opened=false;
     const ws = new WebSocket(wsUrl()); self.ws = ws;
-    ws.onopen = ()=>{ if(id) ws.send(JSON.stringify({op:'host', room:id})); else { opened=true; self.emit('open', null); } };
+    ws.onopen = ()=>{ if(id) ws.send(JSON.stringify({op:'host', room:id, key})); else { opened=true; self.emit('open', null); } };
     ws.onmessage = ev=>{
       let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
       if(m.op==='hosted'){ opened=true; self.emit('open', id); }
-      else if(m.op==='error' && m.code==='taken'){ self.emit('error', {type:'unavailable-id'}); }
+      else if(m.op==='error' && m.code==='taken'){ self.emit('error', {type:'unavailable-id', migrated:!!m.migrated}); }
+      else if(m.op==='error' && m.code==='snapshot-too-big'){ console.warn('game snapshot too big for the server'); }
       else if(m.op==='peer-open'){ const c=hostConn(m.id); self.conns.set(m.id,c); self.emit('connection', c); setTimeout(()=>c.emit('open'),0); }
       else if(m.op==='peer-close'){ const c=self.conns.get(m.id); if(c){ self.conns.delete(m.id); if(c.open){ c.open=false; c.emit('close'); } } }
       else if(m.op==='msg'){ const c=self.conns.get(m.from); if(c) c.emit('data', m.data); }
@@ -465,9 +466,11 @@ function WsPeer(id){
       if(opened) self.emit('disconnected'); else self.emit('error', {type:'network'}); };
   }
   self.reconnect = ()=>{ if(!self.destroyed){ try{ self.ws && self.ws.close(); }catch(e){} openSocket(); } };
+  // host: the latest full game state for the server (mid-game host migration); over=true drops it
+  self.snapshot = (data, over)=>{ if(self.ws && self.ws.readyState===1) self.ws.send(JSON.stringify(over ? {op:'snapshot', over:true} : {op:'snapshot', data})); };
   self.destroy = ()=>{ self.destroyed=true; dropAll(); try{ self.ws && self.ws.close(); }catch(e){} };
   // Client side: each connection to a host is its own WebSocket.
-  self.connect = (room)=>{
+  self.connect = (room, opts)=>{
     const ws = new WebSocket(wsUrl());
     const c = Object.assign(Emitter(), { open:false, peer:room,
       send(data){ if(ws.readyState===1) ws.send(JSON.stringify({op:'msg', data})); },
@@ -475,7 +478,10 @@ function WsPeer(id){
     ws.onopen = ()=>ws.send(JSON.stringify({op:'join', room}));
     ws.onmessage = ev=>{
       let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
-      if(m.op==='joined'){ c.open=true; c.emit('open'); }
+      if(m.op==='joined'){ c.open=true; if(opts && opts.token) ws.send(JSON.stringify({op:'whoami', token:opts.token})); c.emit('open'); }
+      else if(m.op==='host-lost'){ c.emit('hostlost'); }
+      else if(m.op==='host-back'){ c.emit('hostback'); }
+      else if(m.op==='promote'){ c.emit('promote', m); }
       else if(m.op==='error' && m.code==='no-room'){ self.emit('error', {type:'peer-unavailable'}); try{ ws.close(); }catch(e){} }
       else if(m.op==='msg'){ c.emit('data', m.data); }
     };
@@ -486,6 +492,19 @@ function WsPeer(id){
   return self;
 }
 const PeerImpl = TRANSPORT==='ws' ? WsPeer : (typeof Peer==='undefined' ? null : Peer);
+// PeerJS keeps a data connection "open" when its WebRTC connection fails (closed tab, lost network) and never fires
+// 'close'. Watch the connection state and report a dead connection once: failed/closed at once, disconnected after ~6 s.
+function netWatchConn(conn, onDead){
+  if(TRANSPORT!=='peer') return;
+  let bad=0, done=false;
+  const iv=setInterval(()=>{
+    if(done) return clearInterval(iv);
+    const pc=conn.peerConnection, s=pc && (pc.connectionState || pc.iceConnectionState);
+    if(s==='failed' || s==='closed') bad=99; else if(s==='disconnected') bad++; else bad=0;
+    if(bad>=3){ done=true; clearInterval(iv); try{ conn.close(); }catch(e){} onDead(); }
+  }, 2000);
+  conn.on('close', ()=>{ done=true; clearInterval(iv); });
+}
 
 let NET = { role:null, peer:null, conn:null, code:null, conns:new Map(), retry:null, me:'host' };
 let G = null;      // host only: full state
@@ -499,23 +518,34 @@ function show(id){ ['landing','lobby','game'].forEach(x=>$(x).classList.toggle('
 
 // ---------------- HOST ----------------
 function hostStart(name, resume){
-  NET.role='host';
+  NET.role='host'; NET.resuming=!!resume;
   const code = resume ? resume.code : randCode();
-  if(resume){ G = resume.G; G.players.forEach(p=>p.online = p.id==='host' || !!p.bot); }   // bots live in the host's browser
-  else { G = Engine.newGame(); Engine.addPlayer(G,'host',name,'host'); }
+  // the host's own seat has a secret token (stored like a player's), so after a host migration the old host
+  // can rejoin their seat as a normal player
+  if(resume){ G = resume.G; NET.me = G.hostId || 'host'; G.players.forEach(p=>p.online = p.id===NET.me || !!p.bot); }   // bots live in the host's browser
+  else { NET.me='host'; G = Engine.newGame(); Engine.addPlayer(G,'host',name,rid()+rid()); G.hostId='host'; }
   $('btnCreate').disabled = true; $('btnCreate').textContent = 'Creating…';
   getIce().then(ice=>{ NET.ice = ice; openHostPeer(code, 0); });
 }
-function openHostPeer(code, attempt){
+function openHostPeer(code, attempt, key){
   if(!PeerImpl){ toast('Could not load the networking library — check your internet connection.'); return; }
-  const peer = TRANSPORT==='ws' ? new WsPeer(PREFIX+code) : new Peer(PREFIX+code, { config: NET.ice || ICE, ...PEER_OPTS });
+  const peer = TRANSPORT==='ws' ? new WsPeer(PREFIX+code, key) : new Peer(PREFIX+code, { config: NET.ice || ICE, ...PEER_OPTS });
   NET.peer = peer;
-  peer.on('open', ()=>{ NET.code=code; hostBroadcast(); toast('Game hosted — code '+code, true); });
+  peer.on('open', ()=>{
+    NET.code=code; NET.resuming=false;
+    const me=G.players.find(p=>p.id===NET.me); if(me && me.token) store.set(NET_CFG.storage+'-token-'+code, me.token);
+    hostBroadcast();
+    if(NET.takeover){ NET.takeover=false; toast('You are now the host', true); } else toast('Game hosted — code '+code, true);
+  });
   peer.on('error', e=>{
     if(e.type==='unavailable-id'){
       peer.destroy();
-      if(G.phase==='lobby' && G.players.length===1 && attempt<3) return openHostPeer(randCode(), attempt+1);
-      if(attempt<6) return setTimeout(()=>openHostPeer(code, attempt+1), 4000); // old session still registered
+      // another player took over as host of this running game meanwhile (self-hosted server): rejoin your seat as a player
+      if(e.migrated && G && G.phase!=='lobby'){ const nm=(G.players.find(p=>p.id===NET.me)||{}).name || store.get(NET_CFG.storage+'-name') || 'Player'; NET.role=null; NET.resuming=false; G=null; toast('Another player took over as host — you rejoin as a player', true); return clientJoin(code, nm); }
+      // taking over a lobby, but someone else got there first: join them instead
+      if(NET.takeover && attempt>=4){ const nm=(G.players.find(p=>p.id===NET.me)||{}).name; NET.takeover=false; NET.role=null; G=null; return clientJoin(code, nm); }
+      if(!NET.takeover && G.phase==='lobby' && G.players.length===1 && attempt<3) return openHostPeer(randCode(), attempt+1);
+      if(attempt<6) return setTimeout(()=>openHostPeer(code, attempt+1, key), NET.takeover ? 2000 : 4000); // old session still registered
       toast('That game code is busy. Try again in a minute.');
     } else if(e.type==='network' || e.type==='server-error' || e.type==='socket-error'){ toast('Connection to matchmaking server lost — retrying…'); }
     else console.warn(e);
@@ -525,21 +555,26 @@ function openHostPeer(code, attempt){
     NET.conns.set(conn, null);
     conn.on('data', d=>hostHandle(conn,d));
     conn.on('error', e=>console.warn('conn error', e));
-    conn.on('close', ()=>{ const pid=NET.conns.get(conn); NET.conns.delete(conn);
+    const gone = ()=>{ if(!NET.conns.has(conn)) return; const pid=NET.conns.get(conn); NET.conns.delete(conn);
       const p = G.players.find(p=>p.id===pid);
       if(p && ![...NET.conns.values()].includes(pid)){
         if(G.phase==='lobby'){ G.players=G.players.filter(q=>q!==p); }
         else { p.online=false; G.log.push(p.name+' disconnected.'); }
         hostBroadcast();
       }
-    });
+    };
+    conn.on('close', gone);
+    netWatchConn(conn, gone);
   });
 }
 function hostHandle(conn, d){
   if(!d || typeof d!=='object') return;
   if(d.t==='hello'){
     const token = String(d.token||'').slice(0,40);
-    let p = G.players.find(p=>p.token===token && p.id!=='host');
+    let p = token ? G.players.find(p=>p.token===token && p.id!==NET.me) : null;
+    // after a lobby host migration the new host knows the players by id only (tokens are never shared)
+    if(!p && G.phase==='lobby' && d.pid) p = G.players.find(q=>q.id===d.pid && !q.token && !q.bot && q.id!==NET.me);
+    if(p && !p.token) p.token = token;
     if(!p){
       if(G.phase!=='lobby'){ conn.send({t:'fatal', msg:'This game has already started.'}); return; }
       try { Engine.addPlayer(G, 'p'+rid(), d.name, token); } catch(e){ conn.send({t:'fatal', msg:e.message}); return; }
@@ -547,6 +582,7 @@ function hostHandle(conn, d){
     } else { p.online=true; if(G.phase!=='lobby') G.log.push(p.name+' reconnected.'); }
     NET.conns.set(conn, p.id);
     conn.send({t:'welcome', pid:p.id, code:NET.code});
+    if(NET.notice && Date.now()-NET.notice.at < 120000) conn.send({t:'notice', msg:NET.notice.msg});
     hostBroadcast();
   } else if(d.t==='action'){
     const pid = NET.conns.get(conn); if(!pid) return;
@@ -554,12 +590,31 @@ function hostHandle(conn, d){
   }
 }
 function hostBroadcast(){
-  for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code}); }catch(e){} } }
-  V = Engine.view(G,'host');
+  G.hostId = NET.me;
+  // in the lobby the host is always the first player (the engines check players[0] for lobby actions)
+  if(G.phase==='lobby' && G.players[0] && G.players[0].id!==NET.me){ const i=G.players.findIndex(p=>p.id===NET.me); if(i>0) G.players.unshift(G.players.splice(i,1)[0]); }
+  // the lobby itself (without tokens) goes to everyone, so the next player can take over if the host leaves
+  const lobby = G.phase==='lobby' ? JSON.parse(JSON.stringify(G, (k,v)=>k==='token' ? null : v)) : null;
+  for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code, lobby, hostId:NET.me}); }catch(e){} } }
+  V = Engine.view(G,NET.me);
+  netSafe('snapshot', netSnapshot);
   // game-end extras (record, autosave) must never stop the board or the results from showing
   if(G.phase==='over') netSafe('game record', netFinishRecord);
   netSafe('autosave', ()=>{ if(!(NET_CFG.sandboxNoSave && NET.code==='TEST')){ if(G.phase==='over') store.del(NET_CFG.storage+'-host'); else store.set(NET_CFG.storage+'-host', JSON.stringify({code:NET.code, G})); } });
   netRender();
+}
+
+// Self-hosted server only: after every change the server keeps the latest full state of a running game, so another
+// player can take over as host if this one disappears (see server/server.js). Not on GitHub Pages: there the state
+// (with hidden cards) would have to go to a player's browser.
+const MAX_SNAPSHOT = 2*1024*1024;
+function netSnapshot(){
+  if(TRANSPORT!=='ws' || !NET.peer || !NET.peer.snapshot || NET.code==='TEST' || !G || G.phase==='lobby') return;
+  if(G.phase==='over'){ if(!NET.snapOver){ NET.snapOver=true; NET.peer.snapshot(null, true); } return; }
+  NET.snapOver=false;
+  const s=JSON.stringify(G);
+  if(s.length > MAX_SNAPSHOT){ console.warn('game state too big for a server snapshot'); return; }
+  NET.peer.snapshot(s);
 }
 
 // ---------------- CLIENT ----------------
@@ -570,6 +625,7 @@ function joinFail(msg){
   NET.role=null; NET.stage=0; $('btnJoin').disabled=false; $('btnJoin').textContent='Join';
 }
 async function clientJoin(code, name){
+  NET.myName = name;
   if(!PeerImpl){ joinFail('Could not load the networking library — check your internet connection.'); return; }
   if(NET.role) return;
   NET.role='client'; NET.code=code; NET.stage=0;
@@ -594,22 +650,90 @@ async function clientJoin(code, name){
   NET.peer.on('disconnected', ()=>{ setTimeout(()=>{ try{ if(!NET.peer.destroyed) NET.peer.reconnect(); }catch(e){} }, 2000); });
 }
 function connectToHost(name, token){
-  const conn = NET.peer.connect(PREFIX+NET.code, { reliable:true });
+  const conn = NET.peer.connect(PREFIX+NET.code, { reliable:true, token });
   NET.conn = conn;
-  conn.on('open', ()=>{ NET.stage=2; if(!V) joinStatus('Step 3/3: connected, joining the game…'); conn.send({t:'hello', name, token}); });
+  const hello = ()=>conn.send({t:'hello', name, token, pid: V ? V.me : undefined});
+  conn.on('open', ()=>{ NET.stage=2; if(!V) joinStatus('Step 3/3: connected, joining the game…'); hello(); });
   conn.on('error', e=>console.warn('conn error', e));
   conn.on('data', d=>{
-    if(d.t==='welcome'){ clearTimeout(NET.joinTimer); joinStatus(''); toast('Connected', true); }
-    else if(d.t==='state'){ V=d.view; netRender(); }
+    if(conn!==NET.conn) return;
+    if(d.t==='welcome'){ clearTimeout(NET.joinTimer); clearTimeout(NET.takeoverTimer); NET.takeoverTimer=null; joinStatus(''); netWait(false); toast('Connected', true); }
+    else if(d.t==='state'){ V=d.view; if(d.lobby) NET.lobbyG=d.lobby; else if(V.phase!=='lobby') NET.lobbyG=null; if(d.hostId) NET.hostId=d.hostId; netWait(false); netRender(); }
+    else if(d.t==='notice'){ toast(d.msg, true); }
+    else if(d.t==='leaving'){ netLobbySuccession(name, token, true); }
     else if(d.t==='error'){ toast(d.msg); }
     else if(d.t==='fatal'){ show('landing'); joinFail(d.msg); }
   });
-  conn.on('close', ()=>{ if(NET.role==='client' && V && V.phase!=='over'){ toast('Lost connection to host — reconnecting…'); scheduleReconnect(name, token); } });
+  // self-hosted server, running game: the host dropped (the server keeps us connected), came back, or picked us
+  conn.on('hostlost', ()=>{ if(conn===NET.conn) netWait(true); });
+  conn.on('hostback', ()=>{ if(conn===NET.conn) hello(); });
+  conn.on('promote', m=>{ if(conn===NET.conn) netBecomeHost(m, token); });
+  let closed=false;
+  const lost = ()=>{
+    if(closed) return; closed=true;
+    if(conn!==NET.conn || NET.role!=='client' || !V || V.phase==='over') return;
+    if(V.phase==='lobby' && NET.lobbyG){ netLobbySuccession(name, token, false); if(NET.role!=='client') return; }
+    else netWait(true);
+    scheduleReconnect(name, token);
+  };
+  conn.on('close', lost);
+  netWatchConn(conn, lost);
+}
+// ---- host migration ----
+// "Waiting for the host" notice while a running game has no host
+function netWait(on){
+  NET.waiting = !!on;
+  if(typeof document==='undefined') return;
+  let w=document.getElementById('netWait');
+  if(!w){ if(!on) return; w=document.createElement('div'); w.id='netWait'; w.style.cssText='position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:60;background:#1d2328ee;color:#fff;border:1px solid #ffb84d;border-radius:12px;padding:8px 14px;font:600 13.5px system-ui;max-width:92vw;text-align:center;box-shadow:0 6px 20px #0008'; document.body.appendChild(w); }
+  w.textContent = TRANSPORT==='ws' ? 'Waiting for the host to come back… If they are not back within 30 s, the next player takes over.' : 'Waiting for the host to come back…';
+  w.style.display = on ? 'block' : 'none';
+}
+// lobby: the host left. Everyone picks the same successor — the next human in lobby order — who reopens the room
+// under the same code; the others' reconnect loop finds them. If that player doesn't show up, the next one tries.
+function netLobbySuccession(name, token, graceful){
+  if(NET.role!=='client' || NET.takeoverTimer || !NET.lobbyG || !V) return;
+  const L=NET.lobbyG, old=NET.hostId || L.players[0].id;
+  const humans=L.players.filter(p=>!p.bot && p.id!==old), rank=humans.findIndex(p=>p.id===V.me);
+  if(rank<0) return;
+  toast(rank===0 ? 'The host left — you become the host…' : 'The host left — '+humans[0].name+' becomes the host…', true);
+  NET.takeoverTimer=setTimeout(()=>{ NET.takeoverTimer=null; if(NET.role==='client') netLobbyTakeOver(token); }, rank===0 ? (graceful?300:800) : 1500+rank*12000);
+}
+function netLobbyTakeOver(token){
+  const L=JSON.parse(JSON.stringify(NET.lobbyG)), old=NET.hostId || L.players[0].id;
+  L.players=L.players.filter(p=>p.id!==old);
+  const i=L.players.findIndex(p=>p.id===V.me); if(i<0) return;
+  const me=L.players.splice(i,1)[0]; me.token=token; me.online=true; L.players.unshift(me);
+  L.players.forEach(p=>{ if(!p.bot && p!==me) p.online=false; });
+  clearTimeout(NET.retry); clearTimeout(NET.joinTimer);
+  const conn=NET.conn, peer=NET.peer; NET.conn=null;
+  try{ conn && conn.close(); }catch(e){} try{ peer && peer.destroy(); }catch(e){}
+  NET.role='host'; NET.me=me.id; NET.conns=new Map(); NET.takeover=true; NET.lobbyG=null;
+  G=L; G.hostId=me.id;
+  NET.notice={ msg: me.name+' is now the host', at: Date.now() };
+  if(Array.isArray(G.log)) G.log.push(me.name+' is now the host.');
+  openHostPeer(NET.code, 0);
+}
+// running game, self-hosted server: the server picked us (with the latest snapshot) to continue as host
+function netBecomeHost(m, token){
+  let g; try{ g=JSON.parse(m.snapshot); }catch(e){ return; }
+  const me=g.players.find(p=>p.token===token); if(!me) return;
+  const old=g.hostId || 'host', oldP=g.players.find(p=>p.id===old);
+  clearTimeout(NET.retry);
+  const clientPeer=NET.peer; NET.conn=null;
+  NET.role='host'; NET.me=me.id; NET.conns=new Map(); NET.takeover=true;
+  G=g; G.hostId=me.id;
+  G.players.forEach(p=>p.online = p.id===me.id || !!p.bot);   // the others come back with their hello
+  NET.notice={ msg: me.name+' is now the host', at: Date.now() };
+  if(Array.isArray(G.log)) G.log.push((oldP ? oldP.name : 'The host')+' left — '+me.name+' is now the host.');
+  netWait(false);
+  openHostPeer(NET.code, 0, m.key);
+  setTimeout(()=>{ try{ clientPeer && clientPeer.destroy(); }catch(e){} }, 2000);   // our old player connection
 }
 function scheduleReconnect(name, token){ clearTimeout(NET.retry); NET.retry=setTimeout(()=>{ if(NET.peer && !NET.peer.destroyed) connectToHost(name, token); }, 3000); }
 
 function send(a){
-  if(NET.role==='host'){ try { Engine.act(G,'host',a); hostBroadcast(); } catch(e){ toast(e.message); } }
+  if(NET.role==='host'){ try { Engine.act(G,NET.me,a); hostBroadcast(); } catch(e){ toast(e.message); } }
   else if(NET.conn && NET.conn.open) NET.conn.send({t:'action', a});
   else toast('Not connected');
 }
@@ -712,7 +836,11 @@ function netLeave(){
   });
   setTimeout(()=>{ location.href = HOME_URL; }, 300);
 }
-function netHostLeave(){ try{ NET.peer && NET.peer.destroy(); }catch(e){} NET.role=null; }
+function netHostLeave(){
+  if(G && G.phase==='lobby') for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'leaving'}); }catch(e){} } }
+  const peer=NET.peer; NET.role=null;
+  setTimeout(()=>{ try{ peer && peer.destroy(); }catch(e){} }, 150);
+}
 function netMenuLink(cls){ return `<a class="net-menu ${cls||''}" href="${HOME_URL}" data-net-menu="1">← Main menu</a>`; }
 function netWireMenu(root){ root.querySelectorAll('[data-net-menu]').forEach(a=>a.onclick=e=>{ e.preventDefault(); netLeave(); }); }
 function netAddMenu(){
@@ -1100,7 +1228,7 @@ function renderLobby() {
   show('lobby');
   $('lobbyCode').textContent = NET.code || '····';
   const host = NET.role === 'host', n = V.players.length, min = Engine.MIN_PLAYERS, max = Engine.MAX_PLAYERS;
-  $('lobbyPlayers').innerHTML = V.players.map(p => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${p.id === 'host' ? '<span class="badge">host</span>' : ''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = V.players.map((p, i) => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${i === 0 ? '<span class="badge">host</span>' : ''}</li>`).join('');
   $('btnStart').classList.toggle('hidden', !host);
   $('btnStart').disabled = n < min;
   $('lobbyNote').textContent = host ? (n < min ? `Waiting for players… (${n}/${min} needed; or add bots)` : `${n} players ready (${min}–${max}). Start when everyone is in.`) : 'Waiting for the host to start the game…';

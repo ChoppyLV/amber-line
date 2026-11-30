@@ -664,7 +664,7 @@ function hostRematch(){ try{ Engine.rematch(G); closeModal(); hostBroadcast(); }
 function renderLobby(){
   show('lobby');
   $('lobbyCode').textContent = NET.code || '····';
-  $('lobbyPlayers').innerHTML = V.players.map(p=>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${p.bot?'🤖 ':''}${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${p.id==='host'?'<span class="badge">host</span>':''}${p.bot?'<span class="badge">bot</span>':''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = V.players.map((p, i) =>`<li><span class="mini" style="background:var(--accent);border-radius:50%"></span>${p.bot?'🤖 ':''}${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${i === 0 ? '<span class="badge">host</span>' : ''}${p.bot?'<span class="badge">bot</span>':''}</li>`).join('');
   const host = NET.role==='host', n=V.players.length, min=Engine.MIN_PLAYERS;
   $('btnStart').classList.toggle('hidden', !host);
   $('btnStart').disabled = n<min;
