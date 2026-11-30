@@ -511,16 +511,16 @@ function eventGame(card) {
 { const { g, p } = eventGame('seabeast'); E.act(g, p.id, { type: 'event', path: E.waterPaths()[2] }); check('sea beast: placed (moves if already out)', g.blockers.water === E.waterPaths()[2]); }
 { const { g, p } = eventGame('fate'); const old = p.destiny, nd = g.event.destiny;
   E.act(g, p.id, { type: 'event', swap: true }); check('book of fate: swap', p.destiny === nd && g.destinyDeck[0] === old); }
-{ const { g, p } = eventGame('cursegiver'); const [x, y] = g.players.filter(q => q !== p); const nx = x.curses.length;
+{ const { g, p } = eventGame('cursegiver'); const [x, y] = g.players.filter(q => q !== p); const nx = x.curses.length, ny = y.curses.length;
   check('curse-giver: not yourself', throws(() => E.act(g, p.id, { type: 'event', targets: [p.id, x.id] })));
-  E.act(g, p.id, { type: 'event', targets: [x.id, y.id] }); check('curse-giver: each draws a curse', x.curses.length === nx + 1 && y.curses.length >= 2); }
+  E.act(g, p.id, { type: 'event', targets: [x.id, y.id] }); check('curse-giver: each draws a curse', x.curses.length === nx + 1 && y.curses.length === ny + 1, [nx, ny, x.curses.length, y.curses.length]); }
 { const { g, p } = eventGame('panda'); const q = g.players.find(x => x !== p); give(g, p, 'sand', 4); give(g, q, 'mountain', 2);
   E.act(g, p.id, { type: 'event', targets: [p.id, q.id] });
   check('panda: both discard (3, or all they have)', g.phase === 'discard' && g.discard[p.id] === 3 && g.discard[q.id] === 2);
   E.act(g, p.id, { type: 'discard', cards: { sand: 3 } }); E.act(g, q.id, { type: 'discard', cards: { mountain: 2 } });
   check('panda: then the draw goes on', g.phase === 'draw' && p.hand.sand === 1); invariants(g, 'panda'); }
 { const { g, p } = eventGame('storm');
-  check('storm: everything reshuffled, new row, discard empty', g.discardPile.length === 0 && g.row.filter(Boolean).length === 4);
+  check('storm: everything reshuffled, new row, discard empty (except stale-row redeals)', g.discardPile.length % 4 === 0 && g.row.filter(Boolean).length === 4, g.discardPile);
   const c = g.row[1]; E.act(g, p.id, { type: 'event', slot: 1 });
   check('storm: you take one from the new row', p.hand[c] === 1 && g.phase === 'draw'); invariants(g, 'storm'); }
 { // a bought draw that is an event: the gold is spent, no replacement

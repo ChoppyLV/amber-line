@@ -102,5 +102,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#6a3a70 0,#221326 70%)",
       "accent": "#ffd38a"
     }
+  },
+  {
+    "id": "holdem",
+    "folder": "games/holdem",
+    "title": "Texas Hold'em",
+    "blurb": "No-limit poker for chips only: blinds, side pots, showdown.",
+    "players": "2–8 players",
+    "prefix": "holdem-v1-",
+    "storage": "holdem",
+    "sandboxNoSave": true,
+    "section": "cards",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#1f7a4a 0,#0b2219 70%)",
+      "accent": "#ff8a7a"
+    }
   }
 ]
