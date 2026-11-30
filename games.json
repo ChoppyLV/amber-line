@@ -297,5 +297,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#2456a8 0,#0b1220 70%)",
       "accent": "#f2c12e"
     }
+  },
+  {
+    "id": "tycoon",
+    "folder": "games/tycoon",
+    "title": "Baltic Tycoon",
+    "blurb": "Buy streets from Valga to Rīga Old Town, collect rent and trade your way to a fortune.",
+    "players": "2–6 players",
+    "prefix": "tycoon-v1-",
+    "storage": "tycoon",
+    "sandboxNoSave": true,
+    "section": "ours",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#7a2b2b 0,#1c1410 70%)",
+      "accent": "#f2d02e"
+    }
   }
 ]

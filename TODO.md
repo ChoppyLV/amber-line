@@ -1,3 +1,7 @@
+# Baltic Tycoon (games/tycoon, started 2026-11-30)
+Milestones: M1 board/buying/rent/jail/cards/bankruptcy to the bank ✓ · M2 houses/hotels (even, 32/12 supply, shortage auctions), mortgages, auctions · M3 trading + bankruptcy to players + trading bots · M4 lobby options (cash, parking pot, auctions on/off, double salary, length), polish, sim report.
+Build, test, push and changelog after each milestone. Continue with the first one not marked ✓.
+
 # Traditional games batch (started 2026-11-30)
 Order: Durak ✓ · Liar's Dice ✓ · Crazy Eights ✓ · Generala/Yacht ✓ · Texas Hold'em ✓ · Hearts ✓ + Spades ✓ · Preferans (Sochi) ✓ · Ludo ("Ne serdis") ✓ · Classics: Russian checkers ✓, Backgammon ✓, Go ✓, Nine Men's Morris ✓, Mancala (Kalah) ✓, Reversi ✓, Four in a Row ✓, Sea Battle ✓.
 Each game: games/<id>/ (engine, bot, ui, tests), games.json entry, CLAUDE.md section, changelog line, build + npm test + push. Continue with the first game not marked ✓.

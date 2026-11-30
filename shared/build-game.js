@@ -1,7 +1,7 @@
 // Builds the games under games/ into one self-contained page each: <folder>/index.html.
 //   node shared/build-game.js            all games whose folder is under games/
 //   node shared/build-game.js durak go   just these
-// A game folder holds src/engine.js, src/bot.js, src/ui.js (defines GAME), optional src/style.css.
+// A game folder holds src/engine.js, src/bot.js, src/ui.js (defines GAME), optional src/data.js and src/style.css.
 // The page = shared/shell/page.html + shared/core.js + shared/cards.js + shared/board.js + shared/cardui.js + shared/diceui.js
 //            + shared/boardui.js + engine + bot + ui
 //            + shared/shell/shell.js, with PeerJS, shared/net.js and shared/ui.js inlined by shared/build-net.js.
@@ -21,7 +21,8 @@ function build(g) {
   put('__TITLE__', g.title); put('__BLURB__', g.blurb); put('__PLAYERS__', g.players);
   put('__GAME_CSS__', opt(src + 'style.css'));
   put('__CORE__', read('shared/core.js')); put('__CARDS__', read('shared/cards.js') + '\n' + read('shared/board.js'));
-  put('__ENGINE__', read(src + 'engine.js')); put('__BOT__', read(src + 'bot.js'));
+  put('__ENGINE__', opt(src + 'data.js') + '\n' + read(src + 'engine.js'));   // optional src/data.js (static game data) first
+  put('__BOT__', read(src + 'bot.js'));
   put('__CARDUI__', read('shared/cardui.js') + '\n' + read('shared/diceui.js') + '\n' + read('shared/boardui.js')); put('__GAME_UI__', read(src + 'ui.js')); put('__SHELL__', read('shared/shell/shell.js'));
   h = inlineNet(h, g.id);
   fs.writeFileSync(path.join(ROOT, dir, 'index.html'), h);

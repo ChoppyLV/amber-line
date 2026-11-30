@@ -1,0 +1,21 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#2c3a2e 0,#121a14 75%)}
+.tsq{cursor:pointer}.tsq:hover rect:first-child{fill:#fff8e6}
+.tturn{animation:tpulse 1s ease-in-out infinite alternate}
+@keyframes tpulse{from{opacity:1}to{opacity:.2}}
+.tcard{background:#fffdf5;border:3px solid #7a2b2b;border-radius:12px;padding:10px 14px;font:14px/1.4 system-ui;color:#2a2014;text-align:center}
+.tcard.townhall{border-color:#1f4fa8}
+.tworth{height:6px;background:#0004;border-radius:3px;overflow:hidden;margin:3px 0}.tworth i{display:block;height:100%}
+.tband{color:#fff;font-weight:800;text-align:center;padding:8px;border-radius:8px 8px 0 0;text-shadow:0 1px 2px #0008}
+.tband small{display:block;font-weight:500;font-size:11px}
+.trent{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}
+.trent td{padding:3px 6px;border-bottom:1px solid #ffffff1a}.trent td:last-child{text-align:right;font-weight:700}
+.trent tr.on td{background:#7fe08a33}
+.tbuy{background:#0003;border-radius:10px;padding:6px}
+.row2{display:flex;gap:6px}.row2 button{flex:1}
+.tport{width:100%}
+.tgroups{display:flex;flex-wrap:wrap;gap:8px}
+.tgrp{display:flex;gap:4px;background:#0003;border-radius:8px;padding:4px}
+.tchip{display:inline-flex;align-items:center;gap:5px;border:2px solid;border-radius:7px;padding:2px 7px;font-size:12px;cursor:pointer;background:#ffffff10}
+.tchip i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.tchip.mort{opacity:.5;text-decoration:line-through}
+.tdice{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;font:600 14px system-ui;color:#3a2e1e}.tdice span{width:100%;text-align:center}
