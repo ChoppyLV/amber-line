@@ -147,5 +147,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#33467a 0,#0c1124 70%)",
       "accent": "#a8c0ff"
     }
+  },
+  {
+    "id": "preferans",
+    "folder": "games/preferans",
+    "title": "Preferans",
+    "blurb": "The Russian bidding card game, Sochi rules: contracts, whist, misère, raspasy — pulka, mountain and whists.",
+    "players": "3 players",
+    "prefix": "preferans-v1-",
+    "storage": "preferans",
+    "sandboxNoSave": true,
+    "section": "cards",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#2f5d3a 0,#0d1e14 70%)",
+      "accent": "#ffd36b"
+    }
   }
 ]

@@ -1,0 +1,17 @@
+#table{background:radial-gradient(ellipse at 50% 40%,#2f5d3a 0,#173322 65%,#0d1e14 100%);justify-content:flex-start}
+.pfinfo{color:#e6f2e9;font-size:13.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
+.pftal{display:inline-flex;align-items:center;gap:4px}
+.pfopen{display:flex;flex-wrap:wrap;gap:2px;max-width:230px;justify-content:center}
+.pfopen .card.click{cursor:pointer}
+.pfnote{font-size:12.5px;color:#cfe3d5;text-align:center;max-width:780px}
+.pfsheet{border-collapse:collapse;color:#e6f2e9;font-size:12.5px;background:#0004;border-radius:8px;overflow:hidden}
+.pfsheet th,.pfsheet td{padding:3px 9px;border-bottom:1px solid #ffffff14;text-align:center}
+.pfsheet tr.me th,.pfsheet tr.me td{background:#ffffff10}
+.pfbids{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+.pfbids button{padding:5px 0;font-size:13px}
+.pfbids button.red{color:#ff8277}
+.pfbids button.on{outline:2px solid var(--accent)}
+.pfbids button:disabled{opacity:.3}
+.pfbids .mis{grid-column:1/-1;display:grid}
+.row2{display:flex;gap:6px}.row2 button{flex:1}
+#hand .hand-fan{--cw:66px}
