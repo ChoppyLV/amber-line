@@ -141,6 +141,10 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - `board[14]`: pits 0–5 + store 6 (first seat), pits 7–12 + store 13 (second seat); option `seeds` 4/3/6. `sow(board, side, pit)` → new board, `again` (last seed in own store), `capture` (last seed in own empty pit, opposite pit non-empty), `ended` (one side empty → the other side sweeps its seeds into its store). Never sows into the opponent's store. Action `sow {pit}`.
 - Bot: alpha-beta on the store difference (`Bot.CFG.depth` 6; tests 4; extra turns keep the mover). Page: SVG board, your pits are always the bottom row. Tests: 300 bot games (seeds conserved, pits empty at the end) + unit tests (sowing, skip opponent's store, extra turn, capture / no capture, end sweep, act validation).
 
+### Sea Battle (`games/seabattle/`, 2)
+- 10 × 10, Russian fleet `FLEET` = 4, 3, 3, 2, 2, 2, 1, 1, 1, 1; ships `{x, y, len, dir: 'h'|'v'}`, straight, never touching (not even diagonally) — `checkFleet`. Phase `place` (simultaneous): `place {ships}` or `random` (seeded `randomFleet`). Phase `play`: `shoot {at}`; hit/sunk → shoot again, miss → turn passes; a sunk ship marks its surroundings as misses. `g.shots[seat]` = that seat's shots (`miss` / `hit` / `sunk`). The view shows only your own fleet plus sunk enemy ships.
+- Bot: random fleet; checkerboard hunting, then finishes a hit ship along its line. Page: your sea + enemy sea side by side; setup with Shuffle, click a ship → click a square to move it, Rotate (ships are kept inside the sea), Ready. Tests: 300 bot games (hits only on ships, every shot marked correctly, loser fully sunk) + unit tests (legal fleet, corner touching, wrong ships, out of the sea, random fleets legal, simultaneous setup, hidden fleet, hit → again, repeat shot refused, sunk surroundings, sunk ship revealed, miss → turn passes, win).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -168,6 +172,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, classics 6: **Sea Battle** (classic 10×10 Russian fleet): engine, hunting bot, page with fleet setup (shuffle / move / rotate) and two seas, 300 bot games + rule unit tests. Fixed a flaky Echo Isle test (assumed one marker per round; Press On can add one). Batch paused here at the user's request: Reversi and Four in a Row are still to do (see TODO.md).
 - 2026-11-30: Traditional games, classics 5: **Mancala** (Kalah; 3/4/6 seeds as an option): engine, search bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 4: **Nine Men's Morris** (flying as an option): engine, 2-ply bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 3: **Go** (9×9, 13×13, 19×19; area scoring with komi; ko; dead-stone marking): engine, tactical bot, SVG goban page, 300 bot games + rule unit tests.

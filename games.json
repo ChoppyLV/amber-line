@@ -252,5 +252,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#8a5a2b 0,#1d140c 70%)",
       "accent": "#f3e2c2"
     }
+  },
+  {
+    "id": "seabattle",
+    "folder": "games/seabattle",
+    "title": "Sea Battle",
+    "blurb": "The classic fleet on a 10×10 sea: hide your ships, find and sink theirs.",
+    "players": "2 players",
+    "prefix": "seabattle-v1-",
+    "storage": "seabattle",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#1f5f8f 0,#0a1a2a 70%)",
+      "accent": "#ffd36b"
+    }
   }
 ]

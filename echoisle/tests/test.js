@@ -214,7 +214,8 @@ const mv = (site, dest, type) => E.moves(site).find(m => m.dest === dest && (!ty
   check('news 9: draw 3 keep 2', g.phase === 'pick' && g.players.every(p => g.picks[p.id].options.length === 3 && g.picks[p.id].keep === 2));
   g.players.forEach(p => E.act(g, p.id, { type: 'pick', keep: g.picks[p.id].options.slice(0, 2) }));
   finishRound();
-  for (let k = 10; k <= 15; k++) { step(); finishRound(); }
+  // play on until marker 16 is next (a bot's Press On can place an extra marker in a round, so count markers, not rounds)
+  while (g.phase !== 'over' && g.nextMarker < 16) { step(); finishRound(); }
   check('end: not before marker 16', g.phase === 'bid' && g.nextMarker === 16);
   step();
   check('end: over after marker 16', g.phase === 'over' && g.results.length === 4 && g.winner === g.results[0].id);

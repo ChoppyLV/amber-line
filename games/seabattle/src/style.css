@@ -1,0 +1,7 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#143a5a 0,#0a1a2a 75%)}
+.sbship{fill:#5c6b78;stroke:#2a333b;stroke-width:2;cursor:pointer}
+.sbship.sel{fill:#7fa98a;stroke:#7fe08a;stroke-width:4}
+.sbship.sunk{fill:#3a2a22;stroke:#ffb84d;stroke-width:2;opacity:.8;cursor:default}
+.sbaim{fill:transparent;cursor:crosshair}
+.sbaim:hover{fill:#ffd36b44}
+[data-cell]{cursor:pointer}
