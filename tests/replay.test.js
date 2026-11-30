@@ -12,7 +12,7 @@ check('every game in games.json can be replayed', ids.every(id => R.GAMES.includ
 for (const id of R.GAMES) {
   let n = 0, same = 0;
   for (let k = 0; k < 24; k++) {
-    const size = SIZES[id][k % SIZES[id].length];
+    const sz = SIZES[id] || [R.game(id).E.MIN_PLAYERS, R.game(id).E.MAX_PLAYERS], size = sz[k % sz.length];
     const { rec, g } = R.simulate(id, size, { seed: 1000 + k * 7919, strict: true });
     n++;
     check(`${id}: game finished`, g.phase === 'over', g.phase);
@@ -25,7 +25,7 @@ for (const id of R.GAMES) {
   }
   // same seed, same start; different seed, different start
   const { E } = R.game(id);
-  const mk = seed => { const g = E.newGame(); for (let i = 0; i < SIZES[id][0]; i++) E.addPlayer(g, 'p' + i, 'P' + i, 'p' + i); E.start(g, seed); return JSON.stringify(g); };
+  const mk = seed => { const g = E.newGame(); for (let i = 0; i < (SIZES[id] || [R.game(id).E.MIN_PLAYERS])[0]; i++) E.addPlayer(g, 'p' + i, 'P' + i, 'p' + i); E.start(g, seed); return JSON.stringify(g); };
   check(`${id}: same seed → same setup`, mk(42) === mk(42));
   check(`${id}: other seed → other setup`, mk(42) !== mk(43));
   console.log(`${id}: ${same}/${n} replays identical`);

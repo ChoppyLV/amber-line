@@ -1,3 +1,8 @@
+# Traditional games batch (started 2026-11-30)
+Order: Durak ✓ · Liar's Dice · Crazy Eights · Generala/Yacht · Texas Hold'em · Hearts + Spades · Preferans (Sochi) · Ludo ("Ne serdis") · Classics: Russian checkers, Backgammon, Go, Nine Men's Morris, Mancala (Kalah), Reversi, Four in a Row, Sea Battle.
+Each game: games/<id>/ (engine, bot, ui, tests), games.json entry, CLAUDE.md section, changelog line, build + npm test + push. Continue with the first game not marked ✓.
+shared/board.js: to be added with the first board game that needs it (Ludo / classics).
+
 # TODO — feedback from the first playtest (2026-11-29)
 
 1. **Rematch**: after game over, the host gets "Play again". It keeps the same players and room code and goes straight back to the lobby.

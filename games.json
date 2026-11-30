@@ -10,7 +10,8 @@
     "card": {
       "bg": "radial-gradient(ellipse at 20% 0%,#4a3b22 0,#262e35 70%)",
       "accent": "#e2a83a"
-    }
+    },
+    "section": "ours"
   },
   {
     "id": "driftholm",
@@ -24,7 +25,8 @@
     "card": {
       "bg": "radial-gradient(ellipse at 20% 0%,#2a5260 0,#1c2f38 70%)",
       "accent": "#f2a541"
-    }
+    },
+    "section": "ours"
   },
   {
     "id": "echoisle",
@@ -38,6 +40,22 @@
     "card": {
       "bg": "radial-gradient(ellipse at 20% 0%,#2c5a4a 0,#1b2d27 70%)",
       "accent": "#ffb84d"
+    },
+    "section": "ours"
+  },
+  {
+    "id": "durak",
+    "folder": "games/durak",
+    "title": "Durak",
+    "blurb": "The Russian card game: attack, defend, throw in — and don’t be the last one holding cards.",
+    "players": "2–6 players",
+    "prefix": "durak-v1-",
+    "storage": "durak",
+    "sandboxNoSave": true,
+    "section": "cards",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#2a6b4a 0,#1b2d27 70%)",
+      "accent": "#ffd36b"
     }
   }
 ]

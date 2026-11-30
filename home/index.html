@@ -10,6 +10,7 @@
   main{max-width:760px;margin:0 auto;padding:48px 20px}
   h1{font:700 34px Georgia,serif;margin:0 0 6px}
   p.sub{color:#9fa9b0;margin:0 0 32px}
+  h3.sec{font:700 20px Georgia,serif;color:#c9cdd0;margin:28px 0 12px}
   .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
   a.game{display:block;text-decoration:none;color:inherit;border-radius:16px;padding:22px;border:1px solid #ffffff1a;transition:transform .12s,box-shadow .12s}
   a.game:hover{transform:translateY(-3px);box-shadow:0 14px 40px #0008}
@@ -29,11 +30,12 @@
 // The list of games lives in games.json at the site root (also read by server/server.js and the builds).
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 fetch('../games.json', { cache: 'no-cache' }).then(r => r.json()).then(games => {
-  document.getElementById('games').innerHTML = games.map(g => {
-    const href = '../' + (g.folder ? g.folder + '/' : '');
-    const c = g.card || {};
-    return `<a class="game" href="${esc(href)}" style="background:${esc(c.bg || '#262e35')}"><h2 style="color:${esc(c.accent || '#ecebe6')}">${esc(g.title)}</h2><p>${esc(g.blurb || '')}</p><div class="meta">${esc(g.players || '')}</div></a>`;
-  }).join('');
+  // grouped by games.json "section", in this order
+  const SECTIONS = [['ours', 'Our board games'], ['cards', 'Card games'], ['dice', 'Dice games'], ['classics', 'Classics']];
+  const card = g => { const href = '../' + (g.folder ? g.folder + '/' : ''), c = g.card || {};
+    return `<a class="game" href="${esc(href)}" style="background:${esc(c.bg || '#262e35')}"><h2 style="color:${esc(c.accent || '#ecebe6')}">${esc(g.title)}</h2><p>${esc(g.blurb || '')}</p><div class="meta">${esc(g.players || '')}</div></a>`; };
+  document.getElementById('games').outerHTML = SECTIONS.map(([k, title]) => { const list = games.filter(g => (g.section || 'ours') === k);
+    return list.length ? `<h3 class="sec">${title}</h3><div class="games">${list.map(card).join('')}</div>` : ''; }).join('');
 }).catch(() => { document.getElementById('games').innerHTML = '<p class="err">Could not load the list of games.</p>'; });
 </script>
 </body>

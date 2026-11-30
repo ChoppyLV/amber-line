@@ -4,19 +4,21 @@
   "scripts": {
     "build": "node src/build.js",
     "map": "node src/mapgen.js",
-    "test": "node tests/test.js && node driftholm/tests/test.js && node echoisle/tests/test.js && node tests/replay.test.js && node tests/server.test.js",
+    "test": "node tests/test.js && node driftholm/tests/test.js && node echoisle/tests/test.js && node tests/games.test.js && node tests/replay.test.js && node tests/server.test.js",
     "peer-server": "node tests/ps.js",
     "start": "node server/server.js",
     "build:drift": "node driftholm/src/build.js",
     "test:drift": "node driftholm/tests/test.js",
     "test:amber": "node tests/test.js",
     "test:server": "node tests/server.test.js",
-    "build:all": "node src/build.js && node driftholm/src/build.js && node echoisle/src/build.js",
+    "build:all": "node src/build.js && node driftholm/src/build.js && node echoisle/src/build.js && node shared/build-game.js",
     "build:echo": "node echoisle/src/build.js",
     "test:echo": "node echoisle/tests/test.js",
     "report:echo": "node echoisle/tests/report.js",
     "test:replay": "node tests/replay.test.js",
-    "analyze": "node tools/analyze.js"
+    "analyze": "node tools/analyze.js",
+    "build:games": "node shared/build-game.js",
+    "test:games": "node tests/games.test.js"
   },
   "dependencies": {
     "peerjs": "1.5.4",

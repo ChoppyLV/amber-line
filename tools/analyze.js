@@ -27,6 +27,14 @@ const f1 = x => (Math.round(x * 10) / 10).toString();
 
 // ---------------- per-game extraction: { game: {…}, players: { pid: { m: {metric: number}, info: {…} } } } ----------------
 const EXTRACT = {
+  // any game without its own extractor: score by player, actions by type (games under games/)
+  generic(rec) {
+    const P = {}; rec.players.forEach(p => P[p.id] = { turns: {} });
+    const g = R.replay(rec, (g, x) => inc(P[x.p].turns, x.a.type));
+    const players = {};
+    (g.results || []).forEach(r => { players[r.id] = { m: { score: typeof r.score === 'number' ? r.score : 0, won: g.winner === r.id ? 1 : 0, ...prefix('actions: ', P[r.id] ? P[r.id].turns : {}) }, info: r.detail || '' }; });
+    return { g, players, length: `${rec.actions.length} actions`, sources: (g.results || []).map(r => `${name(rec, r.id)}: ${r.score}${r.detail ? ' (' + r.detail + ')' : ''}`), goals: '', contested: '', first: '' };
+  },
   amberline(rec) {
     const { MAP } = R.game('amberline'), B = require('../src/bot.js');
     const P = {}; rec.players.forEach(p => P[p.id] = { turns: {}, blocked: 0 });
@@ -140,7 +148,7 @@ const seatAgg = {};
 for (const file of files) {
   let rec; try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { console.log(`\n${file}: not a JSON record`); continue; }
   const err = R.checkRecord(rec, R.GAMES); if (err) { console.log(`\n${file}: not a valid record (${err})`); continue; }
-  let ex; try { ex = EXTRACT[rec.game](rec); } catch (e) { console.log(`\n${file}: replay failed (${e.message}) — was it recorded with an older version of the game?`); continue; }
+  let ex; try { ex = (EXTRACT[rec.game] || EXTRACT.generic)(rec); } catch (e) { console.log(`\n${file}: replay failed (${e.message}) — was it recorded with an older version of the game?`); continue; }
   const noNames = x => JSON.stringify(x, (k, v) => k === 'name' ? undefined : v);
   const same = noNames(ex.g.results) === noNames(rec.results);
   const mins = (Date.parse(rec.endedAt) - Date.parse(rec.startedAt)) / 60000;

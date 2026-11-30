@@ -22,6 +22,12 @@ const LOADERS = {
   echoisle: () => { const E = require(path.join(ROOT, 'echoisle/src/engine.js')), B = require(path.join(ROOT, 'echoisle/src/bot.js'));
     return { E, actors: B.actors, next: B.next }; },
 };
+// games under games/<id>/ (built on shared/core.js) all have the same shape: engine.actors(g), bot.next(g, pid)
+const { games: GAME_LIST } = require('./games.js');
+GAME_LIST.filter(g => g.folder.startsWith('games/')).forEach(gm => {
+  LOADERS[gm.id] = () => { const E = require(path.join(ROOT, gm.folder, 'src/engine.js')), B = require(path.join(ROOT, gm.folder, 'src/bot.js'));
+    return { E, actors: E.actors, next: B.next }; };
+});
 const cache = {};
 function game(id) { if (!LOADERS[id]) throw new Error('Unknown game ' + id); return cache[id] = cache[id] || LOADERS[id](); }
 
