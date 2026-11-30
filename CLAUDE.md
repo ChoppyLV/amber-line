@@ -149,6 +149,10 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - 8 × 8, cells `'b'/'w'`, black first (colour drawn at random). `flips(cells, at, colour)` (8 directions via `Board.ray`; empty = illegal), `moves`, `apply`. Action `play {at}`, `resign`. No move → automatic pass (`g.passed`, the same player moves again); nobody can move → most discs wins.
 - Bot: alpha-beta (`Bot.CFG.depth` 3; tests 1) on square weights (corners, X/C squares) + mobility, disc count at the end. Page: legal squares show a dot and, on hover, "+N" discs flipped. Tests: 300 bot games (one disc added per move, flipped discs correct, game only ends when nobody can move) + unit tests (opening, multi-direction flips, line must close, illegal squares, turn order, automatic pass, end).
 
+### Four in a Row (`games/fourinarow/`, 2)
+- 7 × 6 (row 0 = top), cells `'r'/'y'`, red first (colour drawn at random). `landing(cells, col)`, `drop`, `winLine(cells, i)` (via `Board.lineLength`/`ray`; `g.line` = the winning squares), `columns` = open columns. Action `drop {col}`, `resign`. Full board without a line = draw.
+- Bot: negamax with alpha-beta (`Bot.CFG.depth` 6; tests 3), centre-first, scoring every window of four. Page: click a column, a ghost disc shows where it lands; the winning line is outlined. Tests: 300 bot games (no floating discs, alternating turns, no play after a line) + unit tests (red first, gravity, full/bad column, wins across/down/both diagonals, draw on a full board).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -176,6 +180,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, classics 8: **Four in a Row**: engine, search bot, SVG board page, 300 bot games + rule unit tests. The traditional games batch is complete (17 games).
 - 2026-11-30: Traditional games, classics 7: **Reversi**: engine, search bot, SVG board page with move hints, 300 bot games + rule unit tests.
 - 2026-11-30: Generala: new default **Classic** score sheet (upper bonus 35 at 63 with a "(-x)" bonus row, 3/4 of a kind, full house 25, straights 30/40, five of a kind 50 + 100 per extra, chance), sheet laid out like a paper score card (current player's column highlighted, "+N" previews); you now pick the dice to **reroll**, not the ones to keep. Generala and Yacht sheets stay as options.
 - 2026-11-30: Traditional games, classics 6: **Sea Battle** (classic 10×10 Russian fleet): engine, hunting bot, page with fleet setup (shuffle / move / rotate) and two seas, 300 bot games + rule unit tests. Fixed a flaky Echo Isle test (assumed one marker per round; Press On can add one). Batch paused here at the user's request: Reversi and Four in a Row are still to do (see TODO.md).

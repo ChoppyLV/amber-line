@@ -282,5 +282,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#2e7d4a 0,#0e1a12 70%)",
       "accent": "#f4f1e8"
     }
+  },
+  {
+    "id": "fourinarow",
+    "folder": "games/fourinarow",
+    "title": "Four in a Row",
+    "blurb": "Drop your discs, connect four across, down or diagonally.",
+    "players": "2 players",
+    "prefix": "fourinarow-v1-",
+    "storage": "fourinarow",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#2456a8 0,#0b1220 70%)",
+      "accent": "#f2c12e"
+    }
   }
 ]

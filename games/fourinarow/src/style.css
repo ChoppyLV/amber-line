@@ -1,0 +1,7 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#1c2c4a 0,#0b1220 75%)}
+.fcol{cursor:pointer}
+.fghost{opacity:0;pointer-events:none}
+.fcol:hover .fghost{opacity:.45}
+.fcol:hover rect{fill:#ffffff10}
+.fdrop{animation:fdrop .35s ease-in}
+@keyframes fdrop{from{transform:translateY(-320px)}to{transform:none}}
