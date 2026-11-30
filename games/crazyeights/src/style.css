@@ -1,0 +1,13 @@
+#table{background:radial-gradient(ellipse at 50% 40%,#2a4f7a 0,#14233a 72%)}
+.cemid{display:flex;align-items:center;gap:28px;justify-content:center;flex-wrap:wrap;min-height:170px;--cw:74px}
+.cemid .pile{color:#d6e2f0}
+.pile.drawable{cursor:pointer}.pile.drawable .card{box-shadow:0 0 0 3px #7fe08a,0 0 14px #7fe08a}
+.card.empty{background:transparent;border:2px dashed #fff4;box-shadow:none}
+.cesuit{display:flex;flex-direction:column;align-items:center;color:#fff;font-size:48px;line-height:1}
+.cesuit.red{color:#ff6b5e}.cesuit small,.cedir small{font-size:11px;color:#c6d4e6;margin-top:4px}
+.cedir{display:flex;flex-direction:column;align-items:center;color:#fff;font-size:36px;line-height:1}
+.cepend{font:700 40px Georgia,serif;color:#ffb84d}
+.cerules{font-size:12.5px;color:#c6d4e6}
+.cesuits{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cesuits button.red{color:#c0281e}
+#hand .hand-fan{--cw:70px}
