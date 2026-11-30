@@ -237,5 +237,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#9a7c4a 0,#1b150e 70%)",
       "accent": "#f6f1e4"
     }
+  },
+  {
+    "id": "mancala",
+    "folder": "games/mancala",
+    "title": "Mancala",
+    "blurb": "Kalah: sow seeds around the board, land in your store for another turn, capture across.",
+    "players": "2 players",
+    "prefix": "mancala-v1-",
+    "storage": "mancala",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#8a5a2b 0,#1d140c 70%)",
+      "accent": "#f3e2c2"
+    }
   }
 ]

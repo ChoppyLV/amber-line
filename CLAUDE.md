@@ -137,6 +137,10 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - Point i = square × 8 + k (square 0 outer … 2 inner; k 0 TL, 1 TM, 2 TR, 3 RM, 4 BR, 5 BM, 6 BL, 7 LM); `ADJ`, `MILLS` (16). 9 men each in `g.hand`; white starts. `steps(s, c)` = places while men are in hand, else moves along lines (any empty point when flying: option `flying`, on by default, with exactly 3 men). A step that makes a mill sets `g.removing`: the same player must `remove {at}` (`removable`: not from a mill unless all are). Actions `place {at}`, `move {from,to}`, `remove {at}`, `resign`. Lose below 3 men or with no move; draw after 100 plies without a mill or 400 in all.
 - Bot: 2-ply search over full moves (step + removal), men × 10, mills, open twos, mobility (`Bot.CFG.mobility`; off in tests for speed). Tests: 300 bot games (both options; men never come back, at most one removed per action) + unit tests (graph, mills → removal first, not from a mill, all-in-mills exception, adjacent moves, flying on/off, down to 2 loses, blocked loses).
 
+### Mancala (`games/mancala/`, 2, Kalah rules)
+- `board[14]`: pits 0–5 + store 6 (first seat), pits 7–12 + store 13 (second seat); option `seeds` 4/3/6. `sow(board, side, pit)` → new board, `again` (last seed in own store), `capture` (last seed in own empty pit, opposite pit non-empty), `ended` (one side empty → the other side sweeps its seeds into its store). Never sows into the opponent's store. Action `sow {pit}`.
+- Bot: alpha-beta on the store difference (`Bot.CFG.depth` 6; tests 4; extra turns keep the mover). Page: SVG board, your pits are always the bottom row. Tests: 300 bot games (seeds conserved, pits empty at the end) + unit tests (sowing, skip opponent's store, extra turn, capture / no capture, end sweep, act validation).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -164,6 +168,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, classics 5: **Mancala** (Kalah; 3/4/6 seeds as an option): engine, search bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 4: **Nine Men's Morris** (flying as an option): engine, 2-ply bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 3: **Go** (9×9, 13×13, 19×19; area scoring with komi; ko; dead-stone marking): engine, tactical bot, SVG goban page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 2: **Backgammon** (doubling cube as a lobby option; gammons/backgammons): engine with full max-dice rules, bot, SVG board page with undo, 300 bot games + rule unit tests (incl. bear-off).
