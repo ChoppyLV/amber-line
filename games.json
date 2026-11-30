@@ -117,5 +117,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#1f7a4a 0,#0b2219 70%)",
       "accent": "#ff8a7a"
     }
+  },
+  {
+    "id": "hearts",
+    "folder": "games/hearts",
+    "title": "Hearts",
+    "blurb": "Dodge the hearts and the queen of spades — or shoot the moon.",
+    "players": "4 players",
+    "prefix": "hearts-v1-",
+    "storage": "hearts",
+    "sandboxNoSave": true,
+    "section": "cards",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#8a2a3a 0,#220b12 70%)",
+      "accent": "#ff9db0"
+    }
   }
 ]

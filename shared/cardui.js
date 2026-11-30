@@ -29,6 +29,14 @@ const CardUI = (function () {
 .hand-fan .card:last-child{margin-right:0}
 .pile{display:flex;flex-direction:column;align-items:center;gap:4px;font:600 12px system-ui;color:var(--muted,#aaa)}
 .backs{display:flex}.backs .card{--cw:22px;margin-right:-14px;border-width:2px}
+/* trick table: seats around a centre where each seat's card lands in front of it */
+.tt{display:grid;grid-template-columns:1fr auto 1fr;grid-template-rows:auto auto auto;gap:10px 18px;align-items:center;justify-items:center;width:100%;max-width:820px}
+.tt>.N{grid-area:1/2}.tt>.W{grid-area:2/1;justify-self:end}.tt>.E{grid-area:2/3;justify-self:start}.tt>.S{grid-area:3/2}
+.ttc{grid-area:2/2;position:relative;--cw:62px;width:calc(var(--cw)*3.4);height:calc(var(--cw)*3.3)}
+.ttc .card{position:absolute}
+.ttc .pS{left:calc(50% - var(--cw)/2);bottom:0}.ttc .pN{left:calc(50% - var(--cw)/2);top:0}
+.ttc .pW{left:0;top:calc(50% - var(--cw)*.71)}.ttc .pE{right:0;top:calc(50% - var(--cw)*.71)}
+.ttc .win{box-shadow:0 0 0 3px #ffb84d,0 2px 8px #0008}
 `;
   const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
   const seen = new Set();   // cards shown before: a card not seen yet gets the slide-in animation
@@ -51,6 +59,12 @@ const CardUI = (function () {
   }
   // wire clicks on [data-card] elements inside root
   function onCard(root, fn) { root.querySelectorAll('[data-card]').forEach(e => e.onclick = ev => { ev.stopPropagation(); fn(e.dataset.card, e); }); }
+  // seat position of the player `offset` seats after me (play goes clockwise: the next player sits on my left)
+  const seatPos = (offset, n) => (n === 4 ? ['S', 'W', 'N', 'E'] : n === 3 ? ['S', 'W', 'E'] : ['S', 'N'])[offset];
+  // seats: [{ pos, html }]; plays: [{ pos, card, win }] → the trick table
+  function trickTable(seats, plays, key) {
+    return `<div class="tt">${seats.map(s => `<div class="${s.pos}">${s.html}</div>`).join('')}<div class="ttc">${plays.map(x => card(x.card, { cls: 'p' + x.pos + (x.win ? ' win' : ''), key: key || 't' })).join('')}</div></div>`;
+  }
   function pile(label, inner) { return `<div class="pile">${inner}<span>${label}</span></div>`; }
-  return { card, backs, hand, onCard, pile };
+  return { card, backs, hand, onCard, pile, seatPos, trickTable };
 })();

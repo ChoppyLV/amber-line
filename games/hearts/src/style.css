@@ -1,0 +1,5 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#7a2a3a 0,#3a1420 65%,#220b12 100%)}
+.htfoot{display:flex;flex-direction:column;align-items:center;gap:3px}
+.htnote,.htinfo{font-size:12.5px;color:#f1d3da}
+#hand .hand-fan{--cw:66px}
+#hand .card.hint{box-shadow:0 0 0 3px #ffb84d,0 2px 6px #0006}

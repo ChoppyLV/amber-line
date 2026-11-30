@@ -27,7 +27,18 @@ const Cards = (function () {
     const so = s => (s === opts.trump ? 10 : order.indexOf(s));
     return cards.slice().sort((a, b) => opts.byRank ? value(a) - value(b) || so(a[1]) - so(b[1]) : so(a[1]) - so(b[1]) || value(a) - value(b));
   }
+  // trick-taking: who wins a trick? plays = [{ p, c }] in play order (the first card leads); trump = suit or null.
+  // A card beats the best so far if it is the same suit and higher, or a trump on a non-trump.
+  // ranks = optional rank order (low→high) for games that do not use the standard one.
+  function trickWinner(plays, trump, ranks) {
+    const v = c => ranks ? ranks.indexOf(c[0]) : value(c);
+    let best = plays[0];
+    for (const x of plays.slice(1)) if (x.c[1] === best.c[1] ? v(x.c) > v(best.c) : x.c[1] === trump) best = x;
+    return best.p;
+  }
+  // cards of a hand that may be played to a trick: follow the led suit if you can
+  const follow = (hand, lead) => { const f = lead ? hand.filter(c => c[1] === lead) : []; return f.length ? f : hand.slice(); };
   const valid = c => typeof c === 'string' && c.length === 2 && RANKS.includes(c[0]) && SUITS.includes(c[1]);
-  return { SUITS, RANKS, RANKS36, RANKS32, SYM, SUIT_NAME, rank, suit, value, isRed, deck, label, rankLabel, sort, valid };
+  return { SUITS, RANKS, RANKS36, RANKS32, SYM, SUIT_NAME, rank, suit, value, isRed, deck, label, rankLabel, sort, valid, trickWinner, follow };
 })();
 if (typeof module !== 'undefined') module.exports = Cards;

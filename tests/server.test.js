@@ -88,7 +88,8 @@ function wsTry(port, msg) { // one raw protocol exchange: send msg, return the f
     // game records: POST /records saves a file (never served); bad, oversized or duplicate records are refused
     const post = (body, type) => fetch(base + '/records', { method: 'POST', headers: { 'Content-Type': type || 'application/json' }, body });
     for (const g of games) {
-      const rec = RECORDS.simulate(g.id, g.id === 'amberline' ? 2 : 3, { seed: 11 }).rec;
+      const E = RECORDS.game(g.id).E || {}, n = g.id === 'amberline' ? 2 : Math.min(E.MAX_PLAYERS || 3, Math.max(E.MIN_PLAYERS || 3, 3));   // 3 players where the game allows it
+      const rec = RECORDS.simulate(g.id, n, { seed: 11 }).rec;
       const r1 = await post(JSON.stringify(rec));
       const saved = r1.status === 201 && (await r1.json()).saved;
       check(`records: ${g.id} record saved`, saved && fs.existsSync(path.join(RECORDS_DIR, saved)), r1.status);
