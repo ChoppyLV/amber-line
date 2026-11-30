@@ -57,5 +57,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#2a6b4a 0,#1b2d27 70%)",
       "accent": "#ffd36b"
     }
+  },
+  {
+    "id": "liarsdice",
+    "folder": "games/liarsdice",
+    "title": "Liar's Dice",
+    "blurb": "Five hidden dice each. Bid on what is under all the cups — or call liar.",
+    "players": "2–6 players",
+    "prefix": "liarsdice-v1-",
+    "storage": "liarsdice",
+    "sandboxNoSave": true,
+    "section": "dice",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#8a4b2a 0,#2b1a12 70%)",
+      "accent": "#ffcf8a"
+    }
   }
 ]

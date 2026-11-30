@@ -1,0 +1,18 @@
+#table{background:radial-gradient(ellipse at 50% 40%,#7a4a2a 0,#2b1a12 72%)}
+.ldmid{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:110px;justify-content:center}
+.ldbid{display:flex;align-items:center;gap:12px;color:#fff}
+.ldbid .who{font-size:14px;color:#f0dcc4}
+.ldbid .big{font:700 44px Georgia,serif}
+.ldinfo{font-size:12.5px;color:#e9d2b6}
+.ldlast{background:#0005;border-radius:12px;padding:10px 14px;max-width:720px;color:#f3e6d6;font-size:13px}
+.ldlast .cap{margin-bottom:8px;line-height:1.6}
+.ldlast .cap .die{vertical-align:middle}
+.ldrows{display:flex;flex-wrap:wrap;gap:8px 18px}
+.ldrow{display:flex;align-items:center;gap:8px}
+.ldrow .nm{font-weight:700;min-width:60px}
+.ldpick{display:flex;flex-direction:column;gap:8px}
+.ldpick .qrow{display:flex;align-items:center;gap:8px}
+.ldpick .qrow button{width:36px;height:36px;font-size:20px;padding:0}
+.ldpick .q{font:700 26px Georgia,serif;min-width:34px;text-align:center}
+.ldpick .frow{display:flex;gap:6px;flex-wrap:wrap}
+button.danger{background:#a8322a;color:#fff;border-color:#7a2b2b}
