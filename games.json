@@ -87,5 +87,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#2a4f7a 0,#14233a 70%)",
       "accent": "#9fd0ff"
     }
+  },
+  {
+    "id": "generala",
+    "folder": "games/generala",
+    "title": "Generala",
+    "blurb": "Five dice, three rolls, one score sheet. Generala or Yacht scoring.",
+    "players": "2–8 players",
+    "prefix": "generala-v1-",
+    "storage": "generala",
+    "sandboxNoSave": true,
+    "section": "dice",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#6a3a70 0,#221326 70%)",
+      "accent": "#ffd38a"
+    }
   }
 ]
