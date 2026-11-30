@@ -133,6 +133,10 @@ Public-domain games (generic names only, no trademarks). Each lives in `games/<i
 - `score(cells, n, dead, komi)` = area scoring (stones + empty regions bordered by one colour only, dead removed; komi to white). Move cap 4 × n² plies → counted.
 - Bot: never fills its own eye or plays self-atari (unless capturing); likes captures, saving groups in atari, ataris, contact and the 3rd/4th lines; passes when nothing is left; accepts the count. Tests: 300 bot games (mostly 9×9, some 13/19; never a group without liberties on the board; final score consistent) + unit tests (single and group capture, suicide refused/allowed when capturing, ko refused then allowed, area score with komi/territory/dead stones, passes → scoring, dead toggling, resume, accept → result, board size, turn order).
 
+### Nine Men's Morris (`games/morris/`, 2)
+- Point i = square × 8 + k (square 0 outer … 2 inner; k 0 TL, 1 TM, 2 TR, 3 RM, 4 BR, 5 BM, 6 BL, 7 LM); `ADJ`, `MILLS` (16). 9 men each in `g.hand`; white starts. `steps(s, c)` = places while men are in hand, else moves along lines (any empty point when flying: option `flying`, on by default, with exactly 3 men). A step that makes a mill sets `g.removing`: the same player must `remove {at}` (`removable`: not from a mill unless all are). Actions `place {at}`, `move {from,to}`, `remove {at}`, `resign`. Lose below 3 men or with no move; draw after 100 plies without a mill or 400 in all.
+- Bot: 2-ply search over full moves (step + removal), men × 10, mills, open twos, mobility (`Bot.CFG.mobility`; off in tests for speed). Tests: 300 bot games (both options; men never come back, at most one removed per action) + unit tests (graph, mills → removal first, not from a mill, all-in-mills exception, adjacent moves, flying on/off, down to 2 loses, blocked loses).
+
 ## Driftholm (second game, `driftholm/`)
 Hex-island trading/building game (base rules of the classic genre), 3–4 players. Original name and theme: don't use the original game's name, art or branding.
 - `driftholm/src/engine.js`, `bot.js`, `app.html`, `build.js` → `driftholm/index.html`. Run: `npm run build:drift`, `npm run test:drift`.
@@ -160,6 +164,7 @@ Expedition bidding game, 3–6 players, built from `docs/isla-spec.md` milestone
 - `?sandbox` = you + 3 bots (the same lobby-bot mechanism). `Bot.actors(g)` lists everyone who must act (simultaneous windows too).
 
 ## Changelog
+- 2026-11-30: Traditional games, classics 4: **Nine Men's Morris** (flying as an option): engine, 2-ply bot, SVG board page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 3: **Go** (9×9, 13×13, 19×19; area scoring with komi; ko; dead-stone marking): engine, tactical bot, SVG goban page, 300 bot games + rule unit tests.
 - 2026-11-30: Traditional games, classics 2: **Backgammon** (doubling cube as a lobby option; gammons/backgammons): engine with full max-dice rules, bot, SVG board page with undo, 300 bot games + rule unit tests (incl. bear-off).
 - 2026-11-30: Traditional games, classics 1: **Russian checkers** (flying kings, men capture backwards, compulsory captures): engine, look-ahead bot, SVG board page, 300 bot games + rule unit tests.

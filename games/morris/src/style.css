@@ -1,0 +1,4 @@
+#table{background:radial-gradient(ellipse at 50% 45%,#3e3122 0,#1b150e 75%)}
+[data-pt]{cursor:pointer}
+.mtarget{animation:mpulse 1s ease-in-out infinite alternate}
+@keyframes mpulse{from{opacity:1}to{opacity:.45}}

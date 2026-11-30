@@ -222,5 +222,20 @@
       "bg": "radial-gradient(ellipse at 20% 0%,#b08a4a 0,#2a1f12 70%)",
       "accent": "#f6f3ea"
     }
+  },
+  {
+    "id": "morris",
+    "folder": "games/morris",
+    "title": "Nine Men's Morris",
+    "blurb": "Place, move, fly: make mills and take your opponent's men.",
+    "players": "2 players",
+    "prefix": "morris-v1-",
+    "storage": "morris",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#9a7c4a 0,#1b150e 70%)",
+      "accent": "#f6f1e4"
+    }
   }
 ]
