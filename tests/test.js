@@ -64,6 +64,29 @@ const choke = MAP.routes.map(r => {
 console.log('top 5 chokepoints (route cut → tickets affected, extra trains in total / worst ticket):');
 choke.slice(0, 5).forEach(x => console.log(`  ${MAP.cities[x.r.a].name}–${MAP.cities[x.r.b].name} (${x.r.len}, ${x.r.color}${x.r.twin !== null ? ', one lane of a double' : ''}): ${x.n} tickets, +${x.extra} trains, worst +${x.worst}${x.cutOff ? ', ' + x.cutOff + ' cut off!' : ''}`));
 if (choke.some(x => x.cutOff)) { bad++; console.log('A single route cut disconnects a ticket'); }
+// With the Stations option, a player blocked at a chokepoint can build a station at either end and use the blocking
+// route itself at the end of the game: no detour (0 extra trains) for the price of one station (−4 points, 1–3 cards).
+// Worth it when the detour costs more than that. Two cuts at the same city show where one station is not enough.
+{
+  const top = choke.slice(0, 5);
+  console.log('with stations (lobby option): a station at either end lets a blocked player use the route anyway:');
+  top.forEach(x => {
+    const ab = MAP.cities[x.r.a].name, bb = MAP.cities[x.r.b].name;
+    const big = MAP.tickets.filter(t => { const d = chokepoints(MAP, [x.r.id])(t) - base(t); return d >= 3; }).length;
+    console.log(`  ${ab}–${bb}: ${x.n} tickets +${x.extra} trains (worst +${x.worst}) → 0 extra with 1 station in ${ab} or ${bb}; ${big} ticket(s) lose 3+ trains without one`);
+  });
+  // the same city cut twice (both its top routes taken): one station only borrows one of them
+  const pairs = [];
+  for (let i = 0; i < choke.length; i++) for (let j = i + 1; j < Math.min(choke.length, 15); j++) {
+    const a = choke[i].r, b = choke[j].r, shared = [a.a, a.b].find(c => c === b.a || c === b.b);
+    if (!shared || a.twin === b.id) continue;
+    const f2 = chokepoints(MAP, [a.id, b.id]), fa = chokepoints(MAP, [a.id]), fb = chokepoints(MAP, [b.id]);
+    let n = 0, extra = 0, left = 0;
+    MAP.tickets.forEach(t => { const d = f2(t) - base(t); if (d > 0) { n++; extra += d === Infinity ? 99 : d; left += Math.min(fa(t), fb(t)) - base(t); } });
+    if (n) pairs.push({ a, b, shared, n, extra, left });
+  }
+  pairs.sort((x, y) => y.extra - x.extra).slice(0, 3).forEach(p => console.log(`  both ${MAP.cities[p.a.a].name}–${MAP.cities[p.a.b].name} and ${MAP.cities[p.b.a].name}–${MAP.cities[p.b.b].name} cut: ${p.n} tickets +${p.extra} trains → +${p.left} with 1 station in ${MAP.cities[p.shared].name} (each ticket borrowing its better route), 0 with 2 stations`));
+}
 // city labels must not cover dots or each other (LABEL offsets in src/app.html)
 const labelIssues = require('./labels.js').labelProblems(MAP);
 if (labelIssues.length) { bad++; console.log('LABELS:', labelIssues.join('; ')); } else console.log('labels: no overlaps');

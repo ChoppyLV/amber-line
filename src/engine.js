@@ -4,6 +4,10 @@ const Engine = (function () {
   const ROUTE_PTS = { 1: 1, 2: 2, 3: 4, 4: 7, 5: 10, 6: 15 };
   const PLAYER_COLORS = ['#d8413a', '#2d6ad3', '#2e9e57', '#e0a800', '#8b4fc9'];
   const TRAINS = 45, LONGEST_BONUS = 10;
+  // Stations (lobby option, off by default): 3 per player; the k-th costs k cards of one colour (locos wild);
+  // at the end each lets its owner use one other player's route touching its city for tickets; unused = +4 each.
+  const STATIONS = 3, STATION_PTS = 4;
+  const DEFAULT_OPTIONS = { stations: false };
   let MAP = null;
   function setMap(m) { MAP = m; }
 
@@ -16,10 +20,12 @@ const Engine = (function () {
   }
   function emptyHand() { const h = { loco: 0 }; COLORS.forEach(c => h[c] = 0); return h; }
 
-  function newGame() {
+  function newGame(options) {
     return { phase: 'lobby', players: [], deck: [], discard: [], faceUp: [], ticketDeck: [], claimed: {},
-      turn: 0, drawn: 0, finalTurnsLeft: null, log: [], seq: 0, results: null };
+      turn: 0, drawn: 0, finalTurnsLeft: null, log: [], seq: 0, results: null,
+      options: { ...DEFAULT_OPTIONS, ...(options || {}) }, stations: {} };
   }
+  const stationsOn = g => !!(g.options && g.options.stations);
   function log(g, msg) { g.log.push(msg); if (g.log.length > 80) g.log.shift(); }
 
   function addPlayer(g, id, name, token) {
@@ -33,7 +39,7 @@ const Engine = (function () {
   function rematch(g) {
     if (g.phase !== 'over') throw new Error('Game is not over yet');
     const keep = g.players.filter(p => p.online);
-    const fresh = newGame();
+    const fresh = newGame(g.options);
     for (const k in g) delete g[k];
     Object.assign(g, fresh);
     keep.forEach(p => addPlayer(g, p.id, p.name, p.token));
@@ -63,7 +69,8 @@ const Engine = (function () {
     if (g.players.length < 2) throw new Error('Need at least 2 players');
     seedGame(g, seed);
     shuffle(g, g.players);
-    g.players.forEach((p, i) => p.color = PLAYER_COLORS[i]);
+    g.players.forEach((p, i) => { p.color = PLAYER_COLORS[i]; if (stationsOn(g)) p.stationsLeft = STATIONS; });
+    g.stations = {};
     g.deck = [];
     COLORS.forEach(c => { for (let i = 0; i < 12; i++) g.deck.push(c); });
     for (let i = 0; i < 14; i++) g.deck.push('loco');
@@ -133,8 +140,27 @@ const Engine = (function () {
     return opts;
   }
 
+  // the next station's cost and how it can be paid (same options as a gray route of that length)
+  function stationCost(p) { return STATIONS - p.stationsLeft + 1; }
+  function stationOptions(p) { return p.stationsLeft > 0 ? payOptions(p, { len: stationCost(p), color: 'gray' }) : []; }
+  function stationBlocked(g, p, city) {
+    if (!stationsOn(g)) return 'Stations are not used in this game';
+    if (!MAP.cities[city]) return 'Unknown city';
+    if (g.stations[city] !== undefined) return 'That city already has a station';
+    if (!(p.stationsLeft > 0)) return 'You have no stations left';
+    return null;
+  }
+
   function act(g, pid, a) {
     const p = player(g, pid);
+    if (g.phase === 'lobby') {
+      if (g.players[0] !== p) throw new Error('Only the host can change the game');
+      if (a.type !== 'setOption') throw new Error('The game has not started');
+      if (a.key === 'stations' && typeof a.value === 'boolean') g.options.stations = a.value;
+      else throw new Error('Unknown option');
+      g.seq++;
+      return;
+    }
     switch (a.type) {
       case 'keepTickets': {
         if (!p.pending) throw new Error('No tickets to choose');
@@ -196,6 +222,21 @@ const Engine = (function () {
         endTurn(g);
         break;
       }
+      case 'buildStation': {
+        requireTurn(g, p);
+        if (g.drawn > 0 || p.pending) throw new Error('You already started drawing this turn');
+        const why = stationBlocked(g, p, a.city); if (why) throw new Error(why);
+        const cost = stationCost(p);
+        const pay = stationOptions(p).find(o => o.key === a.color);
+        if (!pay) throw new Error(`A station costs ${cost} card${cost > 1 ? 's' : ''} of one colour (locomotives are wild)`);
+        if (pay.color) { p.hand[pay.color] -= pay.n; for (let i = 0; i < pay.n; i++) g.discard.push(pay.color); }
+        p.hand.loco -= pay.loco; for (let i = 0; i < pay.loco; i++) g.discard.push('loco');
+        g.stations[a.city] = p.id; p.stationsLeft--;
+        log(g, `${p.name} built a station in ${MAP.cities[a.city].name}.`);
+        if (g.faceUp.some(x => !x)) fillFaceUp(g);
+        endTurn(g);
+        break;
+      }
       case 'drawTickets': {
         requireTurn(g, p);
         if (g.drawn > 0 || p.pending) throw new Error('Not now');
@@ -220,8 +261,9 @@ const Engine = (function () {
   }
 
   // ---- scoring ----
-  function connected(g, pid, a, b) {
-    const owned = MAP.routes.filter(r => g.claimed[r.id] === pid);
+  // extra: ids of other players' routes this player may also use (stations, end of game only)
+  function connected(g, pid, a, b, extra) {
+    const owned = MAP.routes.filter(r => g.claimed[r.id] === pid || (extra && extra.includes(r.id)));
     const seen = new Set([a]); const st = [a];
     while (st.length) { const u = st.pop(); if (u === b) return true;
       owned.forEach(r => { const v = r.a === u ? r.b : r.b === u ? r.a : null; if (v && !seen.has(v)) { seen.add(v); st.push(v); } }); }
@@ -245,15 +287,41 @@ const Engine = (function () {
     cs.forEach(c => dfs(c, 0));
     return best;
   }
+  // Stations at the end: try every combination of (one route of another player touching the city, or none) per station
+  // and keep the best ticket score (ties: the first combination found, which prefers "none" and lower route ids).
+  // A route is never used by two stations. Returns { use: [{city, routeId|null}], extra: [routeIds] }.
+  function stationChoice(g, p) {
+    const mine = Object.keys(g.stations).filter(c => g.stations[c] === p.id).sort();
+    const cand = mine.map(c => [null, ...MAP.routes.filter(r => (r.a === c || r.b === c) && g.claimed[r.id] !== undefined && g.claimed[r.id] !== p.id).map(r => r.id)]);
+    const ticketScore = extra => p.tickets.reduce((s, id) => { const t = MAP.tickets[id]; return s + (connected(g, p.id, t.a, t.b, extra) ? t.pts : -t.pts); }, 0);
+    let best = mine.map(() => null), bestScore = -Infinity;
+    const pick = [];
+    (function rec(i) {
+      if (i === mine.length) {
+        const extra = pick.filter(x => x !== null);
+        if (new Set(extra).size !== extra.length) return;
+        const sc = ticketScore(extra); if (sc > bestScore) { bestScore = sc; best = pick.slice(); }
+        return;
+      }
+      for (const x of cand[i]) { pick.push(x); rec(i + 1); pick.pop(); }
+    })(0);
+    const use = mine.map((city, i) => ({ city, routeId: best[i] }));
+    return { use, extra: use.map(u => u.routeId).filter(x => x !== null) };
+  }
   function finish(g) {
     g.phase = 'over';
+    const st = stationsOn(g);
     const res = g.players.map(p => {
-      const tk = p.tickets.map(id => { const t = MAP.tickets[id]; const ok = connected(g, p.id, t.a, t.b); return { id, ok, pts: ok ? t.pts : -t.pts }; });
-      return { id: p.id, name: p.name, color: p.color, routePts: p.score, tickets: tk,
+      const sc = st ? stationChoice(g, p) : null;
+      const tk = p.tickets.map(id => { const t = MAP.tickets[id]; const ok = connected(g, p.id, t.a, t.b, sc && sc.extra);
+        const x = { id, ok, pts: ok ? t.pts : -t.pts }; if (st) x.station = ok && !connected(g, p.id, t.a, t.b); return x; });
+      const r = { id: p.id, name: p.name, color: p.color, routePts: p.score, tickets: tk,
         ticketPts: tk.reduce((s, t) => s + t.pts, 0), longest: longestPath(g, p.id), bonus: 0, done: tk.filter(t => t.ok).length };
+      if (st) { r.stationsUnused = p.stationsLeft; r.stationPts = STATION_PTS * p.stationsLeft; r.stations = sc.use; }
+      return r;
     });
     const maxL = Math.max(...res.map(r => r.longest));
-    res.forEach(r => { if (r.longest === maxL && maxL > 0) r.bonus = LONGEST_BONUS; r.total = r.routePts + r.ticketPts + r.bonus; });
+    res.forEach(r => { if (r.longest === maxL && maxL > 0) r.bonus = LONGEST_BONUS; r.total = r.routePts + r.ticketPts + r.bonus + (r.stationPts || 0); });
     res.sort((x, y) => y.total - x.total || y.done - x.done || y.longest - x.longest);
     g.results = res;
     log(g, `Game over! ${res[0].name} wins with ${res[0].total} points.`);
@@ -265,17 +333,18 @@ const Engine = (function () {
     return {
       phase: g.phase, seq: g.seq, turn: g.turn, drawn: g.drawn, finalTurnsLeft: g.finalTurnsLeft,
       faceUp: g.faceUp, deckCount: g.deck.length, discardCount: g.discard.length, ticketCount: g.ticketDeck.length,
-      claimed: g.claimed, log: g.log.slice(-40), results: g.results, me: pid,
+      claimed: g.claimed, log: g.log.slice(-40), results: g.results, me: pid, options: g.options, stations: g.stations,
       players: g.players.map(p => {
         const mine = p.id === pid;
         const cards = Object.values(p.hand).reduce((s, n) => s + n, 0);
-        return { id: p.id, name: p.name, color: p.color, trains: p.trains, score: p.score, online: p.online,
+        return { id: p.id, name: p.name, color: p.color, trains: p.trains, score: p.score, online: p.online, stationsLeft: p.stationsLeft,
           cardCount: cards, ticketCount: p.tickets.length, choosing: !!p.pending,
           hand: mine || over ? p.hand : null, tickets: mine || over ? p.tickets : null, pending: mine ? p.pending : null };
       }),
     };
   }
 
-  return { COLORS, ROUTE_PTS, PLAYER_COLORS, setMap, newGame, addPlayer, start, rematch, act, view, payOptions, routeBlocked, connected, longestPath };
+  return { COLORS, ROUTE_PTS, PLAYER_COLORS, STATIONS, STATION_PTS, DEFAULT_OPTIONS, setMap, newGame, addPlayer, start, rematch, act, view, payOptions, routeBlocked,
+    connected, longestPath, finish, stationCost, stationOptions, stationBlocked, stationChoice, stationsOn };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

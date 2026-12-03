@@ -151,6 +151,29 @@ body.dragging,body.dragging *{-webkit-user-select:none!important;user-select:non
 .route.fresh .bed{animation:pulse 1.2s ease-out 2}
 @keyframes pulse{0%{stroke:#ffd24a}100%{stroke:#17120c}}
 
+/* stations (lobby option) */
+.opt2{display:flex;gap:8px;margin-top:8px}.opt2 button{flex:1;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}.opt2 button small{color:var(--muted);font-size:11.5px}
+.opt2 button.on{outline:2px solid var(--accent);background:#3a3020}
+#lobbyOpts{margin-bottom:12px}
+.stIcon{width:14px;height:14px;vertical-align:-2px}
+#stationBtn{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px}
+#stationBtn.on{outline:2px solid var(--accent);background:#3a3020}
+.station .ring{fill:none;stroke-width:5}
+.station .house{stroke:#17120c;stroke-width:2.2;stroke-linejoin:round}
+.station .door{fill:#17120c}
+.city .hit{fill:transparent}
+.city.hasst circle.o,.city.hasst circle.i{display:none}
+body.stmode .city.can{cursor:pointer}
+body.stmode .city.can circle.o{fill:#ffe14d;stroke:#b3261e;stroke-width:4}
+body.stmode .city.can:hover circle.o{fill:#fff;stroke:#b3261e;stroke-width:6}
+body.stmode .city.cant{opacity:.35}
+body.stmode .city.cant text{fill:#6d6455}
+body.stmode .route{opacity:.55}
+.city.stsel circle.o{fill:#fff;stroke:#b3261e;stroke-width:6}
+.route .borrow{display:none;fill:none;stroke-width:7;stroke-dasharray:10 6;stroke-linecap:round;pointer-events:none}
+.route.borrowed .borrow{display:inline}
+.res .via{color:var(--accent);font-weight:600}
+
 @media (max-width:860px){
   #game{grid-template-columns:1fr;grid-template-rows:auto 56vh auto auto;grid-template-areas:"top" "board" "hand" "side";height:auto;min-height:100%}
   #side{border-left:0}
@@ -161,6 +184,7 @@ body.dragging,body.dragging *{-webkit-user-select:none!important;user-select:non
   #side section:has(#market){order:-1}
   #pick{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:36vh;border-bottom:0;border-top:2px solid var(--accent);border-radius:14px 14px 0 0;box-shadow:0 -10px 30px #0009}
   body.picking #game{padding-bottom:36vh}
+  table.res td,table.res th{padding:6px 3px;font-size:12.5px} table.res .det{display:none}
 }
 </style>
 </head>
@@ -188,6 +212,7 @@ body.dragging,body.dragging *{-webkit-user-select:none!important;user-select:non
     <div class="code" id="lobbyCode">····</div>
     <div style="text-align:center"><button id="btnCopy" class="hidden">Copy invite link</button></div>
     <ul class="plist" id="lobbyPlayers"></ul>
+    <div id="lobbyOpts"></div>
     <button class="primary hidden" id="btnStart" style="width:100%">Start game</button>
     <div class="note" id="lobbyNote"></div>
   </div>
@@ -279,15 +304,19 @@ function buildBoard(){
       el('circle',{class:'dot',cx,cy,r:4},g); // white token on each claimed car
       if(i===Math.floor((r.len-1)/2) && CSYM[r.color]) el('text',{class:'csym',x:cx,y:cy+5,transform:`rotate(${ang} ${cx} ${cy})`,fill:r.color==='white'||r.color==='yellow'?'#2a2a2a':'#fff'},g).textContent=CSYM[r.color];
     }
+    el('line',{...line,class:'borrow'},g); // end of game: route used by another player's station (dashed, station owner's colour, over the cars)
     g.addEventListener('click', e=>{ if(dragMoved) return; onRouteClick(r.id); });
     g.addEventListener('mouseenter', ()=>hoverCities([r.a,r.b])); g.addEventListener('mouseleave', ()=>hoverCities([]));
     routeEls[r.id]=g;
   });
+  stationLayer = el('g',{'pointer-events':'none'},svg); // station markers: over the routes, under the city labels
   const cg = el('g',{},svg);
   for(const id in MAP.cities){
     const c=MAP.cities[id];
     const g=el('g',{class:'city'},cg);
+    el('circle',{class:'hit',cx:c.x,cy:c.y,r:26},g);
     el('circle',{class:'o',cx:c.x,cy:c.y,r:13},g); el('circle',{class:'i',cx:c.x,cy:c.y,r:5},g);
+    g.addEventListener('click', e=>{ if(dragMoved) return; onCityClick(id); });
     const [dx,dy,an] = LABEL[id] || [0,-16,'middle'];
     const tx = el('text',{x:c.x+dx,y:c.y+dy,'text-anchor':an},g); tx.textContent=c.name;
     cityEls[id]=g;
@@ -317,6 +346,30 @@ function paintRoutes(){
     }
   }
   lastClaimed = Object.assign({}, V.claimed);
+}
+// Station marker (our own art): a small station house in the owner's colour on the city, with a ring in the same colour.
+const HOUSE = 'M-10,9 L-10,-3 L0,-12 L10,-3 L10,9 Z';
+let stationLayer = null;
+function stationsOn(){ return !!(V && V.options && V.options.stations); }
+function stIcon(color){ return `<svg class="stIcon" viewBox="-12 -14 24 25"><path d="${HOUSE}" fill="${color}" stroke="#17120c" stroke-width="2.2" stroke-linejoin="round"/><rect x="-3" y="1" width="6" height="8" fill="#17120c"/></svg>`; }
+function paintStations(){
+  if(!stationLayer) return;
+  stationLayer.innerHTML='';
+  const S = (V && V.stations) || {};
+  for(const city in S){ const c=MAP.cities[city], p=V.players.find(q=>q.id===S[city]); if(!c||!p) continue;
+    const g=el('g',{class:'station',transform:`translate(${c.x} ${c.y}) scale(1.4)`},stationLayer);
+    el('circle',{class:'ring',r:19,stroke:p.color},g);
+    el('path',{class:'house',d:HOUSE,fill:p.color},g); el('rect',{class:'door',x:-3,y:1,width:6,height:8},g);
+    el('title',{},g).textContent=`Station of ${p.name}`; }
+  for(const id in cityEls) cityEls[id].classList.toggle('hasst', S[id]!==undefined); // the house replaces the city dot
+  // end of game: the route each station used, dashed in the station owner's colour
+  const used = {};
+  if(V && V.phase==='over' && V.results) V.results.forEach(r=>(r.stations||[]).forEach(x=>{ if(x.routeId!==null) used[x.routeId]=r.color; }));
+  for(const id in routeEls){ const g=routeEls[id], col=used[id]; g.classList.toggle('borrowed', !!col); if(col) g.querySelector('.borrow').setAttribute('stroke', col); }
+  // station mode: which cities can take a station
+  const mode = stationMode && myTurn();
+  document.body.classList.toggle('stmode', !!mode);
+  for(const id in cityEls){ cityEls[id].classList.toggle('can', !!mode && S[id]===undefined); cityEls[id].classList.toggle('cant', !!mode && S[id]!==undefined); }
 }
 function hoverCities(ids){ for(const id in cityEls) cityEls[id].classList.toggle('hov', ids.includes(id)); }
 function selectRoute(id){ for(const k in routeEls) routeEls[k].classList.toggle('sel', +k===id); }
@@ -351,6 +404,12 @@ const up = e=>{ pointers.delete(e.pointerId); svg.classList.remove('dragging'); 
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
 $('legend').innerHTML = '<div class="lgrow"><span style="margin-right:4px">Pays</span>' + ['red','orange','yellow','green','blue','purple','black','white'].map(c=>`<span class="sw c-${c}" title="${c} route: ${c} cards (locos are wild)">${CSYM[c]}</span>`).join('') + '<span class="sw c-gray" title="grey route: any one colour">any</span><span class="sw c-loco" title="Locomotive: wild">✱</span><span style="margin-left:4px">route colour = card colour · grey = any one colour · ✱ loco = wild</span></div><div class="lgrow"><span style="margin-right:4px">Points</span>' + Object.entries(Engine.ROUTE_PTS).map(([len,pts])=>
   `<div class="lg"><span>${len}</span><span class="cars">${'<i></i>'.repeat(+len)}</span><b>${pts}</b></div>`).join('') + '</div>';
+let legendSt=null;
+function renderLegend(){ const on=stationsOn(); if(legendSt===on) return; legendSt=on;
+  const ex=$('legend').querySelector('.lgst'); if(ex) ex.remove();
+  if(on){ const d=document.createElement('span'); d.className='lgst'; d.style.marginLeft='10px'; d.innerHTML=`${stIcon('#e2a83a')} station = use 1 rival route there · unused +${Engine.STATION_PTS}`;
+    d.title="At the end, each station lets its owner use one other player's route at that city for tickets (not for the longest route). Unused stations: +"+Engine.STATION_PTS+" each.";
+    $('legend').querySelectorAll('.lgrow')[1].appendChild(d); } }
 $('zin').onclick=()=>zoomAt(1/1.3); $('zout').onclick=()=>zoomAt(1.3); $('zfit').onclick=fit;
 
 // ---------------- UI ----------------
@@ -366,25 +425,27 @@ function render(){
   if(V.phase==='lobby'){
     // also reached after a rematch: clear leftovers from the previous game
     if(modalKind) closeModal();
-    closePick(); lastSeq=-1; lastClaimed={}; prevTurn=false; prevFinal=null;
+    closePick(); lastSeq=-1; lastClaimed={}; prevTurn=false; prevFinal=null; stationMode=false;
     Object.values(routeEls).forEach(g=>g.classList.remove('fresh'));
     renderLobby(); return;
   }
   if($('game').classList.contains('hidden')){ show('game'); if(!svg.childNodes.length) buildBoard(); }
   $('roomCode').textContent = 'Room '+(NET.code||'');
-  paintRoutes();
+  if(stationMode && !(myTurn() && !V.drawn && !meP().pending && meP().stationsLeft>0)) stationMode=false;
+  paintRoutes(); paintStations(); renderLegend();
   const me = meP(), cur = V.players[V.turn];
   // banner
   const b=$('banner'); b.classList.remove('mine');
   if(V.phase==='setup') b.textContent = me.pending ? 'Choose your starting tickets (keep at least 2)' : 'Waiting for others to choose tickets…';
   else if(V.phase==='over') b.textContent = 'Game over — '+(V.results[0].id===V.me?'you win!':V.results[0].name+' wins!');
-  else if(myTurn()){ b.classList.add('mine'); b.textContent = me.pending ? 'Choose tickets to keep (at least 1)' : V.drawn ? 'Draw one more card (not a face-up locomotive)' : 'Your turn: draw 2 cards, claim a route, or draw tickets'; }
+  else if(myTurn()){ b.classList.add('mine'); b.textContent = me.pending ? 'Choose tickets to keep (at least 1)' : V.drawn ? 'Draw one more card (not a face-up locomotive)'
+    : stationMode ? 'Build a station: click a city without a station' : stationsOn() && me.stationsLeft>0 ? 'Your turn: draw 2 cards, claim a route, draw tickets or build a station' : 'Your turn: draw 2 cards, claim a route, or draw tickets'; }
   else b.textContent = `Waiting for ${cur.name}…`;
   if(V.finalTurnsLeft!==null && V.phase==='play') b.textContent += `  ·  FINAL ROUND (${V.finalTurnsLeft} turn${V.finalTurnsLeft>1?'s':''} left)`;
   // players
   $('players').innerHTML = V.players.map((p,i)=>`<div class="pl ${V.phase==='play'&&i===V.turn?'turn':''}"><div class="bar" style="background:${p.color}"></div>
     <div class="nm">${esc(p.name)}${p.id===V.me?'<span class="badge">you</span>':''}${!p.online?'<span class="badge off">offline</span>':''}${p.choosing&&V.phase==='setup'?'<span class="badge">choosing…</span>':''}</div>
-    <div class="sc">${p.score}</div><div class="st"><span title="Trains left">🚂 ${p.trains}</span><span title="Cards in hand">🂠 ${p.cardCount}</span><span title="Tickets">🎫 ${p.ticketCount}</span></div></div>`).join('');
+    <div class="sc">${p.score}</div><div class="st"><span title="Trains left">🚂 ${p.trains}</span><span title="Cards in hand">🂠 ${p.cardCount}</span><span title="Tickets">🎫 ${p.ticketCount}</span>${stationsOn()?`<span title="Stations left (unused stations: +${Engine.STATION_PTS} each at the end)">${stIcon(p.color)} ${p.stationsLeft||0}</span>`:''}</div></div>`).join('');
   // market
   const canDraw = myTurn() && !me.pending;
   $('market').innerHTML = V.faceUp.map((c,i)=> c ? `<div data-slot="${i}">${cardHTML(c, canDraw && !(c==='loco'&&V.drawn>0) ? 'click':'dim')}</div>` : '<div></div>').join('')
@@ -395,6 +456,15 @@ function render(){
   tb.innerHTML = `<div class="card back tk ${canDraw&&!V.drawn&&V.ticketCount?'click':'dim'}">Tickets<br>${V.ticketCount}</div>`;
   tb.onclick=()=>{ if(canDraw && !V.drawn) send({type:'drawTickets'}); };
   $('market').appendChild(tb);
+  if(stationsOn() && me.stationsLeft>0 && V.phase==='play'){
+    const ok = myTurn() && !V.drawn && !me.pending, cost = Engine.stationCost(me), pay = Engine.stationOptions(me).length>0;
+    const sb=document.createElement('button'); sb.id='stationBtn'; sb.className=stationMode?'on':'';
+    sb.innerHTML = stationMode ? 'Cancel station' : `${stIcon(me.color)} Build station <span style="color:var(--muted)">(${cost} card${cost>1?'s':''} of one colour · ${me.stationsLeft} left)</span>`;
+    sb.disabled = !ok || (!pay && !stationMode);
+    if(ok && !pay) sb.title = `You need ${cost} cards of one colour (locomotives are wild)`;
+    sb.onclick=()=>{ stationMode=!stationMode; if(!stationMode) closeModal(); render(); if(stationMode) toast('Click a city without a station', true); };
+    $('market').appendChild(sb);
+  }
   if(myTurn() && V.deckCount+V.discardCount===0 && !V.faceUp.some(Boolean)){
     const pb=document.createElement('button'); pb.textContent='Pass turn'; pb.onclick=()=>send({type:'pass'}); $('market').appendChild(pb);
   }
@@ -402,8 +472,11 @@ function render(){
   const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
   // hand
   $('cards').innerHTML = ORDER.filter(c=>me.hand[c]>0).map(c=>cardHTML(c,'',me.hand[c])).join('') || '<span style="color:var(--muted)">No cards</span>';
-  $('tix').innerHTML = me.tickets.map(id=>{ const t=MAP.tickets[id]; const ok=ticketDone(id);
-    return `<div class="ticket ${t.long?'long':''} ${ok?'ok':''}" data-t="${id}"><div class="cities">${esc(tName(id))}</div><div class="stt">${ok?'✓ connected':t.long?'long route':'not yet connected'}</div><div class="pts">${t.pts}</div></div>`; }).join('') || '<span style="color:var(--muted)">No tickets yet</span>';
+  // after the game the results decide (stations count); during it, only your own routes
+  const myRes = V.phase==='over' && V.results ? V.results.find(r=>r.id===V.me) : null;
+  $('tix').innerHTML = me.tickets.map(id=>{ const t=MAP.tickets[id], rt=myRes && myRes.tickets.find(x=>x.id===id), ok=rt ? rt.ok : ticketDone(id);
+    const stt = rt ? (rt.ok ? (rt.station ? '✓ connected via station' : '✓ connected') : '✗ not connected') : ok ? '✓ connected' : t.long ? 'long route' : 'not yet connected';
+    return `<div class="ticket ${t.long?'long':''} ${ok?'ok':''}" data-t="${id}" title="${stationsOn()&&!ok&&!rt?'A station at either end can use another player\'s route at the end of the game':''}"><div class="cities">${esc(tName(id))}</div><div class="stt">${stt}</div><div class="pts">${t.pts}</div></div>`; }).join('') || '<span style="color:var(--muted)">No tickets yet</span>';
   $('tix').querySelectorAll('.ticket').forEach(d=>{ const t=MAP.tickets[d.dataset.t];
     d.onmouseenter=()=>highlight([t.a,t.b]); d.onmouseleave=()=>highlight([]); d.onclick=()=>highlight([t.a,t.b]); });
   $('btnAgain').classList.toggle('hidden', !(V.phase==='over' && NET.role==='host'));
@@ -442,10 +515,10 @@ function playCues(){
 }
 
 let modalKind=null;
-const SHEETS=['claim'];   // paying for a route: docked panel, the board stays visible and pannable
+const SHEETS=['claim','station'];   // paying for a route: docked panel, the board stays visible and pannable
 function openModal(kind, html){ modalKind=kind; $('modalBox').innerHTML=html; $('modal').classList.toggle('sheet', SHEETS.includes(kind)); $('modal').classList.remove('hidden'); }
 function closeModal(){ modalKind=null; $('modal').classList.add('hidden'); highlight([]); selectRoute(-1); hoverCities([]); }
-$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && (modalKind==='claim'||modalKind==='rules'||modalKind==='results')) closeModal(); });
+$('modal').addEventListener('click', e=>{ if(e.target.id==='modal' && (modalKind==='claim'||modalKind==='station'||modalKind==='rules'||modalKind==='results')) closeModal(); });
 
 let pickSel = null, pickKey='';
 function selCities(){ const s=[]; pickSel && pickSel.forEach(id=>{ const t=MAP.tickets[id]; s.push(t.a,t.b); }); return s; }
@@ -473,6 +546,7 @@ function closePick(){ if(!pickKey && $('pick').classList.contains('hidden')) ret
 
 function onRouteClick(id){
   if(!V || V.phase!=='play') return;
+  if(stationMode){ toast('Building a station: click a city (or Cancel station)', true); return; }
   const r=MAP.routes[id]; const me=meP();
   highlight([r.a,r.b]);
   if(V.claimed[id]!==undefined){ const o=V.players.find(p=>p.id===V.claimed[id]); toast(`${MAP.cities[r.a].name} – ${MAP.cities[r.b].name}: claimed by ${o?o.name:'?'}`, true); return; }
@@ -499,13 +573,42 @@ function onRouteClick(id){
   upd();
 }
 
+// ---- stations: click a city, choose how to pay, confirm ----
+let stationMode=false;
+function onCityClick(city){
+  if(!V || V.phase!=='play' || !stationMode) return;
+  const me=meP(); if(!myTurn() || V.drawn || me.pending){ stationMode=false; render(); return; }
+  const why = Engine.stationBlocked({ options:V.options, stations:V.stations||{} }, me, city); if(why){ toast(why); return; }
+  const opts = Engine.stationOptions(me), cost = Engine.stationCost(me), nm = MAP.cities[city].name;
+  if(!opts.length){ toast(`A station costs ${cost} cards of one colour (locomotives are wild)`); return; }
+  for(const id in cityEls) cityEls[id].classList.toggle('stsel', id===city);
+  hoverCities([city]);
+  let pick = opts.length===1 ? opts[0].key : null;
+  const nth = ['1st','2nd','3rd'][Engine.STATIONS-me.stationsLeft];
+  openModal('station', `<h2>Build a station in ${esc(nm)}?</h2>
+    <div class="claimwhat">${stIcon(me.color)} <b>Your ${nth} station</b> · ${cost} card${cost>1?'s':''} of one colour · locomotives are wild</div>
+    <div class="note" style="margin-top:4px">At the end it lets you use one other player's route into ${esc(nm)} for your tickets (the best one is picked for you; not for the longest route). Unbuilt stations: +${Engine.STATION_PTS} each. Takes your whole turn.</div>
+    <div class="opts">${opts.map(o=>`<div class="opt" data-k="${o.key}">${Array(o.n).fill(`<span class="mini c-${o.color}"></span>`).join('')}${Array(o.loco).fill('<span class="mini c-loco"></span>').join('')}
+      <span style="margin-left:auto;color:var(--muted)">${o.n?o.n+' '+o.color:''}${o.n&&o.loco?' + ':''}${o.loco?o.loco+' loco':''}</span></div>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button id="cancelStation" style="flex:1">Cancel</button><button class="primary" id="confirmStation" style="flex:2" disabled>Confirm</button></div>`);
+  const upd=()=>{ $('modalBox').querySelectorAll('.opt').forEach(d=>d.classList.toggle('on', d.dataset.k===pick)); const b=$('confirmStation');
+    b.disabled=!pick; b.textContent = pick ? `Confirm: station in ${nm}` : 'Choose how to pay'; };
+  $('modalBox').querySelectorAll('.opt').forEach(d=>d.onclick=()=>{ pick=d.dataset.k; upd(); });
+  const done=()=>{ for(const id in cityEls) cityEls[id].classList.remove('stsel'); };
+  // close the panel BEFORE sending (see claims): on the host, send() applies the move at once
+  $('confirmStation').onclick=()=>{ if(!pick) return; const k=pick; done(); closeModal(); stationMode=false; send({type:'buildStation',city,color:k}); };
+  $('cancelStation').onclick=()=>{ done(); closeModal(); render(); };
+  upd();
+}
+
 function showResults(){
   if(modalKind==='results' || modalKind==='resultsClosed') return;
-  const R=V.results;
+  const R=V.results, st=stationsOn();
   openModal('results', `<h2>🏆 ${R[0].id===V.me?'You win!':esc(R[0].name)+' wins!'}</h2>
-   <table class="res"><tr><th>Player</th><th>Routes</th><th>Tickets</th><th>Longest</th><th>Total</th></tr>
-   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color};width:12px;height:12px;vertical-align:middle;margin-right:6px"></span>${esc(r.name)}</td><td>${r.routePts}</td><td>${r.ticketPts>0?'+':''}${r.ticketPts} <span style="color:var(--muted)">(${r.done}/${r.tickets.length})</span></td><td>${r.longest}${r.bonus?' <b style="color:var(--accent)">+'+r.bonus+'</b>':''}</td><td><b>${r.total}</b></td></tr>`).join('')}</table>
-   ${R.map(r=>`<div style="margin-top:12px"><b>${esc(r.name)}</b>: ${r.tickets.map(t=>`<span style="color:${t.ok?'#6fd08c':'#ef7a6c'}">${esc(tName(t.id))} (${t.pts>0?'+':''}${t.pts})</span>`).join(', ')||'—'}</div>`).join('')}
+   <table class="res"><tr><th>Player</th><th>Routes</th><th>Tickets</th><th>Longest</th>${st?'<th title="Unused stations × '+Engine.STATION_PTS+'">Stations</th>':''}<th>Total</th></tr>
+   ${R.map(r=>`<tr><td><span class="mini" style="background:${r.color};width:12px;height:12px;vertical-align:middle;margin-right:6px"></span>${esc(r.name)}</td><td>${r.routePts}</td><td>${r.ticketPts>0?'+':''}${r.ticketPts} <span class="det" style="color:var(--muted)">(${r.done}/${r.tickets.length})</span></td><td>${r.longest}${r.bonus?' <b style="color:var(--accent)">+'+r.bonus+'</b>':''}</td>${st?`<td>+${r.stationPts} <span class="det" style="color:var(--muted)">(${r.stationsUnused} × ${Engine.STATION_PTS})</span></td>`:''}<td><b>${r.total}</b></td></tr>`).join('')}</table>
+   ${R.map(r=>`<div style="margin-top:12px"><b>${esc(r.name)}</b>: ${r.tickets.map(t=>`<span style="color:${t.ok?'#6fd08c':'#ef7a6c'}">${esc(tName(t.id))} (${t.pts>0?'+':''}${t.pts})${t.station?' <span class="via" title="completed with a station">via station</span>':''}</span>`).join(', ')||'—'}${st&&r.stations&&r.stations.length?`<div class="note" style="margin-top:3px">${stIcon(r.color)} Stations: ${r.stations.map(x=>esc(MAP.cities[x.city].name)+(x.routeId!==null?' → used '+esc(routeLabel(x.routeId)):' → not needed')).join(' · ')}</div>`:''}</div>`).join('')}
+   ${st&&R.some(r=>(r.stations||[]).some(x=>x.routeId!==null))?'<div class="note">Routes used by stations are dashed in the station owner\'s colour on the board.</div>':''}
    ${NET.role==='host' ? '' : '<div class="note">The host can start a rematch with the same players.</div>'}
    ${netRecordHTML()}
    <div class="row" style="margin-top:16px"><button id="rClose" style="flex:1">Look at the board</button>${NET.role==='host'
@@ -516,6 +619,7 @@ function showResults(){
   if($('rMenu')) $('rMenu').onclick=()=>location.reload();
   if($('rAgain')) $('rAgain').onclick=hostRematch;
 }
+function routeLabel(id){ const r=MAP.routes[id]; return `${MAP.cities[r.a].name}–${MAP.cities[r.b].name}`; }
 function hostRematch(){
   try{ Engine.rematch(G); closeModal(); hostBroadcast(); }catch(e){ toast(e.message); }
 }
@@ -529,6 +633,12 @@ function renderLobby(){
   $('btnStart').disabled = V.players.length<2;
   $('lobbyNote').textContent = host ? (V.players.length<2 ? 'Waiting for at least one more player…' : `${V.players.length} players ready. Start when everyone is in (max 5).`) : 'Waiting for the host to start the game…';
   $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
+  const on = !!(V.options && V.options.stations);
+  const D = { false:['No stations','The usual rules. (Default)'], true:['Stations',`3 per player. Build one instead of a turn; at the end it lets you use one other player's route at that city for tickets. Unused: +${Engine.STATION_PTS} each.`] };
+  $('lobbyOpts').innerHTML = host
+    ? `<div class="sep">rules</div><div class="opt2">${[false,true].map(k=>`<button data-st="${k}" class="${on===k?'on':''}">${D[k][0]}<small>${D[k][1]}</small></button>`).join('')}</div>`
+    : `<div class="note">Rules: <b>${D[on][0]}</b> — ${D[on][1]}</div>`;
+  $('lobbyOpts').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>send({type:'setOption', key:'stations', value:b.dataset.st==='true'}));
 }
 
 function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;line-height:1.55">
@@ -539,7 +649,9 @@ function rulesHTML(){ return `<h2>How to play</h2><div style="margin-top:10px;li
  <li><b>Draw 3 destination tickets</b> and keep at least 1.</li></ul>
  <p><b>Route points:</b> length 1→1, 2→2, 3→4, 4→7, 5→10, 6→15. Dashed routes cross the sea.</p>
  <p><b>Double routes:</b> one player can't take both lanes. With 2–3 players only one lane can be used.</p>
- <p><b>End:</b> when someone has 2 or fewer trains left, everyone (including them) gets one final turn. Completed tickets add their points and failed ones subtract them. The longest continuous railway gets +10.</p></div>
+ <p><b>End:</b> when someone has 2 or fewer trains left, everyone (including them) gets one final turn. Completed tickets add their points and failed ones subtract them. The longest continuous railway gets +10.</p>
+ ${stationsOn() ? `<p><b>Stations</b> (on in this game): everyone has ${Engine.STATIONS}. Instead of your turn's other actions you can build one on any city that has no station yet (one per city). Your 1st costs 1 card, the 2nd 2 cards of one colour, the 3rd 3 cards of one colour; locomotives are wild. Stations use no trains.
+ At the end, each of your stations lets you use one route of another player that touches its city, for your tickets only (not for the longest route). The game picks the routes that score you the most. Every station you didn't build is worth +${Engine.STATION_PTS}.</p>` : ''}</div>
  <button style="width:100%;margin-top:10px" onclick="closeModal()">Close</button>`; }
 $('btnRules').onclick=()=>openModal('rules', rulesHTML());
 $('btnAgain').onclick=hostRematch;
@@ -549,7 +661,7 @@ netInitLanding();
 
 // debug/test hook: local hot-seat sandbox (?sandbox)
 if(/sandbox/.test(location.search)){
-  NET.role='host'; NET.code='TEST'; G=Engine.newGame(); Engine.addPlayer(G,'host','You','host'); Engine.addPlayer(G,'p2','Bot','x'); Engine.start(G);
+  NET.role='host'; NET.code='TEST'; G=Engine.newGame({ stations: /[?&]stations\b/.test(location.search) }); Engine.addPlayer(G,'host','You','host'); Engine.addPlayer(G,'p2','Bot','x'); Engine.start(G);
   G.players.forEach(p=>{ if(p.id!=='host') Engine.act(G,p.id,{type:'keepTickets',ids:p.pending.slice(0,2)}); });
   window.__G=G; hostBroadcast();
   setInterval(()=>{

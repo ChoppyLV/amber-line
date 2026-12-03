@@ -3,7 +3,9 @@
 const E = require('./engine.js');
 const COLORS = E.COLORS;
 
-// routes on the cheapest path for each unfinished ticket, using free routes and our own
+// a route of another player that one of our stations lets us use at the end (approximation: any such route counts)
+const viaStation = (g, p, r) => !!g.stations && g.claimed[r.id] !== undefined && g.claimed[r.id] !== p.id && (g.stations[r.a] === p.id || g.stations[r.b] === p.id);
+// routes on the cheapest path for each unfinished ticket, using free routes and our own (and, with stations, routes our stations reach)
 function wanted(g, p, MAP) {
   const ids = Object.keys(MAP.cities), out = new Set();
   for (const tid of p.tickets) {
@@ -16,14 +18,31 @@ function wanted(g, p, MAP) {
       if (u === null || dist[u] === Infinity || u === t.b) break; done.add(u);
       for (const r of MAP.routes) {
         if (r.a !== u && r.b !== u) continue;
-        const mine = g.claimed[r.id] === p.id; if (!mine && E.routeBlocked(g, r, p)) continue;
+        const mine = g.claimed[r.id] === p.id || viaStation(g, p, r); if (!mine && E.routeBlocked(g, r, p)) continue;
         const v = r.a === u ? r.b : r.a, w = mine ? 0 : r.len;
         if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = r; }
       }
     }
-    for (let v = t.b; prev[v]; v = prev[v].a === v ? prev[v].b : prev[v].a) if (g.claimed[prev[v].id] !== p.id) out.add(prev[v].id);
+    for (let v = t.b; prev[v]; v = prev[v].a === v ? prev[v].b : prev[v].a) if (g.claimed[prev[v].id] !== p.id && !viaStation(g, p, prev[v])) out.add(prev[v].id);
   }
   return [...out].map(id => MAP.routes[id]);
+}
+
+// Stations: build one only when a ticket city we still need is cut off (every route into it is taken by others or
+// closed); otherwise keep them for the +4 each at the end. Returns a buildStation action or null.
+function stationMove(g, p, MAP) {
+  if (!E.stationsOn(g) || g.drawn !== 0 || !(p.stationsLeft > 0)) return null;
+  const opts = E.stationOptions(p).sort((a, b) => a.loco - b.loco || b.n - a.n);
+  if (!opts.length) return null;
+  const cutOff = c => { const rs = MAP.routes.filter(r => r.a === c || r.b === c);
+    return rs.some(r => g.claimed[r.id] !== undefined && g.claimed[r.id] !== p.id) &&
+      !rs.some(r => g.claimed[r.id] === p.id || (g.claimed[r.id] === undefined && !(E.routeBlocked(g, r, p) || '').match(/claimed|double/))); };
+  for (const tid of p.tickets) {
+    const t = MAP.tickets[tid];
+    if (E.connected(g, p.id, t.a, t.b)) continue;
+    for (const c of [t.a, t.b]) if (g.stations[c] === undefined && cutOff(c)) return { type: 'buildStation', city: c, color: opts[0].key };
+  }
+  return null;
 }
 
 function next(g, pid, MAP) {
@@ -36,6 +55,7 @@ function next(g, pid, MAP) {
     return { type: 'keepTickets', ids: byPts.slice(0, 1) };
   }
   if (g.phase !== 'play' || g.players[g.turn].id !== pid) return null;
+  const sm = stationMove(g, p, MAP); if (sm) return sm;
   const want = wanted(g, p, MAP);
   if (g.drawn === 0) {
     const claimable = MAP.routes.filter(r => !E.routeBlocked(g, r, p) && r.len <= p.trains && E.payOptions(p, r).length);
@@ -58,4 +78,4 @@ function actors(g) {
   if (g.phase === 'play') return [g.players[g.turn].id];
   return [];
 }
-module.exports = { next, actors, wanted };
+module.exports = { next, actors, wanted, stationMove };

@@ -42,7 +42,7 @@ const EXTRACT = {
     const g = R.replay(rec, (g, x) => {
       const p = g.players.find(q => q.id === x.p), pm = P[x.p];
       if (g.phase === 'play' && g.players[g.turn].id === x.p && g.drawn === 0 && !p.pending) {
-        const k = { claim: 'claim a route', drawDeck: 'draw cards', drawFaceUp: 'draw cards', drawTickets: 'draw tickets', pass: 'pass' }[x.a.type]; if (k) inc(pm.turns, k);
+        const k = { claim: 'claim a route', drawDeck: 'draw cards', drawFaceUp: 'draw cards', drawTickets: 'draw tickets', buildStation: 'build station', pass: 'pass' }[x.a.type]; if (k) inc(pm.turns, k);
       }
       if (x.a.type === 'claim') {
         const r = MAP.routes[x.a.routeId]; claims.push(r.id);
@@ -51,20 +51,25 @@ const EXTRACT = {
           const w = B.wanted(g, q, MAP); if (w.some(z => z.id === r.id || (g.players.length < 4 && r.twin !== null && z.id === r.twin))) { P[q.id].blocked++; inc(blockedBy, r.id); } });
       }
     });
+    const st = !!(rec.options && rec.options.stations);
     const routeName = id => { const r = MAP.routes[id]; return `${MAP.cities[r.a].name}–${MAP.cities[r.b].name}`; };
     const bands = {}; (g.results || []).forEach(r => r.tickets.forEach(t => { const pts = Math.abs(t.pts), b = pts >= 18 ? '18+' : pts >= 12 ? '12–13' : pts >= 9 ? '9–11' : '5–7'; bands[b] = bands[b] || { n: 0, ok: 0 }; bands[b].n++; if (t.ok) bands[b].ok++; }));
     const players = {};
     g.results.forEach(r => { const p = g.players.find(q => q.id === r.id), pm = P[r.id], failed = r.tickets.filter(t => !t.ok);
       players[r.id] = { m: { score: r.total, won: r.id === g.results[0].id ? 1 : 0, 'route points': r.routePts, 'ticket points': r.ticketPts, 'longest bonus': r.bonus, 'tickets taken': r.tickets.length, 'tickets done': r.done,
         'ticket completion %': r.tickets.length ? 100 * r.done / r.tickets.length : 0, 'cards held at end': sum(p.hand), 'times blocked': pm.blocked,
-        'points lost on failed tickets': -failed.reduce((s, t) => s + t.pts, 0), 'trains left': p.trains, ...prefix('turns: ', pm.turns) },
-        info: `tickets ${r.done}/${r.tickets.length} done${failed.length ? ', failed: ' + failed.map(t => `${MAP.cities[MAP.tickets[t.id].a].name}–${MAP.cities[MAP.tickets[t.id].b].name} (${t.pts})` ).join(', ') : ''}` }; });
+        'points lost on failed tickets': -failed.reduce((s, t) => s + t.pts, 0), 'trains left': p.trains,
+        ...(st ? { 'stations built': 3 - r.stationsUnused, 'stations unused': r.stationsUnused, 'station points': r.stationPts,
+          'routes borrowed by stations': r.stations.filter(x => x.routeId !== null).length, 'tickets saved by stations': r.tickets.filter(t => t.station).length } : {}),
+        ...prefix('turns: ', pm.turns) },
+        info: `tickets ${r.done}/${r.tickets.length} done${st && r.stations.length ? ', stations: ' + r.stations.map(x => MAP.cities[x.city].name + (x.routeId !== null ? ' (used ' + routeName(x.routeId) + ')' : ' (unused)')).join(', ') : ''}${failed.length ? ', failed: ' + failed.map(t => `${MAP.cities[MAP.tickets[t.id].a].name}–${MAP.cities[MAP.tickets[t.id].b].name} (${t.pts})` ).join(', ') : ''}` }; });
     return { g, players,
       length: `${claims.length} routes claimed, ${sum(Object.values(P).reduce((o, p) => (Object.entries(p.turns).forEach(([k, v]) => inc(o, k, v)), o), {}))} turns`,
-      sources: g.results.map(r => `${name(rec, r.id)}: routes ${r.routePts}, tickets ${r.ticketPts >= 0 ? '+' : ''}${r.ticketPts}, longest ${r.bonus}`),
+      sources: g.results.map(r => `${name(rec, r.id)}: routes ${r.routePts}, tickets ${r.ticketPts >= 0 ? '+' : ''}${r.ticketPts}, longest ${r.bonus}${st ? ', stations +' + r.stationPts : ''}`),
       goals: 'tickets done by value: ' + Object.keys(bands).sort().map(b => `${b} pts ${bands[b].ok}/${bands[b].n}`).join(' · '),
       contested: 'routes that blocked others most: ' + (Object.keys(blockedBy).sort((a, b) => blockedBy[b] - blockedBy[a]).slice(0, 5).map(id => `${routeName(id)} (${blockedBy[id]})`).join(', ') || 'none'),
-      first: 'first routes claimed: ' + claims.slice(0, 5).map(routeName).join(', ') };
+      first: 'first routes claimed: ' + claims.slice(0, 5).map(routeName).join(', ') + (st ? `
+  stations: ${Object.keys(g.stations).length} built, ${sum(g.results.map(r => r.stationsUnused))} unused, ${g.results.reduce((n, r) => n + r.tickets.filter(t => t.station).length, 0)} ticket(s) saved by stations` : '') };
   },
   driftholm(rec) {
     const E = R.game('driftholm').E;

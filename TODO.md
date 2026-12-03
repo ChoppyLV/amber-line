@@ -20,4 +20,4 @@ shared/board.js + shared/boardui.js: added with Ludo; use them for the classics.
 5. **Sounds**: a "ding" when your turn starts, and a different sound when the final round starts. Nothing more.
 6. **Connection**: Metered TURN relay added; still to be verified in a real game (Pāvels ↔ Latvian friend). Check the Metered dashboard for relayed MB.
 
-Out of scope for now: tunnels, ferries, stations, chat, animations, accounts, AI opponents.
+Out of scope for now: tunnels, ferries, chat, animations, accounts, AI opponents. (Stations were added later as a lobby option, 2026-12-03.)
