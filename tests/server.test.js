@@ -17,6 +17,8 @@ const os = require('os');
 const RECORDS = require('../shared/records.js');
 const RECORDS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'records-'));   // the server saves test records here, not in server/records
 const SNAPSHOT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshots-'));
+const ALIASES_FILE = path.join(SNAPSHOT_DIR, '..', path.basename(SNAPSHOT_DIR) + '-aliases.json');
+fs.writeFileSync(ALIASES_FILE, JSON.stringify({ Choppy: 'Pāvels' }));
 const HOST_GRACE_MS = 1500;   // the real server waits 30 s
 
 let fails = 0;
@@ -30,7 +32,7 @@ async function until(fn, ms, what) {
 
 function startServer() {
   return new Promise((resolve, reject) => {
-    const p = spawn(process.execPath, [path.join(ROOT, 'server', 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', RECORDS_DIR, SNAPSHOT_DIR, HOST_GRACE_MS: String(HOST_GRACE_MS), PROMOTE_WAIT_MS: '3000' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    const p = spawn(process.execPath, [path.join(ROOT, 'server', 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', RECORDS_DIR, SNAPSHOT_DIR, ALIASES_FILE, HOST_GRACE_MS: String(HOST_GRACE_MS), PROMOTE_WAIT_MS: '3000' }, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     const t = setTimeout(() => { p.kill(); reject(new Error('server did not start: ' + out)); }, 10000);
     p.stdout.on('data', d => { out += d; const m = out.match(/http:\/\/127\.0\.0\.1:(\d+)\//); if (m) { clearTimeout(t); resolve({ proc: p, port: +m[1] }); } });
@@ -253,6 +255,32 @@ function wsTry(port, msg) { // one raw protocol exchange: send msg, return the f
     const huge = await post(JSON.stringify({ pad: 'x'.repeat(1100 * 1024) })).catch(() => ({ status: 413 }));
     check('records: over 1 MB refused', huge.status === 413, huge.status);
     check('records: only the good ones on disk', fs.readdirSync(RECORDS_DIR).length === games.length, fs.readdirSync(RECORDS_DIR));
+    // stats: the bot-only test records above don't count; two people's games do, and the reply has the rating changes
+    const statsPage = async u => { const r = await fetch(base + u); return { status: r.status, text: await r.text() }; };
+    let sp = await statsPage('/stats/');
+    check('stats: page loads, bot games not counted', sp.status === 200 && /Stats &amp; rankings/.test(sp.text) && /No games yet/.test(sp.text), sp.status);
+    check('stats: /stats redirects', (await fetch(base + '/stats', { redirect: 'manual' })).status === 301);
+    const human = (names, seed, id) => { const rec = RECORDS.simulate('fourinarow', 2, { seed }).rec;
+      rec.transport = 'ws'; rec.sandbox = false; rec.id = id;
+      [rec.lobby, rec.players].forEach(l => l.forEach(p => { p.bot = false; p.name = names[rec.lobby.findIndex(q => q.id === p.id)]; }));
+      rec.results.forEach(r => { r.name = names[rec.lobby.findIndex(q => q.id === r.id)]; }); return rec; };
+    const hr = await post(JSON.stringify(human(['Anna', 'Choppy'], 21, 'STAT-1')));
+    const hj = hr.status === 201 ? await hr.json() : {};
+    const ch = hj.ratings && hj.ratings.changes ? Object.values(hj.ratings.changes) : [];
+    check('stats: saving a 2-person game replies with rating changes', hj.ratings && hj.ratings.rated && ch.length === 2 && ch.every(c => Math.abs(c.after - c.before) === 16 || c.after === c.before), hj);
+    check('stats: the reply uses the alias name', ch.some(c => c.name === 'Pāvels'), ch);
+    const br = await post(JSON.stringify(Object.assign(RECORDS.simulate('fourinarow', 2, { seed: 22 }).rec, { transport: 'ws', sandbox: false, id: 'STAT-2' })));
+    check('stats: a bot-only game is not rated', br.status === 201 && (await br.json()).ratings.rated === false);
+    sp = await statsPage('/stats/');
+    check('stats: the new game shows at once', /Four in a Row/.test(sp.text) && /Anna/.test(sp.text) && /Pāvels/.test(sp.text) && !/Choppy/.test(sp.text));
+    const pl = await statsPage('/stats/player/' + encodeURIComponent('pāvels') + '/');
+    check('stats: player page', pl.status === 200 && pl.text.includes('<h1>Pāvels</h1>'), pl.status);
+    check('stats: player page via alias', (await statsPage('/stats/player/Choppy/')).status === 200);
+    check('stats: unknown player 404', (await statsPage('/stats/player/Nobody/')).status === 404);
+    check('stats: player link without slash redirects', (await fetch(base + '/stats/player/Anna', { redirect: 'manual' })).status === 301);
+    check('stats: json', (await (await fetch(base + '/stats/api.json')).json()).total === 1);
+    for (const p of ['/aliases.json', '/server/aliases.json', '/stats/../server/aliases.json', '/stats/aliases.json'])
+      check('stats: aliases not served ' + p, !/Choppy/.test((await statsPage(p)).text));
     const bad = await wsTry(port, { op: 'host', room: 'nosuchgame-v1-ABCD' });
     check('unknown room prefix refused', bad.op === 'error' && bad.code === 'bad-room', bad);
 

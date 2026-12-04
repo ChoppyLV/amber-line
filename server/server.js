@@ -20,7 +20,7 @@ const ROOT = path.join(__dirname, '..');
 // Same URL layout as GitHub Pages, so the pages' relative links work unchanged.
 // The games come from games.json (one entry per game). Only these pages are served; everything else is 404.
 const PAGES = { '/home/': 'home/index.html' };           // game picker (reads /games.json)
-const REDIRECTS = { '/home': '/home/' };
+const REDIRECTS = { '/home': '/home/', '/stats': '/stats/' };
 for (const g of games) {
   PAGES[urlOf(g)] = pageOf(g);
   if (g.folder) REDIRECTS['/' + g.folder] = urlOf(g); else PAGES['/index.html'] = pageOf(g);
@@ -38,6 +38,33 @@ const MAX_RECORD = 1024 * 1024;        // a long 6-player game is ~100 KB
 const MAX_RECORDS_PER_HOUR = 30;        // per IP
 const MAX_RECORD_FILES = 20000;
 const recHits = new Map();              // ip -> [timestamps]
+
+// ---- player stats and ratings (server/stats.js), computed from the records on request, cached until they change ----
+// server/aliases.json ({"Choppy": "Pāvels"}) is read on every request and never served.
+const STATS = require('./stats.js');
+const ALIASES_FILE = process.env.ALIASES_FILE || path.join(__dirname, 'aliases.json');
+const aliasText = () => { try { return fs.readFileSync(ALIASES_FILE, 'utf8'); } catch (e) { return ''; } };
+const currentStats = () => STATS.getStats(RECORDS_DIR, aliasText());
+function serveStats(req, res, url) {
+  const html = (code, body) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(body); };
+  try {
+    if (url === '/stats/') return html(200, STATS.renderIndex(currentStats()));
+    if (url === '/stats/api.json') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(STATS.toJSON(currentStats()))); }
+    const m = /^\/stats\/player\/([^/]+)(\/?)$/.exec(url);
+    if (m) {
+      if (!m[2]) { res.writeHead(301, { Location: url + '/' }); return res.end(); }
+      let name; try { name = decodeURIComponent(m[1]); } catch (e) { return html(400, 'bad name'); }
+      const page = STATS.renderPlayer(currentStats(), name, aliasText());
+      return page ? html(200, page) : html(404, STATS.renderMissing(name));
+    }
+  } catch (e) { console.error('stats failed:', e); return html(500, 'Could not compute the stats.'); }
+  res.writeHead(404); res.end('not found');
+}
+// after a record is saved: the rating changes it made, for the results screen ({rated, changes: {playerId: {name, before, after}}})
+function ratingReply(r) {
+  try { const c = STATS.changesFor(currentStats(), r.id); return c ? { rated: c.rated, reason: c.reason, changes: c.changes } : { rated: false, reason: 'not counted' }; }
+  catch (e) { console.error('stats after save failed:', e); return { rated: false, reason: 'error' }; }
+}
 function saveRecord(req, res) {
   const reply = (code, msg) => { if (!res.headersSent) { res.writeHead(code, { 'Content-Type': 'text/plain' }); res.end(msg + '\n'); } };
   if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return reply(415, 'expected JSON');
@@ -57,7 +84,7 @@ function saveRecord(req, res) {
       if (e) return reply(e.code === 'EEXIST' ? 409 : 500, e.code === 'EEXIST' ? 'already saved' : 'could not save');
       hits.push(now); recHits.set(ip, hits);
       console.log('saved game record', name);
-      res.writeHead(201, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ saved: name }));
+      res.writeHead(201, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ saved: name, ratings: ratingReply(r) }));
     });
   });
 }
@@ -98,6 +125,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && REDIRECTS[url]) { res.writeHead(301, { Location: REDIRECTS[url] }); return res.end(); }
   if (req.method === 'GET' && url === '/games.json') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(GAMES_JSON); }
   if (req.method === 'POST' && url === '/records') return saveRecord(req, res);
+  if (req.method === 'GET' && url.startsWith('/stats/')) return serveStats(req, res, url);
   if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`ok rooms=${rooms.size} snapshots=${[...rooms.values()].filter(r => r.snapshot).length}\n`); }
   res.writeHead(404); res.end('not found');
 });

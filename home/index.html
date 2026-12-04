@@ -18,15 +18,21 @@
   a.game p{margin:0;color:#c9cdd0}
   a.game .meta{margin-top:14px;font-size:13px;color:#9fa9b0}
   .err{color:#ef7a6c}
+  a.stats{display:inline-flex;align-items:center;gap:6px;margin:-14px 0 26px;color:#ffcf73;text-decoration:none;font-weight:600;border:1px solid #ffcf7355;border-radius:10px;padding:7px 14px}
+  a.stats:hover{background:#ffcf7314}
+  a.stats[hidden]{display:none}
 </style>
 </head>
 <body>
 <main>
   <h1>Board games with friends</h1>
   <p class="sub">Play in the browser, peer-to-peer. One person hosts and shares a 4-letter code.</p>
+  <a class="stats" id="statsLink" href="../stats/" hidden>📊 Stats &amp; rankings</a>
   <div class="games" id="games"></div>
 </main>
 <script>
+// Stats live on the self-hosted server only (server/stats.js), which marks its pages with AMBER_TRANSPORT="ws".
+if (window.AMBER_TRANSPORT === 'ws') document.getElementById('statsLink').hidden = false;
 // The list of games lives in games.json at the site root (also read by server/server.js and the builds).
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 fetch('../games.json', { cache: 'no-cache' }).then(r => r.json()).then(games => {

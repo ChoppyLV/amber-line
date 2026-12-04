@@ -735,7 +735,8 @@ function WsPeer(id, key){
   self.reconnect = ()=>{ if(!self.destroyed){ try{ self.ws && self.ws.close(); }catch(e){} openSocket(); } };
   // host: the latest full game state for the server (mid-game host migration); over=true drops it
   self.snapshot = (data, over)=>{ if(self.ws && self.ws.readyState===1) self.ws.send(JSON.stringify(over ? {op:'snapshot', over:true} : {op:'snapshot', data})); };
-  self.destroy = ()=>{ self.destroyed=true; dropAll(); try{ self.ws && self.ws.close(); }catch(e){} };
+  // closing a socket that is still connecting reports an error (node's ws throws it if nobody listens): ignore it
+  self.destroy = ()=>{ self.destroyed=true; dropAll(); try{ if(self.ws){ self.ws.onerror=()=>{}; self.ws.close(); } }catch(e){} };
   // Client side: each connection to a host is its own WebSocket.
   self.connect = (room, opts)=>{
     const ws = new WebSocket(wsUrl());
@@ -862,7 +863,8 @@ function hostBroadcast(){
   if(G.phase==='lobby' && G.players[0] && G.players[0].id!==NET.me){ const i=G.players.findIndex(p=>p.id===NET.me); if(i>0) G.players.unshift(G.players.splice(i,1)[0]); }
   // the lobby itself (without tokens) goes to everyone, so the next player can take over if the host leaves
   const lobby = G.phase==='lobby' ? JSON.parse(JSON.stringify(G, (k,v)=>k==='token' ? null : v)) : null;
-  for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code, lobby, hostId:NET.me}); }catch(e){} } }
+  const ratings = G.phase==='over' && G.record && G.record.ratings || undefined;
+  for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'state', view:Engine.view(G,pid), code:NET.code, lobby, hostId:NET.me, ratings}); }catch(e){} } }
   V = Engine.view(G,NET.me);
   netSafe('snapshot', netSnapshot);
   // game-end extras (record, autosave) must never stop the board or the results from showing
@@ -925,8 +927,9 @@ function connectToHost(name, token){
   conn.on('data', d=>{
     if(conn!==NET.conn) return;
     if(d.t==='welcome'){ clearTimeout(NET.joinTimer); clearTimeout(NET.takeoverTimer); NET.takeoverTimer=null; joinStatus(''); netWait(false); toast('Connected', true); }
-    else if(d.t==='state'){ V=d.view; if(d.lobby) NET.lobbyG=d.lobby; else if(V.phase!=='lobby') NET.lobbyG=null; if(d.hostId) NET.hostId=d.hostId; netWait(false); netRender(); }
+    else if(d.t==='state'){ V=d.view; NET.ratings = V.phase==='over' ? d.ratings || NET.ratings : null; if(d.lobby) NET.lobbyG=d.lobby; else if(V.phase!=='lobby') NET.lobbyG=null; if(d.hostId) NET.hostId=d.hostId; netWait(false); netRender(); }
     else if(d.t==='notice'){ toast(d.msg, true); }
+    else if(d.t==='ratings'){ NET.ratings=d.ratings; netSafe('ratings', netUpdateRatings); }
     else if(d.t==='leaving'){ netLobbySuccession(name, token, true); }
     else if(d.t==='error'){ toast(d.msg); }
     else if(d.t==='fatal'){ show('landing'); joinFail(d.msg); }
@@ -1067,13 +1070,38 @@ function netFinishRecord(){
   if(r.upload==='sending'){
     const body=JSON.stringify(Object.assign({}, r, {upload:undefined}));
     fetch('/records', { method:'POST', headers:{'Content-Type':'application/json'}, body })
-      .then(res=>{ r.upload = res.ok ? 'saved' : 'failed'; }, ()=>{ r.upload='failed'; })
-      .then(()=>{ const s=document.getElementById('recStatus'); if(s) s.textContent=recStatusText(r); });
+      .then(res=>{ r.upload = res.ok ? 'saved' : 'failed'; return res.ok ? res.json().catch(()=>null) : null; }, ()=>{ r.upload='failed'; return null; })
+      .then(j=>{
+        // the server answers with the rating changes this game made (server/stats.js): show them, and tell the players
+        if(j && j.ratings){ r.ratings=j.ratings; for(const [conn,pid] of NET.conns){ if(pid && conn.open){ try{ conn.send({t:'ratings', ratings:j.ratings}); }catch(e){} } } }
+        const s=document.getElementById('recStatus'); if(s) s.textContent=recStatusText(r);
+        netSafe('ratings', netUpdateRatings);
+      });
   }
 }
 function recStatusText(r){ return r.upload==='saved' ? '✓ Game record saved on the server.' : r.upload==='sending' ? 'Saving the game record on the server…' : r.upload==='failed' ? 'Could not save the record on the server: download it instead.' : ''; }
-// for the results screen (host only: clients don't have the record)
-function netRecordHTML(){ try{ return recordHTML(); }catch(e){ console.error('[record button] failed:', e); return ''; } }
+// for the results screen: everyone gets the rating changes (or why there are none); the host also the record button
+function netRecordHTML(){ let h=''; try{ h=netRatingsHTML(); }catch(e){ console.error('[ratings] failed:', e); }
+  try{ return h+recordHTML(); }catch(e){ console.error('[record button] failed:', e); return h; } }
+// ---- ratings on the results screen ----
+// Self-hosted server: "+14 → 1052" per person once the server has saved the record. GitHub Pages: a one-line note.
+function netRatingsHTML(){
+  const box=inner=>'<div id="netRatings" style="margin-top:10px;font-size:13.5px;line-height:1.6">'+inner+'</div>';
+  const muted=t=>'<span style="color:var(--muted,#9fa9b0)">'+t+'</span>';
+  const statsLink=' <a href="/stats/" target="_blank" rel="noopener" style="color:inherit;white-space:nowrap">Stats →</a>';
+  if(TRANSPORT!=='ws') return box(muted('Stats and ratings only count games played on the group server.'));
+  if(NET.code==='TEST') return box(muted('Sandbox games don’t count toward stats.'));
+  const R = NET.role==='host' ? (G && G.record && G.record.ratings) : NET.ratings;
+  if(!R) return box('');
+  if(!R.rated) return box(muted(R.reason==='bots' ? 'Games with bots count toward personal stats but don’t change ratings.' : 'Counted in personal stats. Ratings need 2+ players and no bots.')+statsLink);
+  const order=((typeof V!=='undefined' && V && V.results) || []).map(x=>x.id);
+  const list=Object.entries(R.changes||{}).sort((a,b)=>{ const i=order.indexOf(a[0]), j=order.indexOf(b[0]); return (i<0?99:i)-(j<0?99:j); });
+  const me = typeof V!=='undefined' && V ? V.me : null;
+  return box('<b>Ratings</b> '+list.map(([pid,c])=>{ const d=c.after-c.before, col=d>0?'#7fd18b':d<0?'#ef7a6c':'var(--muted,#9fa9b0)';
+    return '<span style="white-space:nowrap;margin:0 10px 0 4px">'+(pid===me?'<b>':'')+netEsc(c.name)+(pid===me?'</b>':'')+' <span style="color:'+col+';font-weight:700">'+(d>0?'+':d<0?'−':'±')+Math.abs(d)+'</span> → '+c.after+'</span>'; }).join('')+statsLink);
+}
+const netEsc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function netUpdateRatings(){ if(typeof document==='undefined') return; const el=document.getElementById('netRatings'); if(el) el.outerHTML=netRatingsHTML(); }
 function recordHTML(){ const r=NET.lastRecord; if(NET.role!=='host' || !r) return '';
   return `<div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="recDl" type="button">⬇ Download game record</button><span id="recStatus">${recStatusText(r)}</span></div>`; }
 function netWireRecord(){ const b=document.getElementById('recDl'); if(!b) return;
