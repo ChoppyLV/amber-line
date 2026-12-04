@@ -33,7 +33,7 @@ for (const id of R.GAMES) {
 // the server's shape check rejects nonsense
 const good = R.simulate('echoisle', 3, { seed: 7 }).rec;
 const bad = (patch) => R.checkRecord(Object.assign(JSON.parse(JSON.stringify(good)), patch), ids);
-check('check: unknown game', bad({ game: 'chess' }) !== null);
+check('check: unknown game', bad({ game: 'nosuchgame' }) !== null);
 check('check: bad seed', bad({ seed: -1 }) !== null && bad({ seed: 1.5 }) !== null);
 check('check: action by a stranger', bad({ actions: [{ t: 0, p: 'nobody', a: { type: 'pass' } }] }) !== null);
 check('check: bad id', bad({ id: '../../etc' }) !== null);

@@ -164,6 +164,21 @@
     }
   },
   {
+    "id": "chess",
+    "folder": "games/chess",
+    "title": "Chess",
+    "blurb": "The real thing: full FIDE rules, optional clocks, PGN export.",
+    "players": "2 players",
+    "prefix": "chess-v1-",
+    "storage": "chess",
+    "sandboxNoSave": true,
+    "section": "classics",
+    "card": {
+      "bg": "radial-gradient(ellipse at 20% 0%,#6b5a3e 0,#15120d 70%)",
+      "accent": "#f0d9b5"
+    }
+  },
+  {
     "id": "ludo",
     "folder": "games/ludo",
     "title": "Ludo",
