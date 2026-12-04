@@ -1,5 +1,8 @@
-// Backgammon page (uses shared/shell, shared/boardui with pan/zoom, shared/diceui). Click a point (or the bar)
-// with your checkers, then a highlighted point or the "off" tray. Undo takes back the moves of this turn.
+// Backgammon page (uses shared/shell, shared/boardui with pan/zoom, shared/diceui). Moves are drag and drop
+// (shared/drag.js): drag the top checker of a point (or the bar) to a highlighted point or the "off" tray. The targets
+// follow the dice, including moves that use several dice with one checker; when a target can be reached more than one
+// way, the fewest dice are used (a single die first), then a way that doesn't hit on the way, then the larger die
+// first. A click on a checker only shows its targets. Undo takes back the moves of this turn.
 const PW = 52, BARW = 56, H = 560, R = 23;
 let bgFrom = null;
 const pointX = p => { const col = p <= 12 ? 12 - p : p - 13; return col * PW + (col >= 6 ? BARW : 0); };
@@ -7,15 +10,63 @@ const isTop = p => p >= 13;
 const offX = 12 * PW + BARW + 14;
 const mineNow = () => isMine() && !V.offered && V.dice.length;
 function remainingDice(V) { const r = V.dice.slice(); V.played.forEach(m => { const k = r.indexOf(m.die); if (k >= 0) r.splice(k, 1); }); return r; }
-function stack(x, top, n, col, label) {
+const barOf = c => c === 'w' ? 25 : 0, offOf = c => c === 'w' ? 0 : 25;
+// where a checker from point p can go this turn: { to → [steps] } with the preferred way for each target
+function routes(p) {
+  if (!mineNow() || !V.plans) return new Map();
+  const best = new Map();
+  const better = (a, b) => {
+    if (a.length !== b.length) return a.length < b.length;
+    const hitsA = a.slice(0, -1).filter(m => m.hit).length, hitsB = b.slice(0, -1).filter(m => m.hit).length;
+    if (hitsA !== hitsB) return hitsA < hitsB;
+    return a[0].die > b[0].die;
+  };
+  for (const q of V.plans) {
+    let at = p;
+    for (let k = 0; k < q.length && q[k].from === at; k++) {
+      const route = q.slice(0, k + 1), to = q[k].to;
+      if (!best.has(to) || better(route, best.get(to))) best.set(to, route);
+      at = to;
+      if (to === offOf(V.myColour)) break;
+    }
+  }
+  return best;
+}
+// the point (or off tray) under a board position
+function pointAt(x, y) {
+  if (x >= offX - 4 && x <= offX + 68 && y >= -10 && y <= H + 10) return offOf(V.myColour);
+  if (y < -10 || y > H + 10) return null;
+  let col;
+  if (x >= 0 && x < 6 * PW) col = Math.floor(x / PW);
+  else if (x >= 6 * PW + BARW && x < 12 * PW + BARW) col = Math.floor((x - BARW) / PW);
+  else return null;
+  return y < H / 2 ? col + 13 : 12 - col;
+}
+const stackY = (top, k) => top ? R + k * 2 * R + 4 : H - R - k * 2 * R - 4;
+function checker(x, cy, col, ring) { return `<circle cx="${x + PW / 2}" cy="${cy}" r="${R - (ring ? 2 : 1)}" fill="${col === 'w' ? '#f4efe4' : '#2a2420'}" stroke="${ring || (col === 'w' ? '#9c917c' : '#000')}" stroke-width="${ring ? 4 : 2}"/>`; }
+// a stack; with drag set, its top checker is a separate, draggable group
+function stack(x, top, n, col, drag, ring) {
   let h = ''; const shown = Math.min(n, 5);
-  for (let k = 0; k < shown; k++) { const cy = top ? R + k * 2 * R + 4 : H - R - k * 2 * R - 4; h += `<circle cx="${x + PW / 2}" cy="${cy}" r="${R - 1}" fill="${col === 'w' ? '#f4efe4' : '#2a2420'}" stroke="${col === 'w' ? '#9c917c' : '#000'}" stroke-width="2"/>`; }
-  if (n > 5) { const cy = top ? R + 4 * 2 * R + 4 : H - R - 4 * 2 * R - 4; h += `<text x="${x + PW / 2}" y="${cy + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="${col === 'w' ? '#222' : '#eee'}">${n}</text>`; }
+  for (let k = 0; k < shown - (drag !== undefined ? 1 : 0); k++) h += checker(x, stackY(top, k), col);
+  if (n > 5) h += `<text x="${x + PW / 2}" y="${stackY(top, 4) + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="${col === 'w' ? '#222' : '#eee'}" pointer-events="none">${n}</text>`;
+  if (drag !== undefined) {
+    const cy = stackY(top, shown - 1);
+    h += `<g data-bg="${drag}">${checker(x, cy, col, ring)}${n > 5 ? `<text x="${x + PW / 2}" y="${cy + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="${col === 'w' ? '#222' : '#eee'}">${n}</text>` : ''}</g>`;
+  }
+  return h;
+}
+function targetsSvg(from) {
+  const c = V.myColour; let h = '';
+  for (const [to, route] of routes(from)) {
+    if (to === offOf(c)) { h += `<rect x="${offX - 2}" y="-2" width="68" height="${H + 4}" rx="8" fill="#7fe08a22" stroke="#7fe08a" stroke-width="4"/>`; continue; }
+    const x = pointX(to), top = isTop(to), last = route[route.length - 1], n = Math.abs(V.pts[to]) && !last.hit ? Math.abs(V.pts[to]) : 0, k = Math.min(n, 4);
+    h += `<circle cx="${x + PW / 2}" cy="${stackY(top, k)}" r="${R - 2}" fill="#7fe08a55" stroke="#7fe08a" stroke-width="3" stroke-dasharray="5 4"/>`;
+    if (route.length > 1) h += `<text x="${x + PW / 2}" y="${stackY(top, k) + 5}" text-anchor="middle" font-size="13" font-weight="700" fill="#14551f">${route.map(m => m.die).join('+')}</text>`;
+  }
   return h;
 }
 function boardSvg(V) {
-  const c = V.myColour, next = mineNow() ? V.next : [], froms = new Set(next.map(m => m.from));
-  const targets = bgFrom !== null ? next.filter(m => m.from === bgFrom) : [];
+  const c = V.myColour, froms = new Set(mineNow() ? V.next.map(m => m.from) : []);
   let h = `<rect x="-6" y="-6" width="${12 * PW + BARW + 12}" height="${H + 12}" rx="10" fill="#4a2e1a"/><rect x="0" y="0" width="${12 * PW + BARW}" height="${H}" fill="#c9a874"/>`;
   h += `<rect x="${6 * PW}" y="0" width="${BARW}" height="${H}" fill="#4a2e1a"/>`;
   for (let p = 1; p <= 24; p++) {
@@ -23,29 +74,33 @@ function boardSvg(V) {
     h += `<polygon points="${x},${top ? 0 : H} ${x + PW},${top ? 0 : H} ${x + PW / 2},${top ? H * 0.42 : H * 0.58}" fill="${col}" data-pt="${p}"/>`;
     h += `<text x="${x + PW / 2}" y="${top ? -12 : H + 22}" text-anchor="middle" font-size="13" fill="#cbb">${p}</text>`;
     const n = Math.abs(V.pts[p]);
-    if (n) h += `<g data-pt="${p}">${stack(x, top, n, V.pts[p] > 0 ? 'w' : 'b')}</g>`;
-    if (froms.has(p) && bgFrom === null) h += `<rect x="${x + 2}" y="${top ? 2 : H * 0.55}" width="${PW - 4}" height="${H * 0.43}" fill="none" stroke="#ffd36b" stroke-width="3" rx="6" data-pt="${p}" class="bgsel"/>`;
-    if (bgFrom === p) h += `<rect x="${x + 2}" y="${top ? 2 : H * 0.55}" width="${PW - 4}" height="${H * 0.43}" fill="#7fe08a22" stroke="#7fe08a" stroke-width="4" rx="6" data-pt="${p}"/>`;
+    if (n) h += `<g data-pt="${p}">${stack(x, top, n, V.pts[p] > 0 ? 'w' : 'b', froms.has(p) ? p : undefined, bgFrom === p ? '#7fe08a' : '#ffd36b')}</g>`;
   }
   // bar: white checkers on the upper half (they enter on 25 − die = 19–24, top right), black on the lower half (enter on 1–6)
   const bx = 6 * PW + (BARW - PW) / 2;
-  if (V.bar.w) h += `<g data-pt="25">${stack(bx, true, V.bar.w, 'w')}</g>`;
-  if (V.bar.b) h += `<g data-pt="0">${stack(bx, false, V.bar.b, 'b')}</g>`;
-  const barFrom = c === 'w' ? 25 : 0;
-  if (froms.has(barFrom) && bgFrom === null) h += `<rect x="${6 * PW + 2}" y="${c === 'w' ? 2 : H / 2}" width="${BARW - 4}" height="${H / 2 - 4}" fill="none" stroke="#ffd36b" stroke-width="3" rx="6" data-pt="${barFrom}" class="bgsel"/>`;
+  for (const col of ['w', 'b']) if (V.bar[col]) h += `<g data-pt="${barOf(col)}">${stack(bx, col === 'w', V.bar[col], col, col === c && froms.has(barOf(col)) ? barOf(col) : undefined, bgFrom === barOf(col) ? '#7fe08a' : '#ffd36b')}</g>`;
   // off tray
   h += `<rect x="${offX}" y="0" width="64" height="${H}" rx="8" fill="#3a2414"/>`;
   for (const col of ['b', 'w']) { const n = V.off[col], top = col === 'b'; for (let k = 0; k < n; k++) h += `<rect x="${offX + 8}" y="${top ? 8 + k * 14 : H - 20 - k * 14}" width="48" height="11" rx="3" fill="${col === 'w' ? '#f4efe4' : '#2a2420'}" stroke="#000" stroke-width="1"/>`; }
   h += `<text x="${offX + 32}" y="${H / 2 + 5}" text-anchor="middle" font-size="13" fill="#cbb">off</text>`;
-  // targets
-  targets.forEach(m => {
-    if (m.to === 0 || m.to === 25) { if ((c === 'w' && m.to === 0) || (c === 'b' && m.to === 25)) h += `<rect x="${offX - 2}" y="-2" width="68" height="${H + 4}" rx="8" fill="#7fe08a22" stroke="#7fe08a" stroke-width="4" data-to="${m.to}" data-die="${m.die}"/>`; return; }
-    const x = pointX(m.to), top = isTop(m.to), n = Math.abs(V.pts[m.to]) && !m.hit ? Math.abs(V.pts[m.to]) : 0, k = Math.min(n, 4);
-    h += `<circle cx="${x + PW / 2}" cy="${top ? R + k * 2 * R + 4 : H - R - k * 2 * R - 4}" r="${R - 2}" fill="#7fe08a55" stroke="#7fe08a" stroke-width="3" stroke-dasharray="5 4" data-to="${m.to}" data-die="${m.die}"/>`;
-  });
+  if (bgFrom !== null) h += `<g pointer-events="none">${targetsSvg(bgFrom)}</g>`;
   // the cube
   if (V.options.cube === 'on') { const cy = V.cube.owner === 'w' ? H - 60 : V.cube.owner === 'b' ? 30 : H / 2 - 22; h += `<g><rect x="${-62}" y="${cy}" width="44" height="44" rx="6" fill="#f4efe4" stroke="#222" stroke-width="2"/><text x="-40" y="${cy + 30}" text-anchor="middle" font-size="20" font-weight="700" fill="#222">${V.cube.value === 1 ? 64 : V.cube.value}</text></g>`; }
   return h;
+}
+function dragHandlers() {
+  return {
+    lift: el => { const p = +el.dataset.bg; return routes(p).size ? targetsSvg(p) : null; },
+    drop: (el, pt) => {
+      const to = pointAt(pt.x, pt.y), route = to === null ? null : routes(+el.dataset.bg).get(to);
+      if (!route) return false;
+      bgFrom = null;
+      route.forEach(m => send({ type: 'move', from: m.from, to: m.to, die: m.die }));   // one step per die, in order
+      return true;
+    },
+    click: el => { const p = +el.dataset.bg; bgFrom = bgFrom === p ? null : p; render(); },
+    cancel: () => render(),
+  };
 }
 const GAME = {
   sandboxBots: 1,
@@ -56,29 +111,31 @@ const GAME = {
   <p><b>Use your dice:</b> both if you can (all four on a double, else as many as possible); if only one of them can be played, it must be the larger one when possible.</p>
   <p><b>Bearing off:</b> once all your checkers are home, take one off with the exact number — or with a larger number from your highest point.</p>
   <p><b>Winning:</b> 1 point; a <b>gammon</b> (the loser bore off none) 2; a <b>backgammon</b> (and the loser still has a checker on the bar or in your home board) 3.</p>
-  <p><b>Doubling cube</b> (lobby option): before rolling, double the stake; your opponent takes (and owns the cube, so only they can redouble) or drops and loses at the current stake.</p>`,
+  <p><b>Doubling cube</b> (lobby option): before rolling, double the stake; your opponent takes (and owns the cube, so only they can redouble) or drops and loses at the current stake.</p>
+  <p><b>How to move here:</b> roll, then drag a checker (glowing ring) to a highlighted point, or to the "off" tray when bearing off. A target marked like "3+5" uses both dice with that checker. Clicking a checker shows its targets. Undo takes back this turn's moves.</p>`,
   resultCols: [['Place', r => r.place], ['Points', r => r.score], ['', r => esc(r.detail || '')]],
   playerScore: p => `${p.off}/15`,
   playerStats(p) { return `<span class="badge">${p.colour === 'w' ? '⚪ white' : '⚫ black'} · pips ${V.pip[p.colour]}</span>${V.actors.includes(p.id) ? '<span class="badge hl">to play</span>' : ''}`; },
   banner(V) {
     if (V.phase !== 'play') return { text: '' };
     if (V.offered) return isMine() ? { text: `Double to ${V.cube.value * 2}: take or drop?`, mine: true } : { text: 'Waiting for the answer to the double…' };
-    if (isMine()) return { text: !V.dice.length ? 'Roll the dice' + (V.options.cube === 'on' ? ' — or double' : '') : bgFrom !== null ? 'Click where to move' : 'Click a point with a glowing frame', mine: true };
+    if (isMine()) return { text: !V.dice.length ? 'Roll the dice' + (V.options.cube === 'on' ? ' — or double' : '') : 'Drag a checker with a glowing ring', mine: true };
     return { text: `${pname(V.actors[0])} is playing…` };
   },
   table(V, el) {
     const B = BoardUI.mount(el, { x: -240, y: -40, w: 12 * PW + BARW + 520, h: H + 80 }, 'bg');
     if (!mineNow()) bgFrom = null;
     if (bgFrom !== null && !V.next.some(m => m.from === bgFrom)) bgFrom = null;
+    if (DragMove.busy()) return;                          // don't redraw under a checker being held
     B.layer.innerHTML = boardSvg(V);
-    BoardUI.onClick(B.layer, '[data-to]', e => { const from = bgFrom; bgFrom = null; send({ type: 'move', from, to: +e.dataset.to, die: +e.dataset.die }); });   // clear first: the host re-renders inside send
+    // a click on a point (not a movable top checker): clear the selection, or say why nothing moves from there
     BoardUI.onClick(B.layer, '[data-pt]', e => {
       if (!mineNow()) return;
       const p = +e.dataset.pt;
-      if (V.next.some(m => m.from === p)) { bgFrom = bgFrom === p ? null : p; render(); }
-      else if (bgFrom !== null) { bgFrom = null; render(); }
-      else toast(V.bar[V.myColour] ? 'Enter from the bar first' : 'No legal move from there', true);
+      if (bgFrom !== null) { bgFrom = null; render(); }
+      else if (Math.abs(V.pts[p] || 0) && (V.pts[p] > 0) === (V.myColour === 'w') && !V.next.some(m => m.from === p)) toast(V.bar[V.myColour] ? 'Enter from the bar first' : 'No legal move from there', true);
     });
+    DragMove.bind(B, '[data-bg]', dragHandlers());
     const me = V.players.find(p => p.id === V.me);
     B.legend(`<div>⚪ white: 24 → 1 · ⚫ black: 1 → 24</div>${me ? `<div>You are <b>${me.colour === 'w' ? 'white' : 'black'}</b> · home ${me.colour === 'w' ? '1–6' : '19–24'}</div>` : ''}<div style="opacity:.85">2+ enemy checkers block a point · a lone one can be hit</div>`);
     const rem = remainingDice(V);

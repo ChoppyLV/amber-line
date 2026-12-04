@@ -94,6 +94,12 @@ const Engine = (function () {
     for (const q of g.seqs) if (q.length > k && g.played.every((m, j) => sameStep(m, q[j])) && !out.some(x => sameStep(x, q[k]))) out.push(q[k]);
     return out;
   }
+  // the rest of every legal sequence after the steps already played (the page offers moves using several dice)
+  function plans(g) {
+    if (!g.seqs) return [];
+    const k = g.played.length;
+    return g.seqs.filter(q => q.length > k && g.played.every((m, j) => sameStep(m, q[j]))).map(q => q.slice(k));
+  }
   const pip = (g, c) => { let s = g.bar[c] * 25; for (let p = 1; p <= 24; p++) if (own(g.pts, p, c)) s += count(g.pts, p) * (c === 'w' ? p : 25 - p); return s; };
 
   // ---------------- flow ----------------
@@ -185,11 +191,11 @@ const Engine = (function () {
     const me = g.players.findIndex(p => p.id === pid);
     return {
       phase: g.phase, seq: g.seq, me: pid, options: g.options, log: g.log.slice(-60), results: g.results, winner: g.winner, resultText: g.resultText,
-      actors: actors(g), pts: g.pts, bar: g.bar, off: g.off, turn: g.turn, dice: g.dice, played: g.played, next: nextSteps(g), cube: g.cube, offered: g.offered,
+      actors: actors(g), pts: g.pts, bar: g.bar, off: g.off, turn: g.turn, dice: g.dice, played: g.played, next: nextSteps(g), plans: plans(g), cube: g.cube, offered: g.offered,
       myColour: me >= 0 ? colourOf(g, me) : null, last: g.last, pip: { w: pip(g, 'w'), b: pip(g, 'b') },
       players: g.players.map((p, i) => Object.assign(C.pub(p), { colour: colourOf(g, i), off: g.off[colourOf(g, i)] })),
     };
   }
-  return { OPTIONS, MIN_PLAYERS, MAX_PLAYERS, newGame, addPlayer, start, act, view, actors, rematch, setup, steps, sequences, applyStep, nextSteps, pip, BAR, OFF, allHome };
+  return { OPTIONS, MIN_PLAYERS, MAX_PLAYERS, newGame, addPlayer, start, act, view, actors, rematch, setup, steps, sequences, applyStep, nextSteps, plans, pip, BAR, OFF, allHome };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

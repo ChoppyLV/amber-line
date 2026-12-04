@@ -1471,12 +1471,127 @@ const BoardUI = (function () {
   return { mount, onClick };
 })();
 
-// Chess page (shared/shell + shared/boardui with pan/zoom). Click a piece then a square, or drag it; dots show the
-// legal moves. Promotion asks in a docked sheet (the board stays visible). The board is flipped for Black. Clocks tick
+// Drag and drop for moving a piece from A to B on a BoardUI board (chess, checkers, backgammon, morris).
+// Not a module: inlined by shared/build-game.js after shared/boardui.js.
+//
+//   DragMove.bind(B, '[data-pc]', {
+//     lift(el)      → markup (svg) for the legal targets, or null/false = this piece can't be picked up (not your turn,
+//                     not your piece, no legal move): it doesn't lift and the press is left to PanZoom (pans the board)
+//     drop(el, pt)  → pt = board point under the piece; return true when that made a move (or a step of one), else the
+//                     piece glides back to where it was and nothing happens (no message)
+//     click(el)     → pressed and released without moving: show the piece's moves (never move it)
+//     cancel(el)    → optional, after a piece glided back
+//   })
+//   DragMove.busy() → true while a piece is held: don't redraw the board under it.
+//
+// Press = the piece lifts (scale + shadow) and its targets light up at once; it follows the mouse or finger; on touch
+// it is drawn a little above the finger so you can see where it lands (the drop point is the piece, not the finger).
+// Pointer events only; the press never reaches PanZoom, so a drag never pans/zooms the board or scrolls the page
+// (the board wrapper has touch-action:none). The native click after a handled press is swallowed (click() replaces it).
+const DragMove = (function () {
+  'use strict';
+  const css = `
+.dm-lift{filter:drop-shadow(0 8px 7px #000a);cursor:grabbing}
+svg.dm-active,svg.dm-active *{cursor:grabbing!important}
+.dm-targets{pointer-events:none}
+[data-dm]{cursor:grab}
+`;
+  const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+  let cur = null;
+  const LIFT_PX = { touch: 46, pen: 18, mouse: 0 };   // how far above the pointer the piece is drawn, in screen px
+  const START_PX = 4;                                 // movement before a press counts as a drag
+
+  function bind(B, sel, h) {
+    B.layer.querySelectorAll(sel).forEach(el => {
+      el.setAttribute('data-dm', '');
+      el.addEventListener('pointerdown', ev => press(ev, el, B, h));
+    });
+  }
+
+  function press(ev, el, B, h) {
+    if (cur || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    const marks = h.lift(el);
+    if (!marks) return;                                // not liftable: let PanZoom have it
+    ev.stopPropagation(); ev.preventDefault();
+    const svg = B.svg, p0 = B.pz.toBoard(ev.clientX, ev.clientY);
+    const tg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    tg.setAttribute('class', 'dm-targets'); tg.innerHTML = marks === true ? '' : marks;
+    el.parentNode.appendChild(tg); el.parentNode.appendChild(el);   // targets, then the piece on top
+    const orig = el.getAttribute('transform') || '';
+    el.classList.add('dm-lift'); svg.classList.add('dm-active');
+    cur = { el, B, h, id: ev.pointerId, type: ev.pointerType, x0: ev.clientX, y0: ev.clientY, p0, orig, tg, moved: false, lift: 0, pt: p0 };
+    place(ev.clientX, ev.clientY);
+    // a second finger while holding a piece must not start a pinch/pan
+    svg.addEventListener('pointerdown', block, true);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', cancelEv, true);
+  }
+  function block(e) { if (cur && e.pointerId !== cur.id) { e.stopPropagation(); e.preventDefault(); } }
+
+  // draw the held piece: scaled 1.12 around the grab point, which sits at the pointer (minus the lift on touch)
+  function place(cx, cy) {
+    const c = cur, p = c.B.pz.toBoard(cx, cy);
+    c.lift = c.moved ? (LIFT_PX[c.type] || 0) * p.sc : 0;
+    c.pt = { x: p.x, y: p.y - c.lift };
+    c.el.setAttribute('transform', `translate(${c.pt.x} ${c.pt.y}) scale(1.12) translate(${-c.p0.x} ${-c.p0.y}) ${c.orig}`);
+  }
+  function move(e) {
+    if (!cur || e.pointerId !== cur.id) return;
+    e.preventDefault();
+    if (!cur.moved && Math.hypot(e.clientX - cur.x0, e.clientY - cur.y0) > START_PX) cur.moved = true;
+    if (cur.moved) place(e.clientX, e.clientY);
+  }
+  function finish() {
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', cancelEv, true);
+    cur.B.svg.removeEventListener('pointerdown', block, true);
+    cur.B.svg.classList.remove('dm-active');
+    const c = cur; cur = null; return c;
+  }
+  function up(e) {
+    if (!cur || e.pointerId !== cur.id) return;
+    e.preventDefault();
+    const c = finish();
+    swallowClick(c.B.svg);                            // the game gets click() below, never a native click as well
+    if (!c.moved) { reset(c); c.h.click && c.h.click(c.el); return; }
+    let ok = false;
+    try { ok = c.h.drop(c.el, c.pt); } catch (err) { console.warn('drop', err); }
+    if (!ok) glideBack(c);
+    else c.tg.remove();
+  }
+  function cancelEv(e) { if (!cur || e.pointerId !== cur.id) return; glideBack(finish()); }
+  function reset(c) { c.el.classList.remove('dm-lift'); c.el.setAttribute('transform', c.orig); c.tg.remove(); }
+  // smooth snap back (~160 ms), then the game redraws
+  function glideBack(c) {
+    const from = c.pt, to = c.p0, t0 = performance.now(), T = 160;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - k, 3);
+      const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e, sc = 1.12 - 0.12 * e;
+      c.el.setAttribute('transform', `translate(${x} ${y}) scale(${sc}) translate(${-c.p0.x} ${-c.p0.y}) ${c.orig}`);
+      if (k < 1 && c.el.isConnected) requestAnimationFrame(step);
+      else { reset(c); c.h.cancel && c.h.cancel(c.el); }
+    };
+    requestAnimationFrame(step);
+  }
+  // only a click on the board (or on a piece the redraw removed) — a quick click on a panel button must still work
+  function swallowClick(svg) {
+    const f = e => { if (e.target.isConnected && !svg.contains(e.target)) return; e.stopPropagation(); e.preventDefault(); off(); };
+    const off = () => { window.removeEventListener('click', f, true); window.removeEventListener('pointerdown', off, true); };
+    window.addEventListener('click', f, true);
+    window.addEventListener('pointerdown', off, true);   // a new press owns the next click
+    setTimeout(off, 400);
+  }
+  return { bind, busy: () => !!cur };
+})();
+
+// Chess page (shared/shell + shared/boardui with pan/zoom). Moves are drag and drop (shared/drag.js): pick a piece up
+// and its legal squares light up; a click on a piece only shows them. Promotion asks in a docked sheet (the board stays visible). The board is flipped for Black. Clocks tick
 // locally from the last state; on the host they are authoritative: moves are stamped with the host's time before the
 // engine applies and records them, and the host claims a fallen flag.
 const CS = 70;                                       // square size in board units
-let chSel = null, chDrag = null, chPromo = null, chV = null, chRecv = 0, chFlagSeq = -1;
+let chSel = null, chPromo = null, chV = null, chRecv = 0, chFlagSeq = -1;
 const PIECE_ORDER = 'pnbrq';
 
 // ---- host: stamp moves/flags with the host's clock before they are applied and recorded ----
@@ -1538,12 +1653,13 @@ setInterval(() => {
   }
 }, 200);
 
-// ---- moving ----
+// ---- moving: drag and drop (shared/drag.js); a click on a piece only shows its moves ----
 function tryMove(from, to) {
   const ms = myMoves().filter(m => m.from === from && m.to === to);
   if (!ms.length) return false;
-  if (ms.length > 1) { chPromo = { from, to }; openPromo(); return true; }
-  chSel = null; send({ type: 'move', from, to });
+  chSel = null;
+  if (ms.length > 1) { chPromo = { from, to }; render(); openPromo(); return true; }   // the pawn waits on the last rank
+  send({ type: 'move', from, to });
   return true;
 }
 function openPromo() {
@@ -1553,36 +1669,20 @@ function openPromo() {
   document.querySelectorAll('[data-promo]').forEach(b => b.onclick = () => { const p = chPromo; chPromo = null; chSel = null; closeModal(); if (p && isMine()) send({ type: 'move', from: p.from, to: p.to, promo: b.dataset.promo }); });
   $('chPromoCancel').onclick = () => { chPromo = null; closeModal(); render(); };
 }
+// a click on an empty square / an opponent's piece clears the selection; on my own stuck piece it says why
 function clickSq(s) {
-  if (!isMine() || chDrag) return;
-  if (chSel && chSel !== s && tryMove(chSel, s)) return;
-  if (movesFrom(s).length && s !== chSel) chSel = s;
-  else { if (V.board[idxOf(s)] && V.board[idxOf(s)][0] === V.myColour && s !== chSel) toast('That piece has no legal move', true); chSel = null; }
-  render();
+  if (!isMine()) return;
+  const v = V.board[idxOf(s)];
+  if (v && v[0] === V.myColour && !movesFrom(s).length) toast('That piece has no legal move', true);
+  if (chSel) { chSel = null; render(); }
 }
-// drag: pointer events on my movable pieces (stopPropagation keeps PanZoom from panning)
-function startDrag(ev, s, el, B) {
-  ev.stopPropagation(); ev.preventDefault();
-  const p0 = B.pz.toBoard(ev.clientX, ev.clientY), [x, y] = sqXY(s);
-  chDrag = { s, el, B, x0: ev.clientX, y0: ev.clientY, moved: false, off: [p0.x - x, p0.y - y] };
-  el.parentNode.appendChild(el);   // on top
-  const move = e => {
-    if (!chDrag) return;
-    if (!chDrag.moved && Math.hypot(e.clientX - chDrag.x0, e.clientY - chDrag.y0) > 5) { chDrag.moved = true; chSel = s; el.classList.add('dragging'); showTargets(B, s); }
-    if (chDrag.moved) { const p = B.pz.toBoard(e.clientX, e.clientY); el.setAttribute('transform', `translate(${p.x - CS * 0.55} ${p.y - CS * 0.6}) scale(${CS * 1.1 / 100})`); }
+function dragHandlers() {
+  return {
+    lift: el => { const s = el.dataset.pc; return isMine() && !chPromo && movesFrom(s).length ? targetDots(s) || true : null; },
+    drop: (el, pt) => { const s = el.dataset.pc, to = sqAt(pt.x, pt.y); return !!to && to !== s && tryMove(s, to); },
+    click: el => { const s = el.dataset.pc; chSel = chSel === s ? null : s; render(); },
+    cancel: () => render(),
   };
-  const up = e => {
-    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-    const d = chDrag; chDrag = null; if (!d) return;
-    if (!d.moved) { clickSq(s); return; }
-    const p = B.pz.toBoard(e.clientX, e.clientY), to = sqAt(p.x, p.y);
-    if (!(to && to !== s && tryMove(s, to))) render();
-  };
-  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-}
-function showTargets(B, s) {
-  B.layer.querySelectorAll('.chdot').forEach(e => e.remove());
-  B.layer.querySelector('.chdots').innerHTML = targetDots(s);
 }
 function targetDots(s) {
   const seen = new Set();
@@ -1627,11 +1727,13 @@ function boardSvg() {
     if (showFile) h += `<text x="${x + CS - 5}" y="${y + CS - 5}" text-anchor="end" font-size="12" font-weight="700" fill="${light ? '#b58863' : '#f0d9b5'}" pointer-events="none">${'abcdefgh'[f]}</text>`;
     if (showRank) h += `<text x="${x + 4}" y="${y + 14}" font-size="12" font-weight="700" fill="${light ? '#b58863' : '#f0d9b5'}" pointer-events="none">${r + 1}</text>`;
   }
-  const movable = new Set(myMoves().map(m => m.from));
+  const movable = new Set(chPromo ? [] : myMoves().map(m => m.from));
+  const board = V.board.slice();
+  if (chPromo) { board[idxOf(chPromo.to)] = board[idxOf(chPromo.from)]; board[idxOf(chPromo.from)] = null; }   // the pawn waits on the last rank
   for (let i = 0; i < 64; i++) {
-    const v = V.board[i]; if (!v) continue;
+    const v = board[i]; if (!v) continue;
     const s = 'abcdefgh'[i % 8] + (Math.floor(i / 8) + 1), [x, y] = sqXY(s);
-    h += pieceSvg(v, x + CS * 0.05, y + CS * 0.03, CS * 0.9, movable.has(s) ? `data-pc="${s}" style="cursor:grab"` : 'pointer-events="none"');
+    h += pieceSvg(v, x + CS * 0.05, y + CS * 0.03, CS * 0.9, movable.has(s) ? `data-pc="${s}"` : 'pointer-events="none"');
   }
   h += `<g class="chdots" pointer-events="none">${chSel ? targetDots(chSel) : ''}</g>`;
   const bottom = flip() ? 'b' : 'w';
@@ -1662,7 +1764,7 @@ const GAME = {
   <p>No move may leave your own king in check. <b>Checkmate</b> wins.</p>
   <p><b>Draws:</b> stalemate; not enough material to mate (king v king, a lone bishop or knight, bishops all on one colour); the same position three times (same side to move, castling and en passant rights); 50 moves each without a pawn move or capture — these end the game automatically; or agree to a draw (offer it with the button).</p>
   <p><b>Clocks</b> (if the host chose one): your time runs while it is your move and starts with White's first move; some clocks add seconds after each move. Out of time loses — unless your opponent has only a king, or a king and one bishop or knight: then it's a draw.</p>
-  <p><b>How to move here:</b> click a piece and then a square, or drag it. Dots show where it can go; a ring means a capture. You can resign or offer a draw at any time. After the game you can download it as PGN.</p>`,
+  <p><b>How to move here:</b> drag a piece to its square. While you hold it, dots show where it can go (a ring means a capture); clicking a piece shows them too. Promoting: drop the pawn on the last rank, then choose the piece. You can resign or offer a draw at any time. After the game you can download it as PGN.</p>`,
   resultCols: [['Colour', r => esc(r.detail || '')], ['Result', r => r.score === 0.5 ? '½' : r.score]],
   resultsNote: V => `<div class="note">${V.reason ? 'Ended by ' + esc(REASON[V.reason] || V.reason) + ' · ' : ''}${V.hist.length ? Math.ceil(V.hist.length / 2) + ' moves' : 'no moves'}.</div><div class="row"><button id="pgnDl" type="button" style="flex:1">⬇ Download PGN</button></div>`,
   playerScore: p => V.clock && p.colour ? `<span data-clock="${p.colour}" class="chclock-side">${fmtClock(clockMs(p.colour))}</span>` : '',
@@ -1678,10 +1780,10 @@ const GAME = {
     const B = BoardUI.mount(el, { x: -12, y: -62, w: 8 * CS + 24, h: 8 * CS + 62 + 64 + 120 }, 'chess');   // room for the strips and the legend
     if (!isMine()) { chSel = null; if (chPromo) { chPromo = null; if (modalKind === 'promo') closeModal(); } }
     if (chSel && !movesFrom(chSel).length) chSel = null;
-    if (chDrag) return;                                   // don't redraw under a piece being dragged
+    if (DragMove.busy()) return;                          // don't redraw under a piece being held
     B.layer.innerHTML = boardSvg();
     BoardUI.onClick(B.layer, 'rect[data-sq]', e => clickSq(e.dataset.sq));
-    B.layer.querySelectorAll('[data-pc]').forEach(g => g.addEventListener('pointerdown', ev => { if (ev.button === 0 || ev.pointerType !== 'mouse') startDrag(ev, g.dataset.pc, g, B); }));
+    DragMove.bind(B, '[data-pc]', dragHandlers());
     B.legend('<div><span class="sw" style="background:#14551f80"></span>move · ring = capture</div><div><span class="sw" style="background:#cdd26a"></span>last move · <span class="sw" style="background:#e41414"></span>check</div>');
     B.info('');
   },

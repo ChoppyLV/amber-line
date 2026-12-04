@@ -1187,41 +1187,190 @@ const BoardUI = (function () {
   return { mount, onClick };
 })();
 
-// Nine Men's Morris page (uses shared/shell, shared/boardui with pan/zoom). Place: click an empty point.
-// Move: click your man, then a highlighted point. After a mill: click a highlighted enemy man to remove it.
+// Drag and drop for moving a piece from A to B on a BoardUI board (chess, checkers, backgammon, morris).
+// Not a module: inlined by shared/build-game.js after shared/boardui.js.
+//
+//   DragMove.bind(B, '[data-pc]', {
+//     lift(el)      → markup (svg) for the legal targets, or null/false = this piece can't be picked up (not your turn,
+//                     not your piece, no legal move): it doesn't lift and the press is left to PanZoom (pans the board)
+//     drop(el, pt)  → pt = board point under the piece; return true when that made a move (or a step of one), else the
+//                     piece glides back to where it was and nothing happens (no message)
+//     click(el)     → pressed and released without moving: show the piece's moves (never move it)
+//     cancel(el)    → optional, after a piece glided back
+//   })
+//   DragMove.busy() → true while a piece is held: don't redraw the board under it.
+//
+// Press = the piece lifts (scale + shadow) and its targets light up at once; it follows the mouse or finger; on touch
+// it is drawn a little above the finger so you can see where it lands (the drop point is the piece, not the finger).
+// Pointer events only; the press never reaches PanZoom, so a drag never pans/zooms the board or scrolls the page
+// (the board wrapper has touch-action:none). The native click after a handled press is swallowed (click() replaces it).
+const DragMove = (function () {
+  'use strict';
+  const css = `
+.dm-lift{filter:drop-shadow(0 8px 7px #000a);cursor:grabbing}
+svg.dm-active,svg.dm-active *{cursor:grabbing!important}
+.dm-targets{pointer-events:none}
+[data-dm]{cursor:grab}
+`;
+  const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+  let cur = null;
+  const LIFT_PX = { touch: 46, pen: 18, mouse: 0 };   // how far above the pointer the piece is drawn, in screen px
+  const START_PX = 4;                                 // movement before a press counts as a drag
+
+  function bind(B, sel, h) {
+    B.layer.querySelectorAll(sel).forEach(el => {
+      el.setAttribute('data-dm', '');
+      el.addEventListener('pointerdown', ev => press(ev, el, B, h));
+    });
+  }
+
+  function press(ev, el, B, h) {
+    if (cur || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    const marks = h.lift(el);
+    if (!marks) return;                                // not liftable: let PanZoom have it
+    ev.stopPropagation(); ev.preventDefault();
+    const svg = B.svg, p0 = B.pz.toBoard(ev.clientX, ev.clientY);
+    const tg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    tg.setAttribute('class', 'dm-targets'); tg.innerHTML = marks === true ? '' : marks;
+    el.parentNode.appendChild(tg); el.parentNode.appendChild(el);   // targets, then the piece on top
+    const orig = el.getAttribute('transform') || '';
+    el.classList.add('dm-lift'); svg.classList.add('dm-active');
+    cur = { el, B, h, id: ev.pointerId, type: ev.pointerType, x0: ev.clientX, y0: ev.clientY, p0, orig, tg, moved: false, lift: 0, pt: p0 };
+    place(ev.clientX, ev.clientY);
+    // a second finger while holding a piece must not start a pinch/pan
+    svg.addEventListener('pointerdown', block, true);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', cancelEv, true);
+  }
+  function block(e) { if (cur && e.pointerId !== cur.id) { e.stopPropagation(); e.preventDefault(); } }
+
+  // draw the held piece: scaled 1.12 around the grab point, which sits at the pointer (minus the lift on touch)
+  function place(cx, cy) {
+    const c = cur, p = c.B.pz.toBoard(cx, cy);
+    c.lift = c.moved ? (LIFT_PX[c.type] || 0) * p.sc : 0;
+    c.pt = { x: p.x, y: p.y - c.lift };
+    c.el.setAttribute('transform', `translate(${c.pt.x} ${c.pt.y}) scale(1.12) translate(${-c.p0.x} ${-c.p0.y}) ${c.orig}`);
+  }
+  function move(e) {
+    if (!cur || e.pointerId !== cur.id) return;
+    e.preventDefault();
+    if (!cur.moved && Math.hypot(e.clientX - cur.x0, e.clientY - cur.y0) > START_PX) cur.moved = true;
+    if (cur.moved) place(e.clientX, e.clientY);
+  }
+  function finish() {
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', cancelEv, true);
+    cur.B.svg.removeEventListener('pointerdown', block, true);
+    cur.B.svg.classList.remove('dm-active');
+    const c = cur; cur = null; return c;
+  }
+  function up(e) {
+    if (!cur || e.pointerId !== cur.id) return;
+    e.preventDefault();
+    const c = finish();
+    swallowClick(c.B.svg);                            // the game gets click() below, never a native click as well
+    if (!c.moved) { reset(c); c.h.click && c.h.click(c.el); return; }
+    let ok = false;
+    try { ok = c.h.drop(c.el, c.pt); } catch (err) { console.warn('drop', err); }
+    if (!ok) glideBack(c);
+    else c.tg.remove();
+  }
+  function cancelEv(e) { if (!cur || e.pointerId !== cur.id) return; glideBack(finish()); }
+  function reset(c) { c.el.classList.remove('dm-lift'); c.el.setAttribute('transform', c.orig); c.tg.remove(); }
+  // smooth snap back (~160 ms), then the game redraws
+  function glideBack(c) {
+    const from = c.pt, to = c.p0, t0 = performance.now(), T = 160;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - k, 3);
+      const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e, sc = 1.12 - 0.12 * e;
+      c.el.setAttribute('transform', `translate(${x} ${y}) scale(${sc}) translate(${-c.p0.x} ${-c.p0.y}) ${c.orig}`);
+      if (k < 1 && c.el.isConnected) requestAnimationFrame(step);
+      else { reset(c); c.h.cancel && c.h.cancel(c.el); }
+    };
+    requestAnimationFrame(step);
+  }
+  // only a click on the board (or on a piece the redraw removed) — a quick click on a panel button must still work
+  function swallowClick(svg) {
+    const f = e => { if (e.target.isConnected && !svg.contains(e.target)) return; e.stopPropagation(); e.preventDefault(); off(); };
+    const off = () => { window.removeEventListener('click', f, true); window.removeEventListener('pointerdown', off, true); };
+    window.addEventListener('click', f, true);
+    window.addEventListener('pointerdown', off, true);   // a new press owns the next click
+    setTimeout(off, 400);
+  }
+  return { bind, busy: () => !!cur };
+})();
+
+// Nine Men's Morris page (uses shared/shell, shared/boardui with pan/zoom). Placing and moving are drag and drop
+// (shared/drag.js): drag a man from your pile to a point, or along a line (anywhere when flying). After a mill, click
+// the enemy man to remove (that stays a click). A click on a man only shows where it can go.
 const MU = 90;   // grid unit: the board is 6 × 6 units
 const KX = [0, 1, 2, 2, 2, 1, 0, 0], KY = [0, 0, 0, 1, 2, 2, 2, 1];   // k → corner/midpoint offsets in a square
 const ptXY = i => { const s = Math.floor(i / 8), k = i % 8, size = 6 - 2 * s; return [(s + KX[k] * size / 2) * MU, (s + KY[k] * size / 2) * MU]; };
-let mFrom = null;
+let mFrom = null;                                    // selected man (point), or 'pile'
 const myTurnM = () => isMine() && V.phase === 'play';
+const pileX = c => c === 'w' ? -110 : 6 * MU + 110;
+// the points a man (or 'pile') can go to
+function targetsOf(from) {
+  if (!myTurnM() || V.removing) return [];
+  if (from === 'pile') return V.hand[V.myColour] > 0 ? V.steps.filter(s => s.type === 'place').map(s => s.at) : [];
+  return V.hand[V.myColour] > 0 ? [] : V.steps.filter(s => s.from === from).map(s => s.to);
+}
+const targetsSvg = from => targetsOf(from).map(i => { const [x, y] = ptXY(i); return `<circle cx="${x}" cy="${y}" r="22" fill="#7fe08a66" stroke="#2f8a3e" stroke-width="3"/>`; }).join('');
+// the point nearest a board position (within reach of it)
+function pointAt(bx, by) {
+  let best = null, bd = 46;
+  for (let i = 0; i < 24; i++) { const [x, y] = ptXY(i), d = Math.hypot(bx - x, by - y); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+// clicks on points: remove after a mill; otherwise a hint (moving is by dragging)
 function clickPt(i) {
   if (!myTurnM()) return;
   if (V.removing) { if (V.removable.includes(i)) send({ type: 'remove', at: i }); else toast(V.cells[i] && V.cells[i] !== V.myColour ? 'That man is in a mill — take another' : 'Click a glowing enemy man', true); return; }
-  if (V.hand[V.myColour] > 0) { if (V.steps.some(s => s.at === i)) send({ type: 'place', at: i }); else toast('Place on an empty point', true); return; }
-  if (V.cells[i] === V.myColour) { mFrom = V.steps.some(s => s.from === i) ? (mFrom === i ? null : i) : null; if (mFrom === null && V.cells[i]) toast('That man cannot move', true); render(); return; }
-  if (mFrom !== null && V.steps.some(s => s.from === mFrom && s.to === i)) { const f = mFrom; mFrom = null; send({ type: 'move', from: f, to: i }); return; }
-  toast(mFrom === null ? 'Click one of your men first' : V.flying ? 'Fly to an empty point' : 'Move along a line to an adjacent empty point', true);
+  if (mFrom !== null) { mFrom = null; render(); return; }
+  if (V.hand[V.myColour] > 0) toast('Drag a man from your pile to a point');
+  else if (V.cells[i] === V.myColour) toast('That man cannot move', true);
 }
+function dragHandlers() {
+  const from = el => el.dataset.mm === 'pile' ? 'pile' : +el.dataset.mm;
+  return {
+    lift: el => { const t = targetsSvg(from(el)); return t || null; },
+    drop: (el, pt) => {
+      const f = from(el), to = pointAt(pt.x, pt.y);
+      if (to === null || !targetsOf(f).includes(to)) return false;
+      mFrom = null;
+      send(f === 'pile' ? { type: 'place', at: to } : { type: 'move', from: f, to });
+      return true;
+    },
+    click: el => { const f = from(el); mFrom = mFrom === f ? null : f; render(); },
+    cancel: () => render(),
+  };
+}
+const man = (x, y, c, r, ring) => `<circle cx="${x + 2}" cy="${y + 3}" r="${r}" fill="#0005"/><circle cx="${x}" cy="${y}" r="${r}" fill="${c === 'w' ? '#f6f1e4' : '#2a2420'}" stroke="${ring || (c === 'w' ? '#a99d84' : '#000')}" stroke-width="${ring ? 6 : 2}"/><circle cx="${x}" cy="${y}" r="${r * 0.6}" fill="none" stroke="${c === 'w' ? '#cfc4ad' : '#4a423c'}" stroke-width="2"/>`;
 function boardSvg(V) {
   let h = `<rect x="-60" y="-60" width="${6 * MU + 120}" height="${6 * MU + 120}" rx="16" fill="#d9c08f"/>`;
   for (let s = 0; s < 3; s++) { const a = s * MU, w = (6 - 2 * s) * MU; h += `<rect x="${a}" y="${a}" width="${w}" height="${w}" fill="none" stroke="#3b2a14" stroke-width="5"/>`; }
   for (const k of [1, 3, 5, 7]) { const [x1, y1] = ptXY(k), [x2, y2] = ptXY(16 + k); h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#3b2a14" stroke-width="5"/>`; }
-  const mine = myTurnM(), targets = new Set(), sources = new Set();
-  if (mine && !V.removing) { if (V.hand[V.myColour] > 0) V.steps.forEach(s => targets.add(s.at)); else if (mFrom !== null) V.steps.filter(s => s.from === mFrom).forEach(s => targets.add(s.to)); else V.steps.forEach(s => sources.add(s.from)); }
-  const rem = new Set(mine && V.removing ? V.removable : []);
+  const mine = myTurnM() && !V.removing, placing = mine && V.hand[V.myColour] > 0;
+  const sources = new Set(mine && !placing ? V.steps.map(s => s.from) : []);
+  const rem = new Set(myTurnM() && V.removing ? V.removable : []);
   const last = V.last || {};
+  for (let i = 0; i < 24; i++) { const [x, y] = ptXY(i); h += `<circle cx="${x}" cy="${y}" r="10" fill="#3b2a14" data-pt="${i}"/>`; }
+  if (mFrom !== null) h += `<g pointer-events="none">${targetsSvg(mFrom)}</g>`;
   for (let i = 0; i < 24; i++) {
-    const [x, y] = ptXY(i), v = V.cells[i];
-    h += `<circle cx="${x}" cy="${y}" r="10" fill="#3b2a14" data-pt="${i}"/>`;
-    if (targets.has(i)) h += `<circle cx="${x}" cy="${y}" r="22" fill="#7fe08a66" stroke="#2f8a3e" stroke-width="3" data-pt="${i}" class="mtarget"/>`;
-    if (v) {
-      const ring = rem.has(i) ? '#ff5a4a' : mFrom === i ? '#7fe08a' : sources.has(i) ? '#ffd36b' : (last.at === i || last.to === i) ? '#8fb7ff' : null;
-      h += `<g data-pt="${i}" class="mman"><circle cx="${x + 2}" cy="${y + 3}" r="27" fill="#0005"/><circle cx="${x}" cy="${y}" r="27" fill="${v === 'w' ? '#f6f1e4' : '#2a2420'}" stroke="${ring || (v === 'w' ? '#a99d84' : '#000')}" stroke-width="${ring ? 6 : 2}"/><circle cx="${x}" cy="${y}" r="16" fill="none" stroke="${v === 'w' ? '#cfc4ad' : '#4a423c'}" stroke-width="2"/></g>`;
-    }
+    const [x, y] = ptXY(i), v = V.cells[i]; if (!v) continue;
+    const ring = rem.has(i) ? '#ff5a4a' : mFrom === i ? '#7fe08a' : sources.has(i) ? '#ffd36b' : (last.at === i || last.to === i) ? '#8fb7ff' : null;
+    h += `<g ${sources.has(i) ? `data-mm="${i}"` : `data-pt="${i}"`} class="mman">${man(x, y, v, 27, ring)}</g>`;
   }
   if (last.removed !== undefined) { const [x, y] = ptXY(last.removed); h += `<text x="${x}" y="${y + 8}" text-anchor="middle" font-size="24" fill="#a33" pointer-events="none">✕</text>`; }
-  // men still in hand, along the sides
-  ['w', 'b'].forEach((c, k) => { for (let j = 0; j < V.hand[c]; j++) h += `<circle cx="${k ? 6 * MU + 110 : -110}" cy="${j * 52 + 30}" r="20" fill="${c === 'w' ? '#f6f1e4' : '#2a2420'}" stroke="#0008" stroke-width="2"/>`; });
+  // men still in hand, along the sides; while placing, the last one of my pile is the one to drag
+  ['w', 'b'].forEach(c => {
+    for (let j = 0; j < V.hand[c]; j++) {
+      const top = placing && c === V.myColour && j === V.hand[c] - 1, x = pileX(c), y = j * 52 + 30;
+      h += top ? `<g data-mm="pile">${man(x, y, c, 22, mFrom === 'pile' ? '#7fe08a' : '#ffd36b')}</g>` : `<g pointer-events="none">${man(x, y, c, 20)}</g>`;
+    }
+  });
   return h;
 }
 const GAME = {
@@ -1232,7 +1381,8 @@ const GAME = {
   <p><b>Moving:</b> when all men are placed, take turns moving one along a line to an adjacent empty point.</p>
   <p><b>Mills:</b> three of your men in a row on a line form a <b>mill</b> — then remove one enemy man, but not one that is in a mill unless all of them are. You can open a mill and close it again to make a new one.</p>
   <p><b>Flying</b> (lobby option, on by default): with only 3 men left you may move a man to any empty point.</p>
-  <p><b>Draw:</b> 50 moves each without a mill.</p>`,
+  <p><b>Draw:</b> 50 moves each without a mill.</p>
+  <p><b>How to move here:</b> drag a man from your pile (glowing ring) to a point; later drag your men along the lines (anywhere when flying). Green rings show where it can go; clicking a man shows them too. After a mill, click the enemy man to remove.</p>`,
   resultCols: [['Place', r => r.place], ['Men left', r => r.score], ['', r => esc(r.detail || '')]],
   playerScore: p => p.men,
   playerStats(p) { return `<span class="badge">${p.colour === 'w' ? '⚪ white' : '⚫ black'}${p.inHand ? ` · ${p.inHand} to place` : ''}</span>${V.actors.includes(p.id) ? '<span class="badge hl">to play</span>' : ''}`; },
@@ -1240,14 +1390,16 @@ const GAME = {
     if (V.phase !== 'play') return { text: '' };
     if (!isMine()) return { text: `${pname(V.actors[0])} is thinking…` };
     if (V.removing) return { text: 'Mill! Click an enemy man to remove it', mine: true };
-    if (V.hand[V.myColour] > 0) return { text: `Place a man (${V.hand[V.myColour]} left)`, mine: true };
-    return { text: mFrom !== null ? 'Click where to move' : V.flying ? 'You can fly: click a man, then any empty point' : 'Click a man to move', mine: true };
+    if (V.hand[V.myColour] > 0) return { text: `Drag a man from your pile to a point (${V.hand[V.myColour]} left)`, mine: true };
+    return { text: V.flying ? 'You can fly: drag a man to any empty point' : 'Drag a man along a line', mine: true };
   },
   table(V, el) {
     const B = BoardUI.mount(el, { x: -380, y: -90, w: 6 * MU + 760, h: 6 * MU + 180 }, 'morris');
-    if (!myTurnM() || V.removing || V.hand[V.myColour] > 0) mFrom = null;
+    if (!myTurnM() || V.removing || (mFrom !== null && !targetsOf(mFrom).length)) mFrom = null;
+    if (DragMove.busy()) return;                          // don't redraw under a man being held
     B.layer.innerHTML = boardSvg(V);
     BoardUI.onClick(B.layer, '[data-pt]', e => clickPt(+e.dataset.pt));
+    DragMove.bind(B, '[data-mm]', dragHandlers());
     const me = V.players.find(p => p.id === V.me);
     B.legend(`<div>⚪ white · ⚫ black · ✕ just removed</div>${me ? `<div>You play <b>${me.colour === 'w' ? 'white' : 'black'}</b></div>` : ''}<div style="opacity:.85">Three in a row on a line = mill → remove a man</div>`);
     B.info(V.quiet >= 40 ? `Moves without a mill: ${Math.floor(V.quiet / 2)}/50` : '');
