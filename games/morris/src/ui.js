@@ -14,11 +14,10 @@ function targetsOf(from) {
   return V.hand[V.myColour] > 0 ? [] : V.steps.filter(s => s.from === from).map(s => s.to);
 }
 const targetsSvg = from => targetsOf(from).map(i => { const [x, y] = ptXY(i); return `<circle cx="${x}" cy="${y}" r="22" fill="#7fe08a66" stroke="#2f8a3e" stroke-width="3"/>`; }).join('');
-// the point nearest a board position (within reach of it)
+// the point whose cell (MU × MU around it) holds a board position
 function pointAt(bx, by) {
-  let best = null, bd = 46;
-  for (let i = 0; i < 24; i++) { const [x, y] = ptXY(i), d = Math.hypot(bx - x, by - y); if (d < bd) { bd = d; best = i; } }
-  return best;
+  for (let i = 0; i < 24; i++) { const [x, y] = ptXY(i); if (Math.abs(bx - x) <= MU / 2 && Math.abs(by - y) <= MU / 2) return i; }
+  return null;
 }
 // clicks on points: remove after a mill; otherwise a hint (moving is by dragging)
 function clickPt(i) {
@@ -41,6 +40,8 @@ function dragHandlers() {
     },
     click: el => { const f = from(el); mFrom = mFrom === f ? null : f; render(); },
     cancel: () => render(),
+    // grab anywhere in the cell around the point (or around the pile's top man)
+    square: el => { if (el.dataset.mm === 'pile') { const c = V.myColour, y = (V.hand[c] - 1) * 52 + 30; return { x: pileX(c) - 26, y: y - 26, w: 52, h: 52 }; } const [x, y] = ptXY(+el.dataset.mm); return { x: x - MU / 2, y: y - MU / 2, w: MU, h: MU }; },
   };
 }
 const man = (x, y, c, r, ring) => `<circle cx="${x + 2}" cy="${y + 3}" r="${r}" fill="#0005"/><circle cx="${x}" cy="${y}" r="${r}" fill="${c === 'w' ? '#f6f1e4' : '#2a2420'}" stroke="${ring || (c === 'w' ? '#a99d84' : '#000')}" stroke-width="${ring ? 6 : 2}"/><circle cx="${x}" cy="${y}" r="${r * 0.6}" fill="none" stroke="${c === 'w' ? '#cfc4ad' : '#4a423c'}" stroke-width="2"/>`;

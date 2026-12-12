@@ -206,6 +206,10 @@ const Engine = (function () {
   }
 
   // ---------------- the game ----------------
+  // bot difficulty (Bot plays them; the host picks one per bot in the lobby). elo = approximate, measured by
+  // games/chess/tests/ladder.js (npm run report:chess) — always shown with "≈".
+  const BOT_LEVELS = [{ id: 'beginner', label: 'Beginner', elo: 300 }, { id: 'casual', label: 'Casual', elo: 600 }, { id: 'club', label: 'Club', elo: 1000 }, { id: 'strong', label: 'Strong', elo: 1400 }];
+  const BOT_DEFAULT = 'casual';
   const newGame = options => C.base(OPTIONS, options, { fen: START_FEN, white: 0, keys: [], hist: [], last: null, captured: { w: [], b: [] }, drawOffer: null, clock: null, reason: null });
   const addPlayer = (g, id, name, token, bot) => C.addPlayer(g, id, name, token, bot, MAX_PLAYERS);
   const rematch = g => C.rematch(g, newGame, addPlayer);
@@ -243,7 +247,7 @@ const Engine = (function () {
   function stamp(g, a) { if (g.clock && typeof a.at !== 'number') a.at = Date.now(); return a.at; }
 
   function act(g, pid, a) {
-    if (C.lobbyAct(g, pid, a, OPTIONS, MAX_PLAYERS, addPlayer)) return;
+    if (C.lobbyAct(g, pid, a, OPTIONS, MAX_PLAYERS, addPlayer, { ids: BOT_LEVELS.map(l => l.id), def: BOT_DEFAULT })) return;
     if (g.phase !== 'play') throw new Error('The game is not running');
     if (!a || typeof a !== 'object') throw new Error('Bad action');
     const p = C.player(g, pid), i = g.players.indexOf(p), me = colourOf(g, i), opp = me === 'w' ? 'b' : 'w', turn = turnOf(g);
@@ -338,7 +342,7 @@ const Engine = (function () {
     return tags.map(([k, val]) => `[${k} "${q(val)}"]`).join('\n') + '\n\n' + body;
   }
 
-  return { OPTIONS, CLOCKS, MIN_PLAYERS, MAX_PLAYERS, START_FEN, newGame, addPlayer, start, act, view, actors, rematch, timeLeft, pgn,
+  return { OPTIONS, CLOCKS, BOT_LEVELS, BOT_DEFAULT, MIN_PLAYERS, MAX_PLAYERS, START_FEN, newGame, addPlayer, start, act, view, actors, rematch, timeLeft, pgn,
     // position API (tests, bot)
     P, N, B, R, Q, K, BLACK, EP, CASTLE, DOUBLE, fromFen, toFen, legal, pseudo, make, unmake, perft, attacked, inCheck, insufficient, canMate, repKey, san, sqName, sqOf, typeOf, colorOf };
 })();

@@ -38,7 +38,7 @@ const GAME = {
   },
   table(V, el) {
     const L = (V.n - 1) * GS, pad = GS * 1.5;
-    const B = BoardUI.mount(el, { x: -pad - 220, y: -pad, w: L + 2 * pad + 440, h: L + 2 * pad }, 'go' + V.n);
+    const B = BoardUI.mount(el, { x: -pad - 220, y: -pad, w: L + 2 * pad + 440, h: L + 2 * pad }, 'go' + V.n, { zoom: V.n > 9 && matchMedia('(max-width: 860px)').matches });   // fixed, except pinch-zoom for 13×13 / 19×19 on phones
     B.layer.innerHTML = gobanSvg(V);
     BoardUI.onClick(B.layer, '[data-at]', e => {
       const at = +e.dataset.at;

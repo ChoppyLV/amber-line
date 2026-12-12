@@ -94,6 +94,7 @@ function dragHandlers() {
     drop: (el, pt) => { const s = el.dataset.pc, to = sqAt(pt.x, pt.y); return !!to && to !== s && tryMove(s, to); },
     click: el => { const s = el.dataset.pc; chSel = chSel === s ? null : s; render(); },
     cancel: () => render(),
+    square: el => { const [x, y] = sqXY(el.dataset.pc); return { x, y, w: CS, h: CS }; },   // grab anywhere on the square
   };
 }
 function targetDots(s) {
@@ -145,7 +146,7 @@ function boardSvg() {
   for (let i = 0; i < 64; i++) {
     const v = board[i]; if (!v) continue;
     const s = 'abcdefgh'[i % 8] + (Math.floor(i / 8) + 1), [x, y] = sqXY(s);
-    h += pieceSvg(v, x + CS * 0.05, y + CS * 0.03, CS * 0.9, movable.has(s) ? `data-pc="${s}"` : 'pointer-events="none"');
+    h += movable.has(s) ? `<g data-pc="${s}">${pieceSvg(v, x + CS * 0.05, y + CS * 0.03, CS * 0.9)}</g>` : pieceSvg(v, x + CS * 0.05, y + CS * 0.03, CS * 0.9, 'pointer-events="none"');
   }
   h += `<g class="chdots" pointer-events="none">${chSel ? targetDots(chSel) : ''}</g>`;
   const bottom = flip() ? 'b' : 'w';

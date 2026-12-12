@@ -15,6 +15,10 @@ function closeModal() { modalKind = null; $('modal').classList.add('hidden'); }
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && ['rules', 'results'].includes(modalKind)) closeModal(); });
 const meP = () => V && V.players.find(p => p.id === V.me);
 const isMine = () => !!(V && V.actors && V.actors.includes(V.me));
+// bot difficulty (games whose engine has BOT_LEVELS): "Bot Ada (≈600)"
+const LEVELS = Engine.BOT_LEVELS || null;
+const levelOf = p => LEVELS && p && p.bot && LEVELS.find(l => l.id === p.level);
+const botTag = p => { const l = levelOf(p); return l ? ` <span class="lvl" title="${esc(l.label)} bot">(≈${l.elo})</span>` : ''; };
 const pname = id => { const p = V && V.players.find(q => q.id === id); return p ? p.name : '?'; };
 const PCOLORS = ['#d8413a', '#2d6ad3', '#f1ece0', '#e08a1a', '#3aa55a', '#9a4fd0', '#22b5b5', '#d64fa0'];
 const pcolor = id => PCOLORS[Math.max(0, V.players.findIndex(p => p.id === id)) % PCOLORS.length];
@@ -29,7 +33,7 @@ function render() {
   b.classList.toggle('mine', !!bn.mine && V.phase !== 'over');
   b.textContent = V.phase === 'over' ? 'Game over — ' + (V.resultText || (V.winner ? (V.winner === V.me ? 'you win!' : pname(V.winner) + ' wins!') : 'see the results')) : bn.text;
   $('players').innerHTML = V.players.map(p => `<div class="pl ${V.actors.includes(p.id) && V.phase !== 'over' ? 'turn' : ''}"><div class="bar" style="background:${pcolor(p.id)}"></div>
-    <div class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${!p.online ? '<span class="badge off">offline</span>' : ''}</div>
+    <div class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}${botTag(p)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${!p.online ? '<span class="badge off">offline</span>' : ''}</div>
     <div class="sc">${GAME.playerScore ? GAME.playerScore(p, V) : ''}</div><div class="st">${GAME.playerStats ? GAME.playerStats(p, V) : ''}</div></div>`).join('');
   netSafe('table', () => GAME.table(V, $('table')));
   netSafe('hand', () => GAME.hand(V, $('hand')));
@@ -59,24 +63,28 @@ function showResults() {
 function hostRematch() { try { Engine.rematch(G); closeModal(); hostBroadcast(); } catch (e) { toast(e.message); } }
 $('btnAgain').onclick = hostRematch;
 
+// the level for the next bot: the lobby choice (remembered), else the game's default
+function botLevelPick() { const v = store.get(NET_CFG.storage + '-botlevel'); return LEVELS && LEVELS.some(l => l.id === v) ? v : Engine.BOT_DEFAULT; }
 function renderLobby() {
   show('lobby');
   $('lobbyCode').textContent = NET.code || '····';
   const host = NET.role === 'host', n = V.players.length, min = Engine.MIN_PLAYERS, max = Engine.MAX_PLAYERS;
-  $('lobbyPlayers').innerHTML = V.players.map((p, i) => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${i === 0 ? '<span class="badge">host</span>' : ''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = V.players.map((p, i) => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${botTag(p)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${i === 0 ? '<span class="badge">host</span>' : ''}</li>`).join('');
   $('btnStart').classList.toggle('hidden', !host);
   $('btnStart').disabled = n < min;
   $('lobbyNote').textContent = host ? (n < min ? `Waiting for players… (${n}/${min} needed; or add bots)` : `${n} players ready (${min}–${max}). Start when everyone is in.`) : 'Waiting for the host to start the game…';
   $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
   const nb = V.players.filter(p => p.bot).length;
-  let h = host ? `<div class="sep">bots</div><div class="btns2"><button id="lAddBot" ${n >= max ? 'disabled' : ''}>🤖 Add a bot</button><button id="lRemBot" ${nb ? '' : 'disabled'}>Remove a bot</button></div>` : '';
+  const lvlSel = LEVELS ? `<select id="lBotLevel" title="Bot strength">${LEVELS.map(l => `<option value="${l.id}" ${l.id === botLevelPick() ? 'selected' : ''}>${esc(l.label)} (≈${l.elo})</option>`).join('')}</select>` : '';
+  let h = host ? `<div class="sep">bots</div>${lvlSel}<div class="btns2"><button id="lAddBot" ${n >= max ? 'disabled' : ''}>🤖 Add a bot</button><button id="lRemBot" ${nb ? '' : 'disabled'}>Remove a bot</button></div>` : '';
   (Engine.OPTIONS || []).forEach(o => {
     const cur = V.options[o.key];
     if (host) h += `<div class="sep">${esc(o.label)}</div><div class="opt2">${o.values.map(([v, l, d]) => `<button data-ok="${o.key}" data-ov="${esc(JSON.stringify(v))}" class="${cur === v ? 'on' : ''}">${esc(l)}${d ? `<small>${esc(d)}</small>` : ''}</button>`).join('')}</div>`;
     else { const c = o.values.find(x => x[0] === cur); h += `<div class="note">${esc(o.label)}: <b>${esc(c ? c[1] : String(cur))}</b></div>`; }
   });
   $('lobbyOpts').innerHTML = h;
-  if ($('lAddBot')) { $('lAddBot').onclick = () => send({ type: 'addBot' }); $('lRemBot').onclick = () => send({ type: 'removeBot' }); }
+  if ($('lBotLevel')) $('lBotLevel').onchange = e => store.set(NET_CFG.storage + '-botlevel', e.target.value);
+  if ($('lAddBot')) { $('lAddBot').onclick = () => send(LEVELS ? { type: 'addBot', level: botLevelPick() } : { type: 'addBot' }); $('lRemBot').onclick = () => send({ type: 'removeBot' }); }
   $('lobbyOpts').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => send({ type: 'setOption', key: b.dataset.ok, value: JSON.parse(b.dataset.ov) }));
 }
 
@@ -112,10 +120,13 @@ setInterval(() => {
 
 // ---------------- landing + ?sandbox ----------------
 netInitLanding();
+// landing: with bot levels, "play against bots" becomes one link per level
+if (LEVELS) { const a = document.querySelector('#landing a[href="?sandbox"]'); if (a) a.outerHTML = 'play against a bot: ' + LEVELS.map(l => `<a href="?sandbox&level=${l.id}" style="color:var(--muted)">${esc(l.label)} ≈${l.elo}</a>`).join(' · '); }
 if (/sandbox/.test(location.search)) {
   NET.role = 'host'; NET.code = 'TEST'; G = Engine.newGame();
   Engine.addPlayer(G, 'host', store.get(NET_CFG.storage + '-name') || 'Player', 'host');
-  for (let k = 0; k < (GAME.sandboxBots || 1); k++) Engine.act(G, 'host', { type: 'addBot' });
+  const lv = new URLSearchParams(location.search).get('level');   // ?sandbox&level=club
+  for (let k = 0; k < (GAME.sandboxBots || 1); k++) Engine.act(G, 'host', LEVELS ? { type: 'addBot', level: LEVELS.some(l => l.id === lv) ? lv : Engine.BOT_DEFAULT } : { type: 'addBot' });
   Engine.start(G);
   hostBroadcast();
 }

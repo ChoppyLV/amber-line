@@ -220,7 +220,7 @@ const GAME = {
     return { text: `${me.name} is playing…` };
   },
   table(V, el) {
-    const B = BoardUI.mount(el, { x: -20, y: -20, w: BSZ + 40, h: BSZ + 40 }, 'tycoon');
+    const B = BoardUI.mount(el, { x: -20, y: -20, w: BSZ + 40, h: BSZ + 40 }, 'tycoon', { zoom: true });   // a big map: pan/zoom
     const key = V.lastRoll ? V.lastRoll.n : 0, fresh = key !== seenDice && seenDice !== ''; seenDice = key;
     B.layer.innerHTML = `<rect x="0" y="0" width="${BSZ}" height="${BSZ}" fill="#cfe3c8" stroke="#5a4a32" stroke-width="4"/>` + TSQ.map((s, i) => squareSvg(i)).join('') + centreSvg(fresh) + tokensSvg();
     BoardUI.onClick(B.layer, '[data-sq]', e => showProp(+e.dataset.sq));

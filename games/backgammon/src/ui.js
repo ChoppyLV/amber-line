@@ -100,6 +100,8 @@ function dragHandlers() {
     },
     click: el => { const p = +el.dataset.bg; bgFrom = bgFrom === p ? null : p; render(); },
     cancel: () => render(),
+    // grab anywhere on the point's half of the board (or the bar's half)
+    square: el => { const p = +el.dataset.bg; if (p === 0 || p === 25) return { x: 6 * PW, y: p === 25 ? 0 : H / 2, w: BARW, h: H / 2 }; return { x: pointX(p), y: isTop(p) ? 0 : H / 2, w: PW, h: H / 2 }; },
   };
 }
 const GAME = {

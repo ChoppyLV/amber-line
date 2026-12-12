@@ -86,6 +86,8 @@ table.res td:first-child,table.res th:first-child{text-align:left}
 .rflip{animation:rflip .4s ease-out}
 @keyframes rflip{from{transform-box:fill-box;transform-origin:center;transform:scaleX(.1)}to{transform-box:fill-box;transform-origin:center;transform:none}}
 
+#lBotLevel{width:100%;margin:2px 0 8px;padding:9px;border-radius:10px;background:#1d2328;color:inherit;border:1px solid #ffffff22;font:inherit}
+.lvl{opacity:.7;font-weight:400;font-size:.9em}
 </style>
 </head>
 <body>
@@ -154,7 +156,8 @@ const Core = (function () {
   }
   const BOT_NAMES = ['Bot Ada', 'Bot Ivo', 'Bot Uma', 'Bot Rem', 'Bot Ola', 'Bot Kai', 'Bot Eli', 'Bot Mia'];
   // lobby actions (host = first player): setOption, addBot, removeBot. Returns true if it handled the action.
-  function lobbyAct(g, pid, a, schema, max, addPlayerFn) {
+  // levels (optional, games with bot difficulty): { ids: [...], def } — addBot {level} stores p.level (else def).
+  function lobbyAct(g, pid, a, schema, max, addPlayerFn, levels) {
     if (g.phase !== 'lobby') return false;
     if (g.players[0].id !== pid) throw new Error('Only the host can change the game');
     if (a.type === 'setOption') {
@@ -166,6 +169,7 @@ const Core = (function () {
       let k = 1; while (g.players.some(q => q.id === 'bot' + k)) k++;
       const nm = BOT_NAMES.find(n => !g.players.some(q => q.name === n)) || 'Bot ' + k;
       addPlayerFn(g, 'bot' + k, nm, null, true);
+      if (levels) g.players[g.players.length - 1].level = levels.ids.includes(a.level) ? a.level : levels.def;
     } else if (a.type === 'removeBot') {
       const k = g.players.map(q => q.bot).lastIndexOf(true); if (k < 0) throw new Error('No bots to remove');
       g.players.splice(k, 1);
@@ -180,11 +184,11 @@ const Core = (function () {
     const fresh = newGameFn(options);
     for (const k in g) delete g[k];
     Object.assign(g, fresh);
-    keep.forEach(p => addPlayerFn(g, p.id, p.name, p.token, p.bot));
+    keep.forEach(p => { addPlayerFn(g, p.id, p.name, p.token, p.bot); if (p.level) g.players[g.players.length - 1].level = p.level; });   // bots keep their level
     log(g, 'Rematch! Back in the waiting room.');
   }
   // the public part of a player for views
-  const pub = p => ({ id: p.id, name: p.name, bot: !!p.bot, online: p.online });
+  const pub = p => Object.assign({ id: p.id, name: p.name, bot: !!p.bot, online: p.online }, p.level ? { level: p.level } : {});
   return { rnd, seedGame, randInt, shuffle, defaults, base, log, player, addPlayer, lobbyAct, rematch, pub, BOT_NAMES };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
@@ -1118,11 +1122,13 @@ const DiceUI = (function () {
   return { die, row };
 })();
 
-// Board UI (browser) for the board games under games/: one SVG that survives re-renders, so pan/zoom state
-// (PanZoom from shared/ui.js: wheel, drag, pinch, +/−/fit buttons) is kept; an always-visible legend on the board.
+// Board UI (browser) for the board games under games/: one SVG that survives re-renders; an always-visible legend.
 // Not a module: inlined by shared/build-game.js next to shared/cardui.js.
-//   const B = BoardUI.mount($('table'), { x, y, w, h });  B.layer.innerHTML = '…svg…';  B.legend('…html…');
-//   BoardUI.onClick(B.layer, '[data-cell]', el => …)   — a drag never counts as a click (PanZoom swallows it)
+//   const B = BoardUI.mount($('table'), { x, y, w, h }, key);  B.layer.innerHTML = '…svg…';  B.legend('…html…');
+//   BoardUI.onClick(B.layer, '[data-cell]', el => …)
+// Small fixed boards (the default): the home view always fits the space, centred, and never pans, zooms or scrolls —
+// it only resizes with the window. Big maps pass { zoom: true } (PanZoom from shared/ui.js: wheel, drag, pinch,
+// +/−/fit buttons; a drag never counts as a click). B.pz.toBoard(clientX, clientY) works in both modes.
 const BoardUI = (function () {
   'use strict';
   const css = `
@@ -1133,16 +1139,54 @@ const BoardUI = (function () {
 .binfo{position:absolute;left:10px;top:10px;background:#000b;color:#eee;border-radius:10px;padding:6px 10px;font:12.5px system-ui;z-index:4;pointer-events:none}
 .binfo:empty{display:none}
 #table.boardtable{padding:0;overflow:hidden}
+/* narrow fixed board: info above, board, legend below — nothing covers the board */
+.bwrap.tight{flex-direction:column}
+.bwrap.tight svg.board{flex:1 1 0;min-height:0;height:auto}
+.bwrap.tight .binfo{position:static;order:-1;margin:8px 10px 0;align-self:flex-start}
+.bwrap.tight .blegend{position:static;order:2;margin:0 10px 10px;max-width:none;align-self:flex-start}
 `;
   const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
   let cur = null;
-  function mount(el, home, key) {
-    key = key || 'board';
+  // the fixed view: same toBoard() as PanZoom, nothing else. The home view has side margins for the legend; when the
+  // width is what limits the board (phones), those margins go: the view is cut to the drawing's own width (measured
+  // once, on the first drawing), so the board fills the width, with the info box above it and the legend below it.
+  function FixedView(svg, home, wrap, layer) {
+    let vb = home, tight = null;
+    const apply = () => {
+      const r = wrap.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const scale = v => Math.min(r.width / v.w, r.height / v.h);
+      const next = tight && scale(tight) > scale(home) * 1.04 ? tight : home;
+      if (next !== vb || !svg.getAttribute('viewBox')) { vb = next; svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); wrap.classList.toggle('tight', vb === tight); }
+    };
+    svg.setAttribute('viewBox', `${home.x} ${home.y} ${home.w} ${home.h}`);
+    const measure = () => {
+      if (tight || !layer.firstChild) return;
+      let b; try { b = layer.getBBox(); } catch (e) { return; }
+      if (!b.width) return;
+      const pad = Math.max(8, b.width * 0.02), x = Math.max(home.x, b.x - pad), x2 = Math.min(home.x + home.w, b.x + b.width + pad);
+      tight = { x, y: home.y, w: x2 - x, h: home.h };
+      apply();
+    };
+    new MutationObserver(measure).observe(layer, { childList: true });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (!(typeof DragMove !== 'undefined' && DragMove.busy())) apply(); }).observe(wrap);
+    function toBoard(cx, cy) {
+      const r = svg.getBoundingClientRect(), sc = Math.max(vb.w / r.width, vb.h / r.height);
+      const ox = (r.width - vb.w / sc) / 2, oy = (r.height - vb.h / sc) / 2;
+      return { x: vb.x + ((cx ?? r.left + r.width / 2) - r.left - ox) * sc, y: vb.y + ((cy ?? r.top + r.height / 2) - r.top - oy) * sc, sc };
+    }
+    // no wheel/drag/pinch handling at all; stop the browser's own double-tap zoom and wheel-scroll on the board
+    svg.addEventListener('wheel', e => e.preventDefault(), { passive: false });
+    return { fit() {}, zoom() {}, moved: () => false, toBoard, fixed: true };
+  }
+  function mount(el, home, key, opts) {
+    opts = opts || {};
+    key = (key || 'board') + (opts.zoom ? ':zoom' : '');
     if (cur && cur.key === key && el.contains(cur.wrap)) return cur;
     el.classList.add('boardtable');
     el.innerHTML = `<div class="bwrap"><svg class="board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><g class="layer"></g></svg><div class="binfo"></div><div class="blegend"></div></div>`;
     const wrap = el.querySelector('.bwrap'), svg = wrap.querySelector('svg');
-    const pz = PanZoom(svg, home, { wrap });
+    const pz = opts.zoom ? PanZoom(svg, home, { wrap }) : FixedView(svg, home, wrap, svg.querySelector('.layer'));
     cur = { key, wrap, svg, pz, layer: svg.querySelector('.layer'), legend: h => { wrap.querySelector('.blegend').innerHTML = h; }, info: h => { wrap.querySelector('.binfo').innerHTML = h; } };
     return cur;
   }
@@ -1160,12 +1204,16 @@ const BoardUI = (function () {
 //                     piece glides back to where it was and nothing happens (no message)
 //     click(el)     → pressed and released without moving: show the piece's moves (never move it)
 //     cancel(el)    → optional, after a piece glided back
+//     square(el)    → the piece's square {x, y, w, h} in board units: a press anywhere in it picks the piece up (an
+//                     invisible hit area is added to el, so el itself must have no transform), and the drop point is
+//                     the centre of that square carried along with the pointer — wherever you grabbed, the piece lands
+//                     on the square its centre is over. Without square(), the grab point is used.
 //   })
 //   DragMove.busy() → true while a piece is held: don't redraw the board under it.
 //
 // Press = the piece lifts (scale + shadow) and its targets light up at once; it follows the mouse or finger; on touch
 // it is drawn a little above the finger so you can see where it lands (the drop point is the piece, not the finger).
-// Pointer events only; the press never reaches PanZoom, so a drag never pans/zooms the board or scrolls the page
+// Pointer events only; the press never reaches the board (PanZoom on big maps), so a drag never pans/zooms or scrolls
 // (the board wrapper has touch-action:none). The native click after a handled press is swallowed (click() replaces it).
 const DragMove = (function () {
   'use strict';
@@ -1183,6 +1231,13 @@ svg.dm-active,svg.dm-active *{cursor:grabbing!important}
   function bind(B, sel, h) {
     B.layer.querySelectorAll(sel).forEach(el => {
       el.setAttribute('data-dm', '');
+      const q = h.square && h.square(el);
+      if (q) {
+        const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        [['x', q.x], ['y', q.y], ['width', q.w], ['height', q.h], ['fill', '#000'], ['fill-opacity', 0], ['class', 'dm-hit']].forEach(([k, v]) => r.setAttribute(k, v));
+        el.insertBefore(r, el.firstChild);
+        el._dmSq = q;
+      }
       el.addEventListener('pointerdown', ev => press(ev, el, B, h));
     });
   }
@@ -1192,13 +1247,14 @@ svg.dm-active,svg.dm-active *{cursor:grabbing!important}
     const marks = h.lift(el);
     if (!marks) return;                                // not liftable: let PanZoom have it
     ev.stopPropagation(); ev.preventDefault();
-    const svg = B.svg, p0 = B.pz.toBoard(ev.clientX, ev.clientY);
+    const svg = B.svg, p0 = B.pz.toBoard(ev.clientX, ev.clientY), q = el._dmSq;
+    const c0 = q ? { x: q.x + q.w / 2, y: q.y + q.h / 2 } : { x: p0.x, y: p0.y };   // the point that is dropped
     const tg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     tg.setAttribute('class', 'dm-targets'); tg.innerHTML = marks === true ? '' : marks;
     el.parentNode.appendChild(tg); el.parentNode.appendChild(el);   // targets, then the piece on top
     const orig = el.getAttribute('transform') || '';
     el.classList.add('dm-lift'); svg.classList.add('dm-active');
-    cur = { el, B, h, id: ev.pointerId, type: ev.pointerType, x0: ev.clientX, y0: ev.clientY, p0, orig, tg, moved: false, lift: 0, pt: p0 };
+    cur = { el, B, h, id: ev.pointerId, type: ev.pointerType, x0: ev.clientX, y0: ev.clientY, p0, c0, orig, tg, moved: false, lift: 0, pt: c0 };
     place(ev.clientX, ev.clientY);
     // a second finger while holding a piece must not start a pinch/pan
     svg.addEventListener('pointerdown', block, true);
@@ -1208,12 +1264,12 @@ svg.dm-active,svg.dm-active *{cursor:grabbing!important}
   }
   function block(e) { if (cur && e.pointerId !== cur.id) { e.stopPropagation(); e.preventDefault(); } }
 
-  // draw the held piece: scaled 1.12 around the grab point, which sits at the pointer (minus the lift on touch)
+  // draw the held piece: scaled 1.12 around its centre, moved with the pointer (and lifted above the finger on touch)
   function place(cx, cy) {
     const c = cur, p = c.B.pz.toBoard(cx, cy);
     c.lift = c.moved ? (LIFT_PX[c.type] || 0) * p.sc : 0;
-    c.pt = { x: p.x, y: p.y - c.lift };
-    c.el.setAttribute('transform', `translate(${c.pt.x} ${c.pt.y}) scale(1.12) translate(${-c.p0.x} ${-c.p0.y}) ${c.orig}`);
+    c.pt = { x: c.c0.x + p.x - c.p0.x, y: c.c0.y + p.y - c.p0.y - c.lift };
+    c.el.setAttribute('transform', `translate(${c.pt.x} ${c.pt.y}) scale(1.12) translate(${-c.c0.x} ${-c.c0.y}) ${c.orig}`);
   }
   function move(e) {
     if (!cur || e.pointerId !== cur.id) return;
@@ -1244,11 +1300,11 @@ svg.dm-active,svg.dm-active *{cursor:grabbing!important}
   function reset(c) { c.el.classList.remove('dm-lift'); c.el.setAttribute('transform', c.orig); c.tg.remove(); }
   // smooth snap back (~160 ms), then the game redraws
   function glideBack(c) {
-    const from = c.pt, to = c.p0, t0 = performance.now(), T = 160;
+    const from = c.pt, to = c.c0, t0 = performance.now(), T = 160;
     const step = now => {
       const k = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - k, 3);
       const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e, sc = 1.12 - 0.12 * e;
-      c.el.setAttribute('transform', `translate(${x} ${y}) scale(${sc}) translate(${-c.p0.x} ${-c.p0.y}) ${c.orig}`);
+      c.el.setAttribute('transform', `translate(${x} ${y}) scale(${sc}) translate(${-c.c0.x} ${-c.c0.y}) ${c.orig}`);
       if (k < 1 && c.el.isConnected) requestAnimationFrame(step);
       else { reset(c); c.h.cancel && c.h.cancel(c.el); }
     };
@@ -1330,6 +1386,10 @@ function closeModal() { modalKind = null; $('modal').classList.add('hidden'); }
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && ['rules', 'results'].includes(modalKind)) closeModal(); });
 const meP = () => V && V.players.find(p => p.id === V.me);
 const isMine = () => !!(V && V.actors && V.actors.includes(V.me));
+// bot difficulty (games whose engine has BOT_LEVELS): "Bot Ada (≈600)"
+const LEVELS = Engine.BOT_LEVELS || null;
+const levelOf = p => LEVELS && p && p.bot && LEVELS.find(l => l.id === p.level);
+const botTag = p => { const l = levelOf(p); return l ? ` <span class="lvl" title="${esc(l.label)} bot">(≈${l.elo})</span>` : ''; };
 const pname = id => { const p = V && V.players.find(q => q.id === id); return p ? p.name : '?'; };
 const PCOLORS = ['#d8413a', '#2d6ad3', '#f1ece0', '#e08a1a', '#3aa55a', '#9a4fd0', '#22b5b5', '#d64fa0'];
 const pcolor = id => PCOLORS[Math.max(0, V.players.findIndex(p => p.id === id)) % PCOLORS.length];
@@ -1344,7 +1404,7 @@ function render() {
   b.classList.toggle('mine', !!bn.mine && V.phase !== 'over');
   b.textContent = V.phase === 'over' ? 'Game over — ' + (V.resultText || (V.winner ? (V.winner === V.me ? 'you win!' : pname(V.winner) + ' wins!') : 'see the results')) : bn.text;
   $('players').innerHTML = V.players.map(p => `<div class="pl ${V.actors.includes(p.id) && V.phase !== 'over' ? 'turn' : ''}"><div class="bar" style="background:${pcolor(p.id)}"></div>
-    <div class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${!p.online ? '<span class="badge off">offline</span>' : ''}</div>
+    <div class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}${botTag(p)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${!p.online ? '<span class="badge off">offline</span>' : ''}</div>
     <div class="sc">${GAME.playerScore ? GAME.playerScore(p, V) : ''}</div><div class="st">${GAME.playerStats ? GAME.playerStats(p, V) : ''}</div></div>`).join('');
   netSafe('table', () => GAME.table(V, $('table')));
   netSafe('hand', () => GAME.hand(V, $('hand')));
@@ -1374,24 +1434,28 @@ function showResults() {
 function hostRematch() { try { Engine.rematch(G); closeModal(); hostBroadcast(); } catch (e) { toast(e.message); } }
 $('btnAgain').onclick = hostRematch;
 
+// the level for the next bot: the lobby choice (remembered), else the game's default
+function botLevelPick() { const v = store.get(NET_CFG.storage + '-botlevel'); return LEVELS && LEVELS.some(l => l.id === v) ? v : Engine.BOT_DEFAULT; }
 function renderLobby() {
   show('lobby');
   $('lobbyCode').textContent = NET.code || '····';
   const host = NET.role === 'host', n = V.players.length, min = Engine.MIN_PLAYERS, max = Engine.MAX_PLAYERS;
-  $('lobbyPlayers').innerHTML = V.players.map((p, i) => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${i === 0 ? '<span class="badge">host</span>' : ''}</li>`).join('');
+  $('lobbyPlayers').innerHTML = V.players.map((p, i) => `<li><span style="width:12px;height:12px;border-radius:50%;background:${pcolor(p.id)}"></span>${p.bot ? '🤖 ' : ''}${esc(p.name)}${botTag(p)}${p.id === V.me ? '<span class="badge">you</span>' : ''}${i === 0 ? '<span class="badge">host</span>' : ''}</li>`).join('');
   $('btnStart').classList.toggle('hidden', !host);
   $('btnStart').disabled = n < min;
   $('lobbyNote').textContent = host ? (n < min ? `Waiting for players… (${n}/${min} needed; or add bots)` : `${n} players ready (${min}–${max}). Start when everyone is in.`) : 'Waiting for the host to start the game…';
   $('btnCopy').classList.toggle('hidden', !/^https?:/.test(location.protocol));
   const nb = V.players.filter(p => p.bot).length;
-  let h = host ? `<div class="sep">bots</div><div class="btns2"><button id="lAddBot" ${n >= max ? 'disabled' : ''}>🤖 Add a bot</button><button id="lRemBot" ${nb ? '' : 'disabled'}>Remove a bot</button></div>` : '';
+  const lvlSel = LEVELS ? `<select id="lBotLevel" title="Bot strength">${LEVELS.map(l => `<option value="${l.id}" ${l.id === botLevelPick() ? 'selected' : ''}>${esc(l.label)} (≈${l.elo})</option>`).join('')}</select>` : '';
+  let h = host ? `<div class="sep">bots</div>${lvlSel}<div class="btns2"><button id="lAddBot" ${n >= max ? 'disabled' : ''}>🤖 Add a bot</button><button id="lRemBot" ${nb ? '' : 'disabled'}>Remove a bot</button></div>` : '';
   (Engine.OPTIONS || []).forEach(o => {
     const cur = V.options[o.key];
     if (host) h += `<div class="sep">${esc(o.label)}</div><div class="opt2">${o.values.map(([v, l, d]) => `<button data-ok="${o.key}" data-ov="${esc(JSON.stringify(v))}" class="${cur === v ? 'on' : ''}">${esc(l)}${d ? `<small>${esc(d)}</small>` : ''}</button>`).join('')}</div>`;
     else { const c = o.values.find(x => x[0] === cur); h += `<div class="note">${esc(o.label)}: <b>${esc(c ? c[1] : String(cur))}</b></div>`; }
   });
   $('lobbyOpts').innerHTML = h;
-  if ($('lAddBot')) { $('lAddBot').onclick = () => send({ type: 'addBot' }); $('lRemBot').onclick = () => send({ type: 'removeBot' }); }
+  if ($('lBotLevel')) $('lBotLevel').onchange = e => store.set(NET_CFG.storage + '-botlevel', e.target.value);
+  if ($('lAddBot')) { $('lAddBot').onclick = () => send(LEVELS ? { type: 'addBot', level: botLevelPick() } : { type: 'addBot' }); $('lRemBot').onclick = () => send({ type: 'removeBot' }); }
   $('lobbyOpts').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => send({ type: 'setOption', key: b.dataset.ok, value: JSON.parse(b.dataset.ov) }));
 }
 
@@ -1427,10 +1491,13 @@ setInterval(() => {
 
 // ---------------- landing + ?sandbox ----------------
 netInitLanding();
+// landing: with bot levels, "play against bots" becomes one link per level
+if (LEVELS) { const a = document.querySelector('#landing a[href="?sandbox"]'); if (a) a.outerHTML = 'play against a bot: ' + LEVELS.map(l => `<a href="?sandbox&level=${l.id}" style="color:var(--muted)">${esc(l.label)} ≈${l.elo}</a>`).join(' · '); }
 if (/sandbox/.test(location.search)) {
   NET.role = 'host'; NET.code = 'TEST'; G = Engine.newGame();
   Engine.addPlayer(G, 'host', store.get(NET_CFG.storage + '-name') || 'Player', 'host');
-  for (let k = 0; k < (GAME.sandboxBots || 1); k++) Engine.act(G, 'host', { type: 'addBot' });
+  const lv = new URLSearchParams(location.search).get('level');   // ?sandbox&level=club
+  for (let k = 0; k < (GAME.sandboxBots || 1); k++) Engine.act(G, 'host', LEVELS ? { type: 'addBot', level: LEVELS.some(l => l.id === lv) ? lv : Engine.BOT_DEFAULT } : { type: 'addBot' });
   Engine.start(G);
   hostBroadcast();
 }

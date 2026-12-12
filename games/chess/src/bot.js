@@ -1,11 +1,26 @@
-// Chess bot: negamax with alpha-beta, Bot.CFG.depth plies (3) plus a capture search, scoring material and simple
-// piece-square tables, with a small random factor at the root (Bot.CFG.noise centipawns) so it doesn't always play
-// the same game. Meant to fill a seat and be beatable by a casual player, not to be strong. It accepts a draw offer
-// only when it is clearly worse, and otherwise declines it by moving. Used by ?sandbox, lobby bots and the tests.
+// Chess bot: negamax with alpha-beta plus a capture search, scoring material and simple piece-square tables, with
+// random noise at the root so it doesn't always play the same game. Four difficulty levels (p.level, picked by the
+// host per bot; Engine.BOT_LEVELS has the approximate Elo shown in the page), tuned by self-play so that each level
+// scores ≈85–90% against the one below (games/chess/tests/ladder.js, npm run report:chess):
+//   beginner  1 ply, sees only 2 captures deep, heavy noise (±100): hangs pieces to anything longer than an exchange
+//   casual    1 ply + a 4-deep capture search, noise ±40
+//   club      2 plies + captures, noise ±40
+//   strong    3 plies + captures, noise ±35 (the original bot, slightly noisier)
+// Random-move "blunders" and a mostly-random beginner were tried and dropped: a single random move loses to any
+// searching bot, so the steps came out far wider than 400 Elo. A bot without a level (tests, the records' baseline)
+// plays Bot.CFG. It accepts a draw offer only when clearly worse. Used by ?sandbox, lobby bots and the tests.
 const Bot = (function () {
   'use strict';
   const E = typeof Engine !== 'undefined' ? Engine : require('./engine.js');
   const CFG = { depth: 3, noise: 25, qDepth: 6 };
+  // per level: plies, capture-search depth, root noise (centipawns, ±)
+  const LEVELS = {
+    beginner: { depth: 1, qDepth: 2, noise: 100 },
+    casual: { depth: 1, qDepth: 4, noise: 40 },
+    club: { depth: 2, qDepth: 4, noise: 40 },
+    strong: { depth: 3, qDepth: 6, noise: 35 },
+  };
+  let QD = CFG.qDepth;
   const VAL = [0, 100, 310, 325, 500, 900, 0];
   // piece-square tables from White's side, rank 8 first (a8 … h8, …, a1 … h1); mirrored for Black
   const PST = {
@@ -48,7 +63,7 @@ const Bot = (function () {
     const ms = E.legal(pos);
     if (!ms.length) return E.inCheck(pos) ? -MATE + ply : 0;
     if (pos.half >= 100) return 0;
-    if (depth <= 0) return quiesce(pos, alpha, beta, CFG.qDepth);
+    if (depth <= 0) return quiesce(pos, alpha, beta, QD);
     let best = -Infinity;
     for (const m of order(ms)) {
       const u = E.make(pos, m); const v = -negamax(pos, depth - 1, -beta, -alpha, ply + 1); E.unmake(pos, m, u);
@@ -59,28 +74,30 @@ const Bot = (function () {
     return best;
   }
   // root: every move searched with a full window so the noise picks among near-equal moves; repeats count as draws
-  function choose(g) {
+  function choose(g, cfg) {
+    cfg = cfg || CFG; QD = cfg.qDepth;
     const pos = E.fromFen(g.fen), ms = order(E.legal(pos));
     let best = null, bv = -Infinity;
     for (const m of ms) {
       const u = E.make(pos, m);
       // + a tenth of the immediate score: of two lines that win the same, take the gain now (promote, capture, mate sooner)
-      let v = -negamax(pos, CFG.depth - 1, -Infinity, Infinity, 1) - evaluate(pos) / 10;
+      let v = -negamax(pos, cfg.depth - 1, -Infinity, Infinity, 1) - evaluate(pos) / 10;
       if (g.keys && g.keys.includes(E.repKey(pos)) && v > 0) v = 0;          // don't walk into a repetition when ahead
       E.unmake(pos, m, u);
-      v += (Math.random() - 0.5) * 2 * CFG.noise;
+      v += (Math.random() - 0.5) * 2 * cfg.noise;
       if (v > bv) { bv = v; best = m; }
     }
     return { m: best, v: bv };
   }
+  const chooseLevel = (g, level) => choose(g, LEVELS[level] || CFG).m;
   function next(g, pid) {
     if (!E.actors(g).includes(pid)) return null;
     const i = g.players.findIndex(p => p.id === pid), me = i === g.white ? 'w' : 'b';
     if (g.drawOffer && g.drawOffer !== me && evaluate(E.fromFen(g.fen)) < -150) return { type: 'acceptDraw' };
-    const { m } = choose(g);
+    const m = chooseLevel(g, g.players[i].level);
     if (!m) return null;
     return { type: 'move', from: E.sqName(m.f), to: E.sqName(m.t), promo: m.pr ? ' pnbrq'[m.pr] : undefined };
   }
-  return { next, evaluate, choose, CFG };
+  return { next, evaluate, choose, chooseLevel, CFG, LEVELS };
 })();
 if (typeof module !== 'undefined') module.exports = Bot;

@@ -304,4 +304,33 @@ B.CFG.depth = 1;   // fast bots for the bulk of the games (the real bot plays de
 T.sims({ n: 300, sizes: [2], options: [{ clock: 'none' }, { clock: '5+3' }], invariant, onEnd, replays: 40, maxSteps: 3000 });
 B.CFG.depth = 3;
 T.sims({ n: 6, sizes: [2], invariant, onEnd, replays: 6, maxSteps: 3000 });
-T.done();
+
+// ---------------- bot levels ----------------
+{
+  const g = E.newGame(); E.addPlayer(g, 'host', 'Anna', 't');
+  E.act(g, 'host', { type: 'addBot' });
+  check('a bot without a level choice is Casual', g.players[1].level === 'casual');
+  E.act(g, 'host', { type: 'removeBot' });
+  E.act(g, 'host', { type: 'addBot', level: 'club' });
+  check('addBot {level} stores the level', g.players[1].level === 'club');
+  check('the level is in the view', E.view(g, 'host').players[1].level === 'club' && E.view(g, 'host').players[0].level === undefined);
+  E.act(g, 'host', { type: 'removeBot' });
+  E.act(g, 'host', { type: 'addBot', level: 'grandmaster' });
+  check('an unknown level falls back to Casual', g.players[1].level === 'casual');
+  E.act(g, 'host', { type: 'removeBot' }); E.act(g, 'host', { type: 'addBot', level: 'strong' });
+  E.start(g, 7); E.act(g, 'host', { type: 'resign' });
+  E.rematch(g);
+  check('rematch keeps the bot level', g.players[1].level === 'strong');
+  check('levels: 4, ≈300/600/1000/1400, default casual', E.BOT_LEVELS.map(l => l.id + l.elo).join() === 'beginner300,casual600,club1000,strong1400' && E.BOT_DEFAULT === 'casual');
+  check('every level has bot settings', E.BOT_LEVELS.every(l => B.LEVELS[l.id] && B.LEVELS[l.id].depth >= 1));
+  // each level plays legal moves from a middlegame position
+  const m = game('r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4');
+  check('every level finds a legal move', E.BOT_LEVELS.every(l => { const x = B.chooseLevel(m, l.id); return x && E.legal(E.fromFen(m.fen)).some(y => y.f === x.f && y.t === x.t); }));
+}
+// quick difficulty ladder (the full one: npm run report:chess): each level must clearly beat the one below.
+// Target ≈85–90%; with 48 games a sample can stray ±15%, so this only catches a broken ladder.
+require('./ladder.js').ladder({ games: 48 }).then(res => {
+  for (const [k, x] of Object.entries(res)) check(`ladder ${k}: ${(x.score * 100).toFixed(0)}% (target ≈85–90%)`, x.score >= 0.7 && x.score <= 0.99, x);
+  console.log('ladder (48 games per pair):', Object.entries(res).map(([k, x]) => `${k} ${(x.score * 100).toFixed(0)}%`).join(', '));
+  T.done();
+});

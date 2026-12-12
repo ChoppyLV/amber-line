@@ -1,5 +1,6 @@
 // Browser test for drag-and-drop moves (shared/drag.js) in chess, checkers, backgammon and morris: real mouse drags and
-// touch drags (touch emulation) through the Chrome DevTools protocol — no extra packages.
+// touch drags (touch emulation) through the Chrome DevTools protocol — no extra packages. Also: small boards are fixed
+// (wheel/drag/pinch never move them), a piece is picked up anywhere on its square, chess bot levels in the page.
 //   node tests/drag.browser.js            (part of npm test; skipped with a note when no Chrome/Edge is installed)
 //   CHROME=/path/to/chrome  SHOTS=dir      (a browser to use; save desktop + phone screenshots of each game into dir)
 // Pages are the built games/<id>/index.html opened as files with ?sandbox; the bots are switched off and positions
@@ -84,12 +85,12 @@ async function shot(P, name) {
 }
 
 // open a game in sandbox mode with the bots switched off and the host seated as White
-async function game(port, id) {
-  const url = 'file:///' + path.join(ROOT, 'games', id, 'index.html').replace(/\\/g, '/') + '?sandbox';
+async function game(port, id, query) {
+  const url = 'file:///' + path.join(ROOT, 'games', id, 'index.html').replace(/\\/g, '/') + (query === undefined ? '?sandbox' : query);
   const P = await openPage(port, url);
   await viewport(P, false);
   for (let k = 0; k < 100; k++) { if (await P.ev(`typeof G !== 'undefined' && !!G && G.phase === 'play'`).catch(() => false)) break; await sleep(100); }
-  await P.ev(`G.players.forEach(p => p.bot = false); true`);
+  await P.ev(`Bot.next = () => null; true`);   // the bots stay (with their levels) but never move
   return P;
 }
 const state = (P, expr) => P.ev(`(() => { ${expr} })()`);
@@ -97,10 +98,39 @@ const held = P => P.ev(`({ lifted: !!document.querySelector('.dm-lift'), targets
 const toastShown = P => P.ev(`!$('toast').classList.contains('hidden') && $('toast').className !== 'hidden' && $('toast').textContent !== ''`);
 
 // ---------------- the tests ----------------
+// the board's viewBox, its size and place in the page, and the board area's own scroll
+const boardBox = P => P.ev(`(() => { const s = document.querySelector('svg.board'), r = s.getBoundingClientRect(); return JSON.stringify([s.getAttribute('viewBox'), Math.round(r.left + scrollX), Math.round(r.top + scrollY), Math.round(r.width), Math.round(r.height), document.querySelector('#table').scrollTop, document.querySelector('#table').scrollLeft]); })()`);
+async function pinch(P, c) {
+  await P.cmd('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x - 30, y: c.y, id: 1 }, { x: c.x + 30, y: c.y, id: 2 }] });
+  for (let k = 1; k <= 6; k++) await P.cmd('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x - 30 - k * 15, y: c.y - k * 5, id: 1 }, { x: c.x + 30 + k * 15, y: c.y + k * 5, id: 2 }] });
+  await P.cmd('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(80);
+}
+// wheel, a drag on an empty square and a pinch must leave the board exactly where it was
+async function fixedBoard(P, label, phone) {
+  const before = await boardBox(P), c = await centre(P, 'rect[data-sq="e4"]');
+  if (!phone) {
+  await P.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: -400 });
+  await P.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: 400 });
+  await sleep(80);
+  const aw = await boardBox(P); if (aw !== before) console.log('   ', before, '→', aw);
+  check(aw === before, `${label}: the wheel neither zooms nor scrolls the board`);
+  await mouseDrag(P, c, { x: c.x + 120, y: c.y + 90 });
+  check(await boardBox(P) === before, `${label}: dragging an empty square doesn't pan the board`);
+  }
+  await touchMode(P, true); await pinch(P, c);
+  await touchDrag(P, c, { x: c.x - 80, y: c.y - 60 }); await touchMode(P, false);
+  check(await boardBox(P) === before, `${label}: pinch and touch drag don't zoom or pan the board`);
+  check(await P.ev(`!document.querySelector('.pz-buttons')`), `${label}: no zoom buttons`);
+}
+
 async function chess(port) {
   console.log('chess');
   const P = await game(port, 'chess');
   await state(P, `G.white = 0; hostBroadcast(); return true;`);
+  await fixedBoard(P, 'chess desktop');
+  // the bot's level is shown next to its name (sandbox default: Casual)
+  check(await P.ev(`$('players').textContent.includes('(≈600)')`), 'chess: sandbox bot shown as (≈600)');
   // press: lifts at once with its targets; mouse drag e2 → e4
   let during = null;
   await mouseDrag(P, await centre(P, '[data-pc="e2"]'), await centre(P, 'rect[data-sq="e4"]'), { whileDown: async () => { during = await held(P); } });
@@ -136,6 +166,19 @@ async function chess(port) {
   await touchDrag(P, await centre(P, '[data-pc="f1"]'), await centre(P, 'rect[data-sq="f5"]'), { wait: 400 });
   check(await P.ev(`G.fen`) === b2 && !(await toastShown(P)), 'chess: illegal touch drop changes nothing, no message');
   await shot(P, 'chess-desktop');
+  // pick up near the corner of the square (off the drawn piece), drop with the piece near the edge of a legal square
+  await state(P, `G.fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'; G.keys = []; G.hist = []; G.last = null; hostBroadcast(); return true;`); await sleep(50);
+  const sq = await P.ev(`document.querySelector('rect[data-sq="e2"]').getBoundingClientRect().width`), e2 = await centre(P, 'rect[data-sq="e2"]'), e4 = await centre(P, 'rect[data-sq="e4"]');
+  const corner = { x: e2.x - 0.44 * sq, y: e2.y - 0.44 * sq };
+  check(await P.ev(`document.elementFromPoint(${corner.x}, ${corner.y}).closest('[data-pc]') !== null && !document.elementFromPoint(${corner.x}, ${corner.y}).closest('.chp')`), 'chess: the corner of the e2 square is part of the pawn\'s hit area, not its drawing');
+  await mouseDrag(P, corner, { x: corner.x + (e4.x - e2.x) + 0.42 * sq, y: corner.y + (e4.y - e2.y) - 0.4 * sq });
+  check(await P.ev(`G.hist.length === 1 && G.hist[0].san === 'e4'`), 'chess: picked up at the corner, dropped near the corner of e4 → e4');
+  await state(P, `Engine.act(G, G.players[1].id, { type: 'move', from: 'e7', to: 'e5' }); hostBroadcast(); return true;`); await sleep(50);
+  await touchMode(P, true);
+  const g1 = await centre(P, 'rect[data-sq="g1"]'), f3 = await centre(P, 'rect[data-sq="f3"]'), tc = { x: g1.x + 0.43 * sq, y: g1.y + 0.43 * sq };
+  await touchDrag(P, tc, { x: tc.x + (f3.x - g1.x) - 0.45 * sq, y: tc.y + (f3.y - g1.y) });
+  check(await P.ev(`G.hist.length === 3 && G.hist[2].san === 'Nf3'`), 'chess: touch pick-up at the corner, piece dropped near the left edge of f3 → Nf3');
+  await touchMode(P, false);
   // promotion: the choice appears right after the drop
   await touchMode(P, false);
   await state(P, `G.fen = '4k3/P7/8/8/8/8/8/4K3 w - - 0 1'; G.keys = []; G.hist = []; G.last = null; hostBroadcast(); return true;`);
@@ -144,10 +187,39 @@ async function chess(port) {
   await shot(P, 'chess-promotion-desktop');
   await click(P, await centre(P, '[data-promo="n"]'));
   check(await P.ev(`G.fen.startsWith('N3k3/')`), 'chess: promoted to a knight');
-  // phone screenshot
-  await viewport(P, true); await state(P, `G.fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'; G.hist = []; hostBroadcast(); return true;`); await sleep(200);
-  await shot(P, 'chess-phone');
   await P.close();
+}
+
+// landing page: one practice link per bot level; ?sandbox&level=club plays a Club bot
+async function chessLevels(port) {
+  console.log('chess levels');
+  let P = await openPage(port, 'file:///' + path.join(ROOT, 'games', 'chess', 'index.html').replace(/\\/g, '/'));
+  await sleep(400);
+  check(await P.ev(`[...document.querySelectorAll('#landing a')].filter(a => /level=/.test(a.href)).map(a => a.textContent).join('|')`) === 'Beginner ≈300|Casual ≈600|Club ≈1000|Strong ≈1400', 'chess: landing has a practice link per level');
+  await P.close();
+  P = await game(port, 'chess', '?sandbox&level=club');
+  check(await P.ev(`G.players[1].level === 'club' && $('players').textContent.includes('(≈1000)')`), 'chess: ?sandbox&level=club → a Club bot shown as (≈1000)');
+  // phone size: the board fits the width and doesn't move
+  await state(P, `G.white = 0; hostBroadcast(); return true;`);
+  await viewport(P, true); await sleep(250);
+  await shot(P, 'chess-phone');
+  await fixedBoard(P, 'chess phone', true);
+  await P.close();
+}
+
+// every other small board is fixed too (no zoom buttons, the wheel changes nothing); Tycoon keeps pan/zoom
+async function fixedOthers(port) {
+  console.log('fixed boards');
+  for (const id of ['checkers', 'backgammon', 'morris', 'mancala', 'reversi', 'fourinarow', 'seabattle', 'ludo', 'go', 'tycoon']) {
+    const P = await game(port, id);
+    await sleep(150);
+    const before = await boardBox(P), c = await P.ev(`(() => { const r = document.querySelector('svg.board').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await P.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: -300 }); await sleep(60);
+    const zoomable = await P.ev(`!!document.querySelector('.pz-buttons')`), moved = (await boardBox(P)) !== before;
+    if (id === 'tycoon') check(zoomable && moved, 'tycoon: still pans/zooms');
+    else check(!zoomable && !moved, `${id}: fixed board (no zoom buttons, the wheel changes nothing)`);
+    await P.close();
+  }
 }
 
 async function checkers(port) {
@@ -233,6 +305,8 @@ async function morris(port) {
   const B = await launch();
   try {
     await chess(B.port);
+    await chessLevels(B.port);
+    await fixedOthers(B.port);
     await checkers(B.port);
     await backgammon(B.port);
     await morris(B.port);

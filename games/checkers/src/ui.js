@@ -34,6 +34,7 @@ function dragHandlers() {
     },
     click: el => { const i = +el.dataset.ck; if (ckPath.length < 2) ckPath = ckPath[0] === i ? [] : [i]; render(); },
     cancel: () => render(),
+    square: el => { const [x, y] = pos(ckPath.length > 1 ? ckPath[ckPath.length - 1] : +el.dataset.ck); return { x, y, w: CK, h: CK }; },   // grab anywhere on the square
   };
 }
 function pieceSvg(v, x, y, ring, attrs) {

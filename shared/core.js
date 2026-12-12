@@ -25,7 +25,8 @@ const Core = (function () {
   }
   const BOT_NAMES = ['Bot Ada', 'Bot Ivo', 'Bot Uma', 'Bot Rem', 'Bot Ola', 'Bot Kai', 'Bot Eli', 'Bot Mia'];
   // lobby actions (host = first player): setOption, addBot, removeBot. Returns true if it handled the action.
-  function lobbyAct(g, pid, a, schema, max, addPlayerFn) {
+  // levels (optional, games with bot difficulty): { ids: [...], def } — addBot {level} stores p.level (else def).
+  function lobbyAct(g, pid, a, schema, max, addPlayerFn, levels) {
     if (g.phase !== 'lobby') return false;
     if (g.players[0].id !== pid) throw new Error('Only the host can change the game');
     if (a.type === 'setOption') {
@@ -37,6 +38,7 @@ const Core = (function () {
       let k = 1; while (g.players.some(q => q.id === 'bot' + k)) k++;
       const nm = BOT_NAMES.find(n => !g.players.some(q => q.name === n)) || 'Bot ' + k;
       addPlayerFn(g, 'bot' + k, nm, null, true);
+      if (levels) g.players[g.players.length - 1].level = levels.ids.includes(a.level) ? a.level : levels.def;
     } else if (a.type === 'removeBot') {
       const k = g.players.map(q => q.bot).lastIndexOf(true); if (k < 0) throw new Error('No bots to remove');
       g.players.splice(k, 1);
@@ -51,11 +53,11 @@ const Core = (function () {
     const fresh = newGameFn(options);
     for (const k in g) delete g[k];
     Object.assign(g, fresh);
-    keep.forEach(p => addPlayerFn(g, p.id, p.name, p.token, p.bot));
+    keep.forEach(p => { addPlayerFn(g, p.id, p.name, p.token, p.bot); if (p.level) g.players[g.players.length - 1].level = p.level; });   // bots keep their level
     log(g, 'Rematch! Back in the waiting room.');
   }
   // the public part of a player for views
-  const pub = p => ({ id: p.id, name: p.name, bot: !!p.bot, online: p.online });
+  const pub = p => Object.assign({ id: p.id, name: p.name, bot: !!p.bot, online: p.online }, p.level ? { level: p.level } : {});
   return { rnd, seedGame, randInt, shuffle, defaults, base, log, player, addPlayer, lobbyAct, rematch, pub, BOT_NAMES };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
