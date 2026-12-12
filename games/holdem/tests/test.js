@@ -15,6 +15,7 @@ function invariant(g) {
     if (cards.length !== 52 || new Set(cards).size !== 52) return 'cards not conserved';
     const maxBet = Math.max(...g.players.map(p => p.bet));
     if (maxBet > g.bet) return 'someone bet more than the current bet';
+    if (g.street === 'end') { if (g.turn !== -1 || g.players.some(p => p.bet)) return 'pause with a turn or bets'; return null; }
     const t = g.players[g.turn];
     if (!t || t.folded || t.allIn) return 'turn on a player who cannot act';
     if ({ preflop: 0, flop: 3, turn: 4, river: 5 }[g.street] !== g.board.length) return 'board size wrong for ' + g.street;
@@ -48,6 +49,8 @@ check('rank: full house from two trips takes the higher trips', ev('9S 9D 9C 4H 
 check('rank: flush compares all five cards', beats('AH JH 9H 6H 3H 2C 2D', 'AD JD 9D 6D 2D KC KS'));
 check('rank: a flush beats a straight in the same seven cards', ev('2H 7H 9H JH KH TC QD').name === 'Flush');
 check('rank: board plays → split', ties('2C 3D AS KS QH JD TC', '4C 5D AS KS QH JD TC'));
+check('describe: hands in words', E.describe(ev('2H 7H 9H JH AH KS KD').rank) === 'Flush, ace high' && E.describe(ev('KC KD 9H 9S 2D 3C 4H').rank) === 'Two pair, kings and nines' && E.describe(ev('6C 6D 9H 8S 2D 3C 4H').rank) === 'Pair of sixes'
+  && E.describe(ev('AS 2D 3C 4H 5S KD 9C').rank) === 'Straight, five high' && E.describe(ev('AC QD 7H 8S 2D 9C 3H').rank) === 'Ace high' && E.describe(ev('3C 3D 3H 9S 9D 2C 4H').rank) === 'Full house, threes over nines' && E.describe(ev('AS KS QS JS TS 2D 3C').rank) === 'Royal flush');
 check('rank: quads kicker', beats('7C 7D 7H 7S AD 2C 3C', '7C 7D 7H 7S KD 2C 3C'));
 
 // ---------------- pots ----------------
@@ -101,7 +104,7 @@ function rig(g, hands, board) {
   check('street: flop after everyone matched', g.street === 'flop' && g.players.every(p => p.bet === 0) && g.turn === sb);
   E.act(g, 'p' + sb, { type: 'check' }); E.act(g, 'p' + d, { type: 'raise', to: 50 });
   E.act(g, 'p' + sb, { type: 'fold' });
-  check('fold: last player wins the pot', g.hand === 2 && g.last.fold && g.last.pots[0].amount === 270 && g.players[d].chips + g.players[d].bet === 1000 + 120, [g.last, g.players[d]]);
+  check('fold: last player wins the pot', g.hand === 1 && g.street === 'end' && g.last.fold && g.last.pots[0].amount === 270 && g.players[d].chips + g.players[d].bet === 1000 + 120, [g.last, g.players[d]]);
 }
 { // an all-in for less than a full raise does not reopen the betting
   const g = table([1000, 1000, 1000]);
@@ -123,7 +126,7 @@ function rig(g, hands, board) {
   E.act(g, 'p' + sb, { type: 'raise', to: 600 });
   E.act(g, 'p' + bb, { type: 'call' });         // bb 600
   // no betting left between sb and bb? they still can bet: check it down
-  while (g.hand === 1) { const t = g.players[g.turn]; E.act(g, t.id, { type: 'check' }); }
+  while (g.street !== 'end') { const t = g.players[g.turn]; E.act(g, t.id, { type: 'check' }); }
   const pts = g.last.pots;
   check('side pot: main pot to the short all-in (aces)', pts[0].amount === 600 && pts[0].winners.join() === 'p' + d, pts);
   check('side pot: side pot to the kings', pts[1].amount === 800 && pts[1].winners.join() === 'p' + sb, pts);
@@ -136,14 +139,14 @@ function rig(g, hands, board) {
   rig(g, { [d]: ['2C', '3D'], [sb]: ['2D', '3C'], [bb]: ['7S', '8S'] }, ['AS', 'KD', 'QH', 'JC', 'TD']);
   E.act(g, 'p' + d, { type: 'call' }); E.act(g, 'p' + sb, { type: 'call' }); E.act(g, 'p' + bb, { type: 'check' });
   // make the pot odd: bb's money is 21
-  while (g.hand === 1) { const t = g.players[g.turn]; E.act(g, t.id, { type: 'check' }); }
+  while (g.street !== 'end') { const t = g.players[g.turn]; E.act(g, t.id, { type: 'check' }); }
   check('split: board plays, everyone splits', g.last.pots[0].winners.length === 3 && g.players.every(p => p.chips + p.bet === 1000), g.last);
   const h = table([1000, 1000, 1000]);
   const d2 = h.dealer, s2 = (d2 + 1) % 3, b2 = (d2 + 2) % 3;
   rig(h, { [d2]: ['2C', '3D'], [s2]: ['2D', '3C'], [b2]: ['7S', '8C'] }, ['AS', 'KD', 'QH', '4C', '9D']);
   h.players[b2].chips -= 1; h.players[b2].bet += 1; h.players[b2].total += 1; h.bet = 21; h.minRaise = 20;   // pot with an odd chip
   E.act(h, 'p' + d2, { type: 'call' }); E.act(h, 'p' + s2, { type: 'call' }); E.act(h, 'p' + b2, { type: 'check' });
-  while (h.hand === 1) { const t = h.players[h.turn]; E.act(h, t.id, { type: t.id === 'p' + b2 ? 'fold' : 'check' }); }   // bb folds on the flop: 63 in the pot
+  while (h.street !== 'end') { const t = h.players[h.turn]; E.act(h, t.id, { type: t.id === 'p' + b2 ? 'fold' : 'check' }); }   // bb folds on the flop: 63 in the pot
   const w = h.last.pots[0];
   check('split: two winners, odd chip to the first left of the button', w.amount === 63 && w.winners.join() === ['p' + s2, 'p' + d2].join() && h.players[s2].chips + h.players[s2].bet === 1000 - 21 + 32 && h.players[d2].chips + h.players[d2].bet === 1000 - 21 + 31, [w, h.players.map(p => p.chips + p.bet)]);
 }
@@ -159,5 +162,31 @@ function rig(g, hands, board) {
   const v = E.view(g, 'p0');
   check('view: own cards only', v.players[0].cards.length === 2 && v.players[1].cards === null && v.players[1].count === 2 && !('deck' in v));
   check('blinds: levels rise', E.blinds({ hand: 11, options: { stack: 1000, blinds: 10 } }).sb === 15 && E.blinds({ hand: 99, options: { stack: 1000, blinds: 0 } }).sb === 10);
+}
+{ // the pause between hands: shown cards stay, deal starts the next hand; any action in the pause deals first
+  const g = table([1000, 1000, 1000]);
+  const d = g.dealer, sb = (d + 1) % 3, bb = (d + 2) % 3;
+  rig(g, { [d]: ['AS', 'AD'], [sb]: ['KS', 'KD'], [bb]: ['2C', '7H'] }, ['3S', '8D', '9C', 'JH', '4D']);
+  E.act(g, 'p' + d, { type: 'raise', to: 60 });
+  check('last action: raise to 60, blinds as SB/BB', E.view(g, 'p0').players[d].act === 'Raise to 60' && E.view(g, 'p0').players[sb].act === 'SB 10' && E.view(g, 'p0').players[bb].act === 'BB 20');
+  E.act(g, 'p' + sb, { type: 'call' });
+  check('last action: call', E.view(g, 'p0').players[sb].act === 'Call 50');
+  E.act(g, 'p' + bb, { type: 'fold' });
+  const v1 = E.view(g, 'p0');
+  check('last action: a new street clears it, a fold stays', v1.players[bb].act === 'Fold' && v1.players[d].act === '' && v1.players[sb].act === '', v1.players.map(p => p.act));
+  check('view: collected pots in the middle, bets in front', v1.pots.length === 1 && v1.pots[0].amount === 140 && v1.pot === 140 && v1.players.every(p => p.bet === 0), v1.pots);
+  while (g.street !== 'end') { const t = g.players[g.turn]; E.act(g, t.id, { type: 'check' }); }
+  const v = E.view(g, 'p' + bb);
+  check('pause: hand stays, nobody to act in the view, shown cards visible to everyone', g.hand === 1 && v.pause && v.actors.length === 0 && v.players[d].cards.join() === 'AS,AD' && v.players[sb].cards.join() === 'KS,KD' && v.players[bb].cards.join() === '2C,7H');
+  const v2 = E.view(g, 'p' + d);
+  check('pause: a folded hand stays hidden from the others', v2.players[bb].cards === null);
+  check('pause: won chips per winner', g.last.won['p' + d] === 140 && Object.keys(g.last.won).length === 1, g.last.won);
+  throws('deal: refused while a hand runs', () => { const h = table([1000, 1000]); E.act(h, 'p0', { type: 'deal' }); });
+  E.act(g, 'p' + sb, { type: 'deal' });
+  check('deal: next hand, new button, cards hidden again', g.hand === 2 && g.street === 'preflop' && g.dealer === sb && E.view(g, 'p' + bb).players[d].cards === null);
+  const h = table([1000, 1000]);
+  E.act(h, 'p' + h.dealer, { type: 'fold' });
+  const seq = h.seq, o = 'p' + ((h.dealer + 1) % 2); E.act(h, o, { type: 'call' });   // heads-up: the new button acts first
+  check('pause: an action in the pause deals first (old records)', h.hand === 2 && h.street === 'preflop' && h.seq === seq + 1 && h.players.find(p => p.id === o).lastAct.t === 'call');
 }
 T.done();

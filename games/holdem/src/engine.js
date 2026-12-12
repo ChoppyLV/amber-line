@@ -10,6 +10,9 @@
 // Otherwise, at the showdown each pot (main pot + side pots for all-ins) goes to the best 5-card hand made
 // from hole cards + board among the players in it; ties split it (odd chips to the first winner left of the
 // button). A player with no chips is out; the last player with chips wins. Blinds rise every N hands (option).
+// Between hands the table pauses (street 'end'): the shown cards and the result stay on the table until a `deal`
+// action (the host's page sends it after a few seconds; bots in node games deal at once). Any other action in the
+// pause deals first, so records made before the pause existed replay unchanged.
 const Engine = (function () {
   'use strict';
   const C = typeof Core !== 'undefined' ? Core : require('../../../shared/core.js');
@@ -24,7 +27,7 @@ const Engine = (function () {
   const STREETS = ['preflop', 'flop', 'turn', 'river'];
 
   const newGame = options => C.base(OPTIONS, options, { dealer: -1, deck: [], board: [], street: null, turn: 0, bet: 0, minRaise: 0, hand: 0, sb: 0, bb: 0, sbI: -1, bbI: -1, last: null, out: [] });
-  const addPlayer = (g, id, name, token, bot) => C.addPlayer(g, id, name, token, bot, MAX_PLAYERS, () => ({ chips: 0, cards: [], bet: 0, total: 0, folded: false, allIn: false, acted: false }));
+  const addPlayer = (g, id, name, token, bot) => C.addPlayer(g, id, name, token, bot, MAX_PLAYERS, () => ({ chips: 0, cards: [], bet: 0, total: 0, folded: false, allIn: false, acted: false, lastAct: null }));
   const rematch = g => C.rematch(g, newGame, addPlayer);
 
   // ---------------- hand ranking ----------------
@@ -53,6 +56,14 @@ const Engine = (function () {
     if (cnt[groups[0]] === 2 && cnt[groups[1]] === 2) return { rank: [2, groups[0], groups[1]].concat(kick([groups[0], groups[1]], 1)), name: NAMES[2] };
     if (cnt[groups[0]] === 2) return { rank: [1, groups[0]].concat(kick([groups[0]], 3)), name: NAMES[1] };
     return { rank: [0].concat(uniqDesc.slice(0, 5)), name: NAMES[0] };
+  }
+  // the hand in words, from evaluate().rank: "Flush, ace high", "Two pair, kings and nines", "Pair of sevens"
+  const VN = [, , 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'jack', 'queen', 'king', 'ace'];
+  const PL = v => v === 6 ? 'sixes' : VN[v] + 's';
+  function describe(r) {
+    const [c, a, b] = r, hi = VN[a];
+    return [`${hi[0].toUpperCase() + hi.slice(1)} high`, `Pair of ${PL(a)}`, `Two pair, ${PL(a)} and ${PL(b)}`, `Three of a kind, ${PL(a)}`, `Straight, ${hi} high`,
+      `Flush, ${hi} high`, `Full house, ${PL(a)} over ${PL(b)}`, `Four of a kind, ${PL(a)}`, a === 14 ? 'Royal flush' : `Straight flush, ${hi} high`][c];
   }
   function compare(a, b) { for (let k = 0; k < Math.max(a.length, b.length); k++) { const d = (a[k] || 0) - (b[k] || 0); if (d) return d; } return 0; }
 
@@ -103,20 +114,21 @@ const Engine = (function () {
     if (b.sb !== g.sb) C.log(g, `Blinds ${b.sb}/${b.bb}.`);
     g.sb = b.sb; g.bb = b.bb;
     g.dealer = nextIdx(g, (g.dealer + n(g)) % n(g), j => hasChips(g, j));
-    g.players.forEach(p => Object.assign(p, { cards: [], bet: 0, total: 0, folded: p.chips === 0, allIn: false, acted: false }));
+    g.players.forEach(p => Object.assign(p, { cards: [], bet: 0, total: 0, folded: p.chips === 0, allIn: false, acted: false, lastAct: null }));
     g.deck = C.shuffle(g, K.deck(52)); g.board = []; g.street = 'preflop';
     const alive = g.players.filter(p => !p.folded).length;
     for (let r = 0; r < 2; r++) for (let k = 1; k <= n(g); k++) { const p = g.players[(g.dealer + k) % n(g)]; if (!p.folded) p.cards.push(g.deck.pop()); }
     g.sbI = alive === 2 ? g.dealer : nextIdx(g, g.dealer, j => hasChips(g, j));
     g.bbI = nextIdx(g, g.sbI, j => hasChips(g, j));
     put(g.players[g.sbI], g.sb); put(g.players[g.bbI], g.bb);
+    g.players[g.sbI].lastAct = { t: 'sb', n: g.players[g.sbI].bet }; g.players[g.bbI].lastAct = { t: 'bb', n: g.players[g.bbI].bet };
     g.bet = g.bb; g.minRaise = g.bb;
     C.log(g, `Hand ${g.hand}: ${g.players[g.dealer].name} has the button; ${g.players[g.sbI].name} posts ${g.sb}, ${g.players[g.bbI].name} posts ${g.bb}.`);
     g.turn = nextToAct(g, g.bbI);
     if (g.turn < 0) endStreet(g);
   }
   function endStreet(g) {
-    g.players.forEach(p => { p.bet = 0; p.acted = false; });
+    g.players.forEach(p => { p.bet = 0; p.acted = false; if (!p.folded && !p.allIn) p.lastAct = null; });
     g.bet = 0; g.minRaise = g.bb;
     const canAct = inHand(g).filter(p => !p.allIn).length;
     if (g.street === 'river' || canAct <= 1) {           // no more betting: deal the rest and show down
@@ -134,7 +146,7 @@ const Engine = (function () {
   const seatOrder = (g, ids) => ids.slice().sort((a, b) => ((a - g.dealer - 1 + n(g)) % n(g)) - ((b - g.dealer - 1 + n(g)) % n(g)));
   function showdown(g) {
     const shown = {}, hands = {};
-    g.players.forEach((p, i) => { if (!p.folded) { hands[i] = evaluate(p.cards.concat(g.board)); shown[p.id] = { cards: p.cards.slice(), name: hands[i].name }; } });
+    g.players.forEach((p, i) => { if (!p.folded) { hands[i] = evaluate(p.cards.concat(g.board)); shown[p.id] = { cards: p.cards.slice(), name: hands[i].name, text: describe(hands[i].rank) }; } });
     const result = [];
     for (const pot of pots(g.players)) {
       let best = null, win = [];
@@ -145,16 +157,22 @@ const Engine = (function () {
       result.push({ amount: pot.amount, winners: win.map(i => g.players[i].id), hand: hands[win[0]].name, eligible: pot.eligible.length });
       C.log(g, `${win.map(i => g.players[i].name).join(' and ')} ${win.length > 1 ? 'split' : 'wins'} ${result.length === 1 ? 'the pot' : 'a side pot'} of ${pot.amount} with ${hands[win[0]].name.toLowerCase()}.`);
     }
-    g.last = { hand: g.hand, board: g.board.slice(), pots: result, shown, fold: false };
+    g.last = { hand: g.hand, board: g.board.slice(), pots: result, shown, fold: false, won: wonBy(g, result) };
     endHand(g);
   }
   function foldWin(g) {
     const i = g.players.findIndex(p => !p.folded), w = g.players[i];
     const amount = g.players.reduce((s, p) => s + p.total, 0);
     w.chips += amount;
-    g.last = { hand: g.hand, board: g.board.slice(), pots: [{ amount, winners: [w.id], hand: null }], shown: {}, fold: true };
+    g.last = { hand: g.hand, board: g.board.slice(), pots: [{ amount, winners: [w.id], hand: null }], shown: {}, fold: true, won: { [w.id]: amount } };
     C.log(g, `${w.name} wins ${amount} — everyone else folded.`);
     endHand(g);
+  }
+  // chips each winner took from the pots (same split as above: odd chips to the first winners)
+  function wonBy(g, result) {
+    const won = {};
+    for (const pot of result) { const share = Math.floor(pot.amount / pot.winners.length); let odd = pot.amount - share * pot.winners.length; pot.winners.forEach(id => { won[id] = (won[id] || 0) + share + (odd > 0 ? 1 : 0); odd--; }); }
+    return won;
   }
   function endHand(g) {
     g.players.forEach(p => { p.bet = 0; p.total = 0; });
@@ -163,7 +181,7 @@ const Engine = (function () {
     bust.sort((a, b) => (g.lastStart[a.id] || 0) - (g.lastStart[b.id] || 0)).forEach(p => { g.out.push(p.id); p.outHand = g.hand; C.log(g, `${p.name} is out of chips.`); });
     if (g.players.filter(p => p.chips > 0).length === 1) return finish(g);
     g.lastStart = Object.fromEntries(g.players.map(p => [p.id, p.chips]));
-    newHand(g);
+    g.street = 'end'; g.turn = -1;     // pause: the result stays on the table until `deal`
   }
   function finish(g) {
     g.phase = 'over'; g.street = null; g.turn = -1;
@@ -175,24 +193,29 @@ const Engine = (function () {
     C.log(g, g.resultText);
   }
 
-  const actors = g => g.phase === 'play' && g.turn >= 0 ? [g.players[g.turn].id] : [];
+  // in the pause between hands the first player is the one to deal (in node bot games; the host's page deals in the browser)
+  const actors = g => g.phase !== 'play' ? [] : g.street === 'end' ? [g.players[0].id] : g.turn >= 0 ? [g.players[g.turn].id] : [];
+  const LABEL = { sb: 'SB', bb: 'BB', fold: 'Fold', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise to', allin: 'All-in' };
+  const actLabel = a => a ? LABEL[a.t] + (a.n && a.t !== 'fold' && a.t !== 'check' ? ' ' + a.n : '') : '';
   function act(g, pid, a) {
     if (C.lobbyAct(g, pid, a, OPTIONS, MAX_PLAYERS, addPlayer)) return;
     if (g.phase !== 'play') throw new Error('The game is not running');
+    if (a.type === 'deal') { if (g.street !== 'end') throw new Error('The hand is still running'); C.player(g, pid); newHand(g); g.seq++; return; }
+    if (g.street === 'end') newHand(g);     // an action in the pause deals first (records from before the pause)
     const p = C.player(g, pid), i = g.players.indexOf(p);
     if (i !== g.turn) throw new Error('Not your turn');
     const toCall = g.bet - p.bet;
     switch (a.type) {
-      case 'fold': p.folded = true; C.log(g, `${p.name} folds.`); break;
-      case 'check': if (toCall > 0) throw new Error(`Call ${toCall}, raise or fold`); C.log(g, `${p.name} checks.`); break;
+      case 'fold': p.folded = true; p.lastAct = { t: 'fold' }; C.log(g, `${p.name} folds.`); break;
+      case 'check': if (toCall > 0) throw new Error(`Call ${toCall}, raise or fold`); p.lastAct = { t: 'check' }; C.log(g, `${p.name} checks.`); break;
       case 'call': {
         if (toCall <= 0) throw new Error('Nothing to call: check');
-        const paid = put(p, toCall);
+        const paid = put(p, toCall); p.lastAct = { t: p.allIn ? 'allin' : 'call', n: p.allIn ? p.bet : paid };
         C.log(g, `${p.name} calls ${paid}${p.allIn ? ' (all-in)' : ''}.`); break;
       }
       case 'raise': case 'allin': {
         const max = p.bet + p.chips, to = a.type === 'allin' ? max : Math.floor(+a.to);
-        if (a.type === 'allin' && max <= g.bet) { const paid = put(p, toCall); C.log(g, `${p.name} calls ${paid} (all-in).`); break; }
+        if (a.type === 'allin' && max <= g.bet) { const paid = put(p, toCall); p.lastAct = { t: 'allin', n: p.bet }; C.log(g, `${p.name} calls ${paid} (all-in).`); break; }
         if (p.acted) throw new Error('The betting was not reopened: call or fold');
         if (!g.players.some((q, k) => k !== i && !q.folded && !q.allIn)) throw new Error('Everyone else is all-in: call or fold');
         if (!(to > g.bet)) throw new Error(`Raise above ${g.bet}`);
@@ -201,7 +224,7 @@ const Engine = (function () {
         const size = to - g.bet, opening = g.bet === 0;
         put(p, to - p.bet);
         if (size >= g.minRaise) { g.minRaise = size; g.players.forEach(q => { if (q !== p) q.acted = false; }); }
-        g.bet = to;
+        g.bet = to; p.lastAct = { t: p.allIn ? 'allin' : opening ? 'bet' : 'raise', n: to };
         C.log(g, `${p.name} ${opening ? 'bets' : 'raises to'} ${to}${p.allIn ? ' (all-in)' : ''}.`); break;
       }
       default: throw new Error('Unknown action');
@@ -213,19 +236,22 @@ const Engine = (function () {
   }
 
   function view(g, pid) {
-    const over = g.phase === 'over', me = g.players.find(p => p.id === pid);
+    const over = g.phase === 'over', pause = g.phase === 'play' && g.street === 'end', me = g.players.find(p => p.id === pid);
+    const shown = (pause || over) && g.last ? g.last.shown : {};
+    // pots already collected in the middle (this round's bets still sit in front of the players)
+    const collected = pause || over ? [] : pots(g.players.map(p => ({ total: p.total - p.bet, folded: p.folded }))).map(x => ({ amount: x.amount, players: x.eligible.length }));
     const you = me && g.phase === 'play' && g.players[g.turn] === me ? {
       toCall: Math.min(g.bet - me.bet, me.chips), canRaise: !me.acted && me.bet + me.chips > g.bet && g.players.some(q => q !== me && !q.folded && !q.allIn),
       minTo: Math.min(g.bet + g.minRaise, me.bet + me.chips), maxTo: me.bet + me.chips } : null;
     return {
       phase: g.phase, seq: g.seq, me: pid, options: g.options, log: g.log.slice(-60), results: g.results, winner: g.winner, resultText: g.resultText,
-      actors: actors(g), turn: g.players[g.turn] ? g.players[g.turn].id : null, hand: g.hand, street: g.street, board: g.board, bet: g.bet, minRaise: g.minRaise,
+      actors: pause ? [] : actors(g), pause, turn: g.players[g.turn] ? g.players[g.turn].id : null, pots: collected, hand: g.hand, street: g.street, board: g.board, bet: g.bet, minRaise: g.minRaise,
       sb: g.sb, bb: g.bb, dealer: g.players[g.dealer] ? g.players[g.dealer].id : null, sbId: g.players[g.sbI] ? g.players[g.sbI].id : null, bbId: g.players[g.bbI] ? g.players[g.bbI].id : null,
       pot: g.players.reduce((s, p) => s + p.total, 0), last: g.last, you, out: g.out,
       nextBlinds: g.options.blinds ? { inHands: g.options.blinds - ((g.hand - 1) % g.options.blinds) } : null,
-      players: g.players.map(p => Object.assign(C.pub(p), { chips: p.chips, bet: p.bet, total: p.total, folded: p.folded, allIn: p.allIn, count: p.cards.length, cards: p.id === pid || over ? p.cards : null })),
+      players: g.players.map(p => Object.assign(C.pub(p), { chips: p.chips, bet: p.bet, total: p.total, folded: p.folded, allIn: p.allIn, count: p.cards.length, lastAct: p.lastAct || null, act: actLabel(p.lastAct), cards: p.id === pid || shown[p.id] ? p.cards : null })),
     };
   }
-  return { OPTIONS, MIN_PLAYERS, MAX_PLAYERS, LEVELS, newGame, addPlayer, start, act, view, actors, rematch, evaluate, compare, pots, blinds };
+  return { actLabel, describe, OPTIONS, MIN_PLAYERS, MAX_PLAYERS, LEVELS, newGame, addPlayer, start, act, view, actors, rematch, evaluate, compare, pots, blinds };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

@@ -1,32 +1,109 @@
-#table{background:radial-gradient(ellipse at 50% 45%,#1f7a4a 0,#0f3a25 60%,#0b2219 100%)}
-.hseat{min-width:110px}
-.hseat.dimseat{opacity:.55}
-.hebacks{display:flex;gap:3px;--cw:30px}
-.hebacks .card{border-width:2px}
-.hefold,.heout{font-size:12px;color:#b9d4c4;height:43px;display:flex;align-items:center}
-.hebet{font-size:12px;color:#ffd36b;min-height:15px}
-.hechip{display:inline-flex;align-items:center;gap:4px;font-weight:700}
-.hechip:before{content:"";width:11px;height:11px;border-radius:50%;background:radial-gradient(circle,#fff 0 25%,#d8413a 26% 60%,#fff 61% 70%,#d8413a 71%);display:inline-block}
-.heall{color:#ff8a7a}
-.hebtn{display:inline-block;width:18px;height:18px;line-height:18px;border-radius:50%;background:#fff;color:#222;font:700 11px system-ui;text-align:center;margin-left:4px}
-.hemid{display:flex;flex-direction:column;align-items:center;gap:8px}
-.heboard{display:flex;gap:8px;--cw:66px}
-.card.heslot{background:transparent;border:2px dashed #ffffff30;box-shadow:none}
-.hepot{color:#fff;font-size:18px;display:flex;flex-direction:column;align-items:center;gap:2px}
-.hepot small{font-size:11.5px;color:#b9d4c4}
-.helast{background:#0005;border-radius:12px;padding:8px 12px;color:#e6f2ea;font-size:12.5px;max-width:760px}
-.helast .cap{margin-bottom:6px}
-.heshown{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-.heshown .hb,.heshown .hs{display:flex;gap:3px;align-items:center}
-.heshown .hs .nm{font-weight:700;margin-right:4px}
-.heshown .hs small{margin-left:6px;color:#b9d4c4}
-.heshown .hs.win small{color:#7fe08a;font-weight:700}
-.hemine{display:flex;flex-direction:column;gap:4px;font-size:14px;align-self:center}
-.hebest{color:#7fe08a;font-weight:700}
-.heacts{display:flex;flex-direction:column;gap:8px}
-.heacts .row{display:flex;gap:6px}.heacts .row button{flex:1}
-.heacts .raise{display:flex;flex-direction:column;gap:6px;border-top:1px solid #ffffff1a;padding-top:8px}
-.heacts .qs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-.heacts .qs button{padding:4px 2px;font-size:12px}
-.heacts input[type=range]{width:100%}
-button.ghost{opacity:.6}
+/* Texas Hold'em: oval table (prefix hx) */
+#table.hxtable{padding:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#22382f 0,#121c18 75%)}
+.hxt{position:relative;width:100%;height:100%;min-height:470px;--hxcw:40px;--hxme:58px;--hxboard:64px;--hxseatw:132px}
+.hxt.narrow{--hxcw:26px;--hxme:42px;--hxboard:34px;--hxseatw:80px;min-height:0}
+.hxin,.hxfx{position:absolute;inset:0}
+.hxfx{pointer-events:none;z-index:6}
+.hxfelt{position:absolute;left:7%;right:7%;top:11%;bottom:11%;border-radius:50%;background:radial-gradient(ellipse at 50% 40%,#2a8a55 0,#17633b 55%,#0f4a2b 100%);border:clamp(8px,1.6vw,16px) solid #5a3a20;box-shadow:inset 0 0 40px #0008,0 0 0 3px #2c1a0c,0 12px 40px #000a}
+.hxt.narrow .hxfelt{left:9%;right:9%;top:8%;bottom:8%}
+/* middle */
+.hxmid{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
+.hxboard{display:flex;gap:6px;--cw:var(--hxboard)}
+.hxt.narrow .hxboard{gap:3px}
+.hxt.narrow .hxmid{top:39%}
+.card.hxslot{background:#0002;border:2px dashed #ffffff30;box-shadow:none}
+.hxinfo{font-size:11.5px;color:#cfe6d8b0;white-space:nowrap}
+.hxpotwrap{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;z-index:2;max-width:70%}
+.hxpot{display:flex;align-items:center;gap:6px;color:#fff;font-size:15px;background:#0006;border-radius:14px;padding:2px 10px 2px 6px;white-space:nowrap}
+.hxpot:empty{display:none}
+.hxpot.res{flex-direction:column;align-items:center;gap:1px;padding:4px 12px;font-size:13px;white-space:normal;text-align:center}
+.hxpot.res b{color:#ffd36b}
+.hxside{font-size:12px;color:#ffe9b0;background:#0006;border-radius:10px;padding:1px 8px;white-space:nowrap}
+.hxt.narrow .hxpot{font-size:13px}.hxt.narrow .hxpot.res,.hxt.narrow .hxside{font-size:11px}
+/* chips */
+.hxstack{position:relative;display:inline-block;width:16px;height:22px;flex:none}
+.hxstack i{position:absolute;left:0;width:16px;height:16px;border-radius:50%;border:2px dashed #fff;box-shadow:0 1px 2px #0009;box-sizing:border-box}
+.hxbet{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;z-index:3;transition:left .4s,top .4s}
+.hxbet b{background:#000a;color:#ffe9b0;font-size:12.5px;padding:1px 7px;border-radius:9px}
+.hxdealer{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:#fff;color:#222;font:800 13px/24px system-ui;text-align:center;box-shadow:0 2px 4px #0009,inset 0 0 0 2px #bbb;z-index:3}
+.hxdealer.l{transform:translate(calc(-50% - var(--hxseatw)/2 - 16px),2px)}.hxdealer.r{transform:translate(calc(-50% + var(--hxseatw)/2 + 16px),2px)}
+.hxdealer.me.l,.hxdealer.me.r{transform:translate(calc(-50% - var(--hxseatw)/2 - 16px),-6px)}
+.hxdealer.me{margin-top:calc(var(--hxme)*.35)}
+.hxt.narrow .hxdealer{width:19px;height:19px;font-size:11px;line-height:19px}
+.hxfly{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;transition:left .55s ease-in-out,top .55s ease-in-out,opacity .4s .9s}
+.hxfly.go{opacity:0}
+.hxfly.win.go{opacity:0;transition:left .7s ease-in-out,top .7s ease-in-out,opacity .5s 1s}
+.hxfly b{background:#1e7a3c;color:#fff;font-size:13px;padding:1px 7px;border-radius:9px}
+/* seats */
+.hxseat{position:absolute;transform:translate(-50%,-50%);width:var(--hxseatw);display:flex;flex-direction:column;align-items:center;z-index:4}
+.hxcards{display:flex;gap:3px;margin-bottom:-10px;z-index:1;min-height:calc(var(--cw)*1.42)}
+.hxcards .card.back{border-width:2px}
+.hxseat.me{transform:translate(-50%,-70%)}
+.hxseat.me .hxcards{gap:5px;margin-bottom:-6px}
+.hxbox{position:relative;z-index:2;width:100%;background:#101614ee;border:2px solid #ffffff22;border-radius:12px;padding:5px 6px;text-align:center;box-shadow:0 3px 10px #0009}
+.hxname{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hxname small{color:#9fb5a8;font-weight:400}
+.hxchips{font:700 14px Georgia,serif;color:#ffe9b0}
+.hxt.narrow .hxname{font-size:11px}.hxt.narrow .hxchips{font-size:12px}.hxt.narrow .hxbox{padding:3px 4px;border-radius:9px}
+.hxblind{display:inline-block;margin-left:4px;font:800 9.5px/15px system-ui;padding:0 4px;border-radius:7px;vertical-align:1px}
+.hxblind.sb{background:#4a8fe0;color:#fff}.hxblind.bb{background:#ffcb47;color:#2a1a05}
+.hxallin{font:800 10px system-ui;background:#c0392b;color:#fff;padding:1px 5px;border-radius:6px;vertical-align:2px}
+.hxoff{font:600 10px system-ui;color:#ff9a8a}
+.hxline{min-height:20px;margin-top:3px;font-size:12px;text-align:center;line-height:1.2}
+.hxline>span{display:inline-block;background:#000b;border-radius:8px;padding:1px 7px}
+.hxt.narrow .hxline{font-size:10.5px;min-height:16px;width:max-content;max-width:130%}
+.hxt.narrow .hxname small,.hxt.narrow .hxinfo{display:none}
+.hxt.narrow .hxseat.edgeL .hxline{align-self:flex-start;text-align:left}.hxt.narrow .hxseat.edgeR .hxline{align-self:flex-end;text-align:right}
+.hxact{color:#e8f2ec}.hxact.a-fold{color:#9aa}.hxact.a-raise,.hxact.a-bet,.hxact.a-allin{color:#ffb38a}.hxact.a-call{color:#9fd8ff}
+.hxbest{color:#9fe6a8}
+.hxhand{color:#fff;font-weight:700}
+.hxout{color:#bbb}
+.hxthink{color:#ffd36b;font-weight:700}
+.hxthink i{font-style:normal;animation:hxdot 1.2s infinite}.hxthink i:nth-child(2){animation-delay:.2s}.hxthink i:nth-child(3){animation-delay:.4s}
+@keyframes hxdot{0%,60%,100%{opacity:.2}30%{opacity:1}}
+.hxseat.turn .hxbox{border-color:#ffb84d;box-shadow:0 0 0 3px #ffb84d55,0 0 22px #ffb84d88}
+.hxseat.folded .hxbox,.hxseat.folded .hxcards{opacity:.45}
+.hxseat.out{opacity:.4}
+.hxseat.win .hxbox{border-color:#7fe08a;box-shadow:0 0 0 3px #7fe08a66,0 0 26px #7fe08aaa}
+.hxseat.win .hxcards .card{box-shadow:0 0 0 3px #7fe08a,0 2px 6px #0008}
+.hxseat.win .hxhand{background:#1e7a3c}
+.hxseat.lose .hxcards,.hxseat.lose .hxbox{opacity:.72}
+.card.hxflip{animation:hxflip .5s ease-out}
+@keyframes hxflip{0%{transform:rotateY(90deg)}100%{transform:none}}
+/* action bar (#hand) */
+/* one height whether it is your turn or not, so the table never shifts when the bar appears */
+#hand:has(.hxbar){padding:8px 12px;align-items:center;height:112px;box-sizing:border-box;overflow:hidden}
+.hxbar{display:flex;align-items:center;gap:14px;width:100%;flex-wrap:wrap}
+.hxbar.idle{color:#9fb5a8;justify-content:space-between;font-size:13.5px}
+.hxme b,.hxtocall b{color:#ffe9b0}
+.hxtocall{display:flex;flex-direction:column;font-size:13px;line-height:1.35;min-width:96px}
+.hxtocall b{font-size:17px}
+.hxtocall span{color:#9fb5a8}
+.hxmain{display:flex;align-items:center;gap:8px;flex:1;flex-wrap:wrap}
+.hxmain>button{min-width:96px;padding:10px 14px;font-size:15px}
+.hxfold{background:#5a2620!important}
+.hxraise{display:flex;flex-direction:column;gap:4px;flex:1;min-width:280px}
+.hxq{display:flex;gap:4px}.hxq button{flex:1;padding:4px 2px;font-size:12px}
+.hxrow{display:flex;gap:6px;align-items:center}
+.hxrow input[type=range]{flex:1;min-width:60px}
+#hAmt{width:92px;padding:8px;border-radius:9px;border:1px solid #ffffff33;background:#0c1311;color:#fff;font:700 16px system-ui;text-align:right}
+.hxgo{min-width:120px;padding:9px 12px;background:#b5651d!important;color:#fff!important;font-weight:700}
+.hxgo:disabled{opacity:.45}
+.hxhint{font-size:12px;color:#9fb5a8;min-height:15px}
+.hxhint.bad{color:#ff9a8a}
+.hxhint.shake{animation:hxshake .35s}
+@keyframes hxshake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@media (max-width:860px){
+  #table.hxtable{min-height:0}
+  .hxt{height:min(132vw,72vh);min-height:400px}
+  #hand:has(.hxbar){height:auto;min-height:52px;overflow:visible}
+  #hand.hxmine{position:fixed;left:0;right:0;bottom:0;z-index:30;box-shadow:0 -6px 20px #000a;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  #game:has(#hand.hxmine) #side{padding-bottom:210px}
+  .hxbar{gap:6px}
+  .hxtocall{flex-direction:row;gap:12px;width:100%;min-width:0}.hxtocall b{font-size:14px}
+  .hxmain>button{flex:1;min-width:0;padding:10px 6px}
+  .hxmain{flex:1 1 100%;min-width:0}
+  .hxraise{flex:1 1 100%;min-width:0}
+  .hxgo{min-width:0;flex:none;padding:9px 10px}
+  #hAmt{width:78px}
+}

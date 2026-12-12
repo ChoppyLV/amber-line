@@ -1569,8 +1569,9 @@ if (LEVELS) { const a = document.querySelector('#landing a[href="?sandbox"]'); i
 if (/sandbox/.test(location.search)) {
   NET.role = 'host'; NET.code = 'TEST'; G = Engine.newGame();
   Engine.addPlayer(G, 'host', store.get(NET_CFG.storage + '-name') || 'Player', 'host');
-  const lv = new URLSearchParams(location.search).get('level');   // ?sandbox&level=club
-  for (let k = 0; k < (GAME.sandboxBots || 1); k++) Engine.act(G, 'host', LEVELS ? { type: 'addBot', level: LEVELS.some(l => l.id === lv) ? lv : Engine.BOT_DEFAULT } : { type: 'addBot' });
+  const qs = new URLSearchParams(location.search), lv = qs.get('level');   // ?sandbox&level=club, ?sandbox&bots=7
+  const nb = Math.max(Engine.MIN_PLAYERS - 1, Math.min(Engine.MAX_PLAYERS - 1, +qs.get('bots') || GAME.sandboxBots || 1));
+  for (let k = 0; k < nb; k++) Engine.act(G, 'host', LEVELS ? { type: 'addBot', level: LEVELS.some(l => l.id === lv) ? lv : Engine.BOT_DEFAULT } : { type: 'addBot' });
   Engine.start(G);
   hostBroadcast();
 }

@@ -23,6 +23,7 @@ const Bot = (function () {
   }
   function next(g, pid) {
     if (!E.actors(g).includes(pid)) return null;
+    if (g.street === 'end') return { type: 'deal' };
     const v = E.view(g, pid), y = v.you, p = g.players.find(q => q.id === pid);
     const opps = g.players.filter(q => q !== p && !q.folded).length;
     const eq = equity(p.cards, g.board, Math.min(opps, 4));
