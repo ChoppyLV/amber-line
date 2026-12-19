@@ -4,7 +4,7 @@
   "scripts": {
     "build": "node src/build.js",
     "map": "node src/mapgen.js",
-    "test": "node tests/test.js && node tests/stations.test.js && node driftholm/tests/test.js && node echoisle/tests/test.js && node tests/games.test.js && node tests/replay.test.js && node tests/stats.test.js && node tests/server.test.js && node tests/drag.browser.js && node tests/holdem.browser.js",
+    "test": "node tests/test.js && node tests/stations.test.js && node driftholm/tests/test.js && node echoisle/tests/test.js && node tests/games.test.js && node tests/replay.test.js && node tests/stats.test.js && node tests/server.test.js && node tests/drag.browser.js && node tests/holdem.browser.js && node tests/sidepanel.browser.js",
     "peer-server": "node tests/ps.js",
     "start": "node server/server.js",
     "build:drift": "node driftholm/src/build.js",
@@ -13,6 +13,7 @@
     "test:server": "node tests/server.test.js",
     "test:drag": "node tests/drag.browser.js",
     "test:holdem-ui": "node tests/holdem.browser.js",
+    "test:sidepanel": "node tests/sidepanel.browser.js",
     "build:all": "node src/build.js && node driftholm/src/build.js && node echoisle/src/build.js && node shared/build-game.js",
     "build:echo": "node echoisle/src/build.js",
     "test:echo": "node echoisle/tests/test.js",

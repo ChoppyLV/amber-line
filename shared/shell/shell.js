@@ -38,7 +38,7 @@ function render() {
   netSafe('table', () => GAME.table(V, $('table')));
   netSafe('hand', () => GAME.hand(V, $('hand')));
   netSafe('actions', () => { if (V.phase === 'over') $('actions').innerHTML = '<div class="note" style="margin:0">The game is over.</div>'; else GAME.actions(V, $('actions')); });
-  const lg = $('log'); lg.innerHTML = V.log.map(l => `<div>${esc(l)}</div>`).join(''); lg.scrollTop = lg.scrollHeight;
+  SideLog.render(V.log, esc);   // shared/ui.js: own scroll box, pinned to the newest line
   $('btnAgain').classList.toggle('hidden', !(V.phase === 'over' && NET.role === 'host'));
   if (V.phase === 'over') showResults();
   playCues();

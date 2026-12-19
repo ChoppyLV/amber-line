@@ -465,7 +465,7 @@ function render(){
   if(V.phase==='bid') renderBid(me); else renderActions(me);
   renderSupply();
   $('track').innerHTML = Array.from({length:Engine.MARKERS},(_,k)=>k+1).map(k=>`<span class="${k<V.nextMarker?'done':''} ${Engine.NEWS[k]?'news':''}" title="${Engine.NEWS[k]?'News: everyone draws '+Engine.NEWS[k].draw+' treasures, keeps '+Engine.NEWS[k].keep:''}">${k}</span>`).join('');
-  const lg=$('log'); lg.innerHTML=V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
+  SideLog.render(V.log, esc);   // shared/ui.js: own scroll box, pinned to the newest line
   // hand
   $('cards').innerHTML = Engine.TRAVEL.filter((c,i)=>i<4||me.hand[c]).map(c=>acard(c, me.hand[c], me.hand[c]?'':'zero')).join('') + Engine.SPECIAL.filter(c=>me.hand[c]).map(c=>`<div data-card="${c}">${acard(c, me.hand[c], 'click'+(usableNow(c,me)?' usable':''))}</div>`).join('');
   $('cards').querySelectorAll('[data-card]').forEach(e=>e.onclick=()=>useCard(e.dataset.card, me));

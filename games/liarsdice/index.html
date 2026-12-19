@@ -1057,6 +1057,88 @@ svg.dragging{cursor:grabbing}
 @media (max-width:860px){ #modal.sheet{left:0;width:100%;max-height:45vh} #modal.sheet .box{border-radius:16px 16px 0 0;max-height:45vh;box-shadow:0 -12px 40px #000a} }`;
   const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
 })();
+
+// ---------------- side panel + log (every game; see "UI rules" in CLAUDE.md) ----------------
+// SideLog.render(lines, fmt): the side panel never scrolls as a whole. On the first call it puts every section of #side
+// except the log's into one top area (Players, Actions…: always visible, scrolls inside itself only when it gets taller
+// than the panel minus the log (the log text keeps ~150 px)); the log section fills the rest and scrolls in its own box.
+// The log stays pinned to the newest line. Scroll up to read and it stops following: a "↓ N new events" button jumps back.
+// Lines are added/removed incrementally (the view sends the last 60), so your reading position doesn't jump.
+// Phones (≤ 860 px): the log is a collapsible section, closed by default, with the last line as a one-line preview.
+const SideLog = (function () {
+  const MOBILE = '(max-width:860px)';
+  const css = `
+@media (min-width:861px){
+  #side.sl{overflow:hidden!important;min-height:0}
+  #side.sl>.sl-top{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column}
+  #side.sl>.sl-log{flex:1 1 196px;min-height:196px!important;display:flex;flex-direction:column;border-bottom:0;position:relative}
+  #side.sl #log{flex:1 1 0;min-height:0!important;max-height:none!important;overflow-y:auto}
+  .sl-head .sl-prev,.sl-head .sl-tog{display:none}
+}
+#side.sl .sl-head{display:flex;align-items:center;gap:8px}
+#side.sl .sl-new{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:2;padding:5px 12px;border-radius:14px;font-size:12px;
+  background:var(--accent,#e0a040);color:#1a1205;border:0;box-shadow:0 3px 10px #0008;cursor:pointer;white-space:nowrap}
+#side.sl .sl-new.hidden{display:none}
+@media (max-width:860px){
+  #side.sl>.sl-log{position:relative}
+  #side.sl .sl-head{cursor:pointer;margin-bottom:0!important;user-select:none}
+  #side.sl .sl-log.open .sl-head{margin-bottom:8px!important}
+  #side.sl .sl-prev{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-transform:none;letter-spacing:0;font-weight:400;font-size:12.5px;color:var(--text,#ddd)}
+  #side.sl .sl-tog{transition:transform .2s}
+  #side.sl .sl-log.open .sl-tog{transform:rotate(90deg)}
+  #side.sl .sl-log:not(.open) #log,#side.sl .sl-log:not(.open) .sl-new{display:none}
+  #side.sl .sl-log.open .sl-prev{visibility:hidden}
+  #side.sl .sl-log.open #log{max-height:240px!important;min-height:0!important;overflow-y:auto}
+}`;
+  let el = null, sec = null, btn = null, prev = [], pinned = true, unread = 0, fmtOf = null;
+  const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  const toBottom = () => { el.scrollTop = el.scrollHeight; pinned = true; unread = 0; showBtn(); };
+  function showBtn() { btn.classList.toggle('hidden', pinned || !unread); btn.textContent = `↓ ${unread} new event${unread === 1 ? '' : 's'}`; }
+  function init() {
+    const side = document.getElementById('side'); el = document.getElementById('log');
+    if (!side || !el) return false;
+    sec = el.closest('section');
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    const top = document.createElement('div'); top.className = 'sl-top';
+    [...side.children].filter(c => c !== sec).forEach(c => top.appendChild(c));
+    side.insertBefore(top, sec);
+    side.classList.add('sl');
+    sec.removeAttribute('style'); sec.classList.add('sl-log');
+    const h = sec.querySelector('h3');
+    if (h) { h.classList.add('sl-head'); h.innerHTML = `<span>${h.textContent}</span><span class="sl-prev"></span><span class="sl-tog">▸</span>`;
+      h.onclick = () => { if (!matchMedia(MOBILE).matches) return; sec.classList.toggle('open'); if (sec.classList.contains('open')) toBottom(); }; }
+    btn = document.createElement('button'); btn.className = 'sl-new hidden'; btn.type = 'button'; btn.onclick = toBottom; sec.appendChild(btn);
+    el.addEventListener('scroll', () => { pinned = atBottom(); if (pinned) unread = 0; showBtn(); }, { passive: true });
+    // the window or layout changed size: keep the newest line in view if we were following
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (pinned) el.scrollTop = el.scrollHeight; }).observe(el);
+    return true;
+  }
+  const row = l => { const d = document.createElement('div'); d.innerHTML = fmtOf(l); return d; };
+  function render(lines, fmt) {
+    if (!el && !init()) return;
+    fmtOf = fmt || (l => String(l).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
+    lines = lines || [];
+    const wasPinned = pinned && (el.clientHeight === 0 || atBottom() || pinned);
+    // overlap: the old list without its first k lines is the start of the new one
+    let k = -1;
+    for (let s = 0; s <= prev.length; s++) { const m = prev.length - s; if (m > lines.length) continue; let ok = true; for (let j = 0; j < m; j++) if (prev[s + j] !== lines[j]) { ok = false; break; } if (ok) { k = s; break; } }
+    if (k < 0 || el.children.length !== prev.length) {
+      el.innerHTML = ''; lines.forEach(l => el.appendChild(row(l)));
+      if (!wasPinned) unread += lines.length;
+    } else {
+      let gone = 0;
+      for (let s = 0; s < k; s++) { gone += el.firstChild.offsetHeight; el.removeChild(el.firstChild); }
+      const add = lines.slice(prev.length - k);
+      add.forEach(l => el.appendChild(row(l)));
+      if (!wasPinned) { el.scrollTop = Math.max(0, el.scrollTop - gone); unread += add.length; }
+    }
+    prev = lines.slice();
+    if (wasPinned) el.scrollTop = el.scrollHeight;
+    const pv = sec.querySelector('.sl-prev'); if (pv) pv.innerHTML = lines.length ? fmtOf(lines[lines.length - 1]) : '';
+    showBtn();
+  }
+  return { render, state: () => ({ pinned, unread }) };
+})();
 // ---- end shared/ui.js ----
 // Card table UI (browser) for every card game: card faces/backs, a hand you can select from, piles,
 // a table area, and simple animations (cards that are new since the last render slide in).
@@ -1481,7 +1563,7 @@ function render() {
   netSafe('table', () => GAME.table(V, $('table')));
   netSafe('hand', () => GAME.hand(V, $('hand')));
   netSafe('actions', () => { if (V.phase === 'over') $('actions').innerHTML = '<div class="note" style="margin:0">The game is over.</div>'; else GAME.actions(V, $('actions')); });
-  const lg = $('log'); lg.innerHTML = V.log.map(l => `<div>${esc(l)}</div>`).join(''); lg.scrollTop = lg.scrollHeight;
+  SideLog.render(V.log, esc);   // shared/ui.js: own scroll box, pinned to the newest line
   $('btnAgain').classList.toggle('hidden', !(V.phase === 'over' && NET.role === 'host'));
   if (V.phase === 'over') showResults();
   playCues();

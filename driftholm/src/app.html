@@ -359,7 +359,7 @@ function render(){
   renderActions(me);
   renderOffer(me);
   // log
-  const lg=$('log'); lg.innerHTML = V.log.map(l=>`<div>${esc(l)}</div>`).join(''); lg.scrollTop=lg.scrollHeight;
+  SideLog.render(V.log, esc);   // shared/ui.js: own scroll box, pinned to the newest line
   // hand
   $('cards').innerHTML = RES.map(r=>rcard(r, me.res[r], me.res[r]?'':'zero')).join('');
   renderCharters(me);
